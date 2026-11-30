@@ -20,6 +20,8 @@
     "test:live": "AVT_DIST_DIR=.next-live next build && playwright test -c playwright.live.config.ts",
     "ai:check": "node scripts/ai-check.mjs",
     "cost:estimate": "node scripts/cost-model.mjs",
+    "check:production": "node scripts/check-production.mjs",
+    "load:test": "AVT_DIST_DIR=.next-load NEXT_PUBLIC_SUPABASE_URL= next build && node scripts/load-test.mjs",
     "test:live:providers": "vitest run -c vitest.live.config.ts",
     "db:seed:generate": "UPDATE_SEED=1 vitest run tests/unit/seed.test.ts",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"

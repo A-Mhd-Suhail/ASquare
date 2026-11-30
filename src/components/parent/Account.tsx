@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useLearner } from '@/lib/client/learner';
 import { supabaseBrowser } from '@/lib/client/supabase';
 import { LocalStore } from '@/lib/storage/local';
+import { readReports } from '@/lib/storage/reports';
 
 export function Account() {
   const { email, store, profiles, refresh } = useLearner();
@@ -57,7 +58,7 @@ export function Account() {
       progress: await store.getProgress(p.id),
       lessons: await Promise.all((await store.listSessions(p.id)).map((s) => store.getSession(p.id, s.id))),
     })));
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), learners }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), learners, reportedAnswers: readReports() }, null, 2)], { type: 'application/json' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: 'ai-visual-teacher-data.json' });
     link.click();
     URL.revokeObjectURL(url);

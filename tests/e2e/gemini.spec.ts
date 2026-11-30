@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { CANARY, FAKE_GEMINI_URL, GEMINI_URL } from '../../playwright.config';
-import { ask, fastForward, open, room, sections, until, withLearners } from './helpers';
+import { ask, fastForward, giveConsent, open, room, sections, until, withLearners } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -25,10 +25,17 @@ test.beforeAll(async ({ request }) => {
   await admin(request, 'resume');
 });
 
+/** Learners whose parent has allowed their questions to go to the teacher. permission itself is tested in gemini-voice.spec. */
+async function permitted(page: Page, learners: Parameters<typeof withLearners>[1]) {
+  const saved = await withLearners(page, learners);
+  for (const learner of saved) await giveConsent(page.request, GEMINI_URL, learner.id, ['teaching']);
+  return saved;
+}
+
 const lesson = (page: Page) => open(page, 'Teach me why rain falls');
 
 test('teaches a complete lesson and draws it', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c3' }]);
+  await permitted(page, [{ grade: 'c3' }]);
   await lesson(page);
   await expect(page.getByTestId('source')).toHaveText('AI teacher');
   await expect(page.getByTestId('mock-banner')).toHaveCount(0);
@@ -41,7 +48,7 @@ test('teaches a complete lesson and draws it', async ({ page, request }) => {
 });
 
 test('answers a doubt, survives nested interruptions and resumes', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c2' }]);
+  await permitted(page, [{ grade: 'c2' }]);
   await open(page, 'Teach me how clouds form');
   await expect(page.locator('[data-section="s1"][data-cursor="1"]')).toBeAttached({ timeout: 30_000 });
   await ask(page, 'Why are clouds white?');
@@ -61,14 +68,14 @@ test('answers a doubt, survives nested interruptions and resumes', async ({ page
 });
 
 test('a temporary outage is retried without bothering the child', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c4' }]);
+  await permitted(page, [{ grade: 'c4' }]);
   await open(page, 'Tell me about rivers fake-503-once');
   await expect(page.locator('[data-element="stars"]')).toBeVisible({ timeout: 40_000 });
   expect(await generated(request, 'rivers')).toHaveLength(2);
 });
 
 test('asking the same thing again does not call the AI again', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c4' }]);
+  await permitted(page, [{ grade: 'c4' }]);
   await open(page, 'Why is the sea salty');
   await fastForward(page);
   await page.getByRole('button', { name: 'New lesson' }).click();
@@ -78,7 +85,7 @@ test('asking the same thing again does not call the AI again', async ({ page, re
 });
 
 test('an unavailable model is reported clearly, with no substitute', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c3' }]);
+  await permitted(page, [{ grade: 'c3' }]);
   await page.goto('/classroom');
   await ask(page, 'Why do leaves fall fake-404');
   await expect(page.getByTestId('caption')).toContainText('not set up correctly');
@@ -93,7 +100,7 @@ test('an unavailable model is reported clearly, with no substitute', async ({ pa
 });
 
 test('rate limiting backs off, then asks the child to wait', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c3' }]);
+  await permitted(page, [{ grade: 'c3' }]);
   await page.goto('/classroom');
   await ask(page, 'Why is fire hot fake-429');
   await expect(page.getByTestId('caption')).toContainText('Wait a minute', { timeout: 30_000 });
@@ -108,7 +115,7 @@ test('rate limiting backs off, then asks the child to wait', async ({ page, requ
 });
 
 test('the parent area checks the connection, shows the terms warning and that Claude is off', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c3' }]);
+  await permitted(page, [{ grade: 'c3' }]);
   await page.goto('/parent?tab=usage');
   await page.getByLabel('PIN', { exact: true }).fill('2468');
   await page.getByLabel('PIN again').fill('2468');
@@ -132,7 +139,7 @@ test('keys never reach the browser', async ({ page, request }) => {
     if (!response.url().startsWith(GEMINI_URL)) return;
     seen.push(JSON.stringify(response.headers()), await response.text().catch(() => ''));
   });
-  await withLearners(page, [{ grade: 'c3' }]);
+  await permitted(page, [{ grade: 'c3' }]);
   for (const route of ['/', '/dashboard', '/curriculum', '/parent', '/onboarding', '/privacy', '/progress']) {
     await page.goto(route);
     await page.waitForLoadState('networkidle');
@@ -160,7 +167,7 @@ test('keys never reach the browser', async ({ page, request }) => {
 });
 
 test('when the daily quota runs out, calls stop, lessons continue and Claude stays silent', async ({ page, request }) => {
-  await withLearners(page, [{ grade: 'c3' }]);
+  await permitted(page, [{ grade: 'c3' }]);
   await page.goto('/classroom');
   await ask(page, 'Why does bread rise fake-quota');
   await expect(page.getByTestId('caption')).toContainText('all the questions she can for today');

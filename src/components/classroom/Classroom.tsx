@@ -13,6 +13,7 @@ import type { LearnerStore, Profile } from '@/lib/storage/types';
 import { Teacher, type TeacherMood } from './Teacher';
 import { useClassroom } from './useClassroom';
 import { useListening } from './useListening';
+import { addReport } from '@/lib/storage/reports';
 
 export const suggestions = (grade: GradeId) => (isEarlyYears(grade)
   ? ['Teach me A, B, C', 'Teach me numbers from 1 to 10', 'Teach me shapes']
@@ -28,6 +29,8 @@ const ICON = {
   notes: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', back: 'M15 5l-7 7 7 7', new: 'M12 5v14M5 12h14',
 };
 
+const PACE_LABELS = { slow: '0.8×', normal: '1×', fast: '1.2×' } as const;
+
 function SourceTag({ source, status }: { source?: string; status: ServerStatus | null }) {
   if (!source) return null;
   const text = source === 'builtin' ? 'Built-in lesson' : source === 'safety' ? 'Safety message' : status?.mock ? 'Test mode answer' : 'AI teacher';
@@ -39,6 +42,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   const { state, director, startLesson, restore } = room;
   const [text, setText] = useState('');
   const [notes, setNotes] = useState(false);
+  const [reported, setReported] = useState<string | null>(null);
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const begun = useRef(false);
   const input = useRef<HTMLInputElement>(null);
@@ -119,7 +123,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     : phase === 'idle' ? 'What shall we learn today?'
     : state.caption;
   const inDoubt = state.stack.length > 1;
-  const needsSetup = active?.error && ['ai_not_configured', 'access_required', 'ai_setup'].includes(active.error.code);
+  const needsSetup = active?.error && ['ai_not_configured', 'access_required', 'consent_required', 'ai_setup'].includes(active.error.code);
 
   return (
     <div className="flex h-dvh flex-col gap-2 p-2 sm:gap-3 sm:p-3" data-testid="classroom" data-phase={phase}>
@@ -197,7 +201,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
               <div role="alert" className="mt-2 flex flex-wrap items-center gap-2" data-testid="error">
                 {active.error.retryable && <button type="button" className="btn btn-primary" onClick={() => director.retry()}>Try again</button>}
                 {inDoubt && <button type="button" className="btn btn-sun" onClick={() => director.leaveDoubt()}>Back to the lesson</button>}
-                {needsSetup && <Link href="/parent?tab=setup" className="btn btn-quiet">Open setup</Link>}
+                {needsSetup && <Link href={`/parent?tab=${active.error.code === 'consent_required' ? 'privacy' : 'setup'}`} className="btn btn-quiet">{active.error.code === 'consent_required' ? 'Ask a grown-up' : 'Open setup'}</Link>}
               </div>
             )}
 
@@ -227,6 +231,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayLesson()} disabled={!state.tracks[0]?.steps.length} aria-label="Replay the whole lesson" title="Replay the whole lesson">{icon(ICON.restart)}</button>
           <button type="button" className="btn btn-quiet !px-3" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label="Next step" title="Next step">{icon(ICON.skip)}</button>
           <button type="button" className="btn btn-quiet !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? 'Turn sound on' : 'Turn sound off'} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
+          <button type="button" className="btn btn-quiet !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
           {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet" onClick={() => director.leaveDoubt()}>Back to the lesson</button>}
           {profile.voiceInput && (
             <label className="ml-auto flex min-h-11 items-center gap-2 text-sm" title="Works best with headphones">
@@ -250,6 +255,12 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </button>
           <button type="submit" className="btn btn-primary" disabled={!text.trim()}>Ask</button>
         </form>
+        <p className="flex flex-wrap items-center gap-x-3 text-xs leading-snug text-soft sm:text-sm" data-testid="ai-notice">
+          <span>Tara is a computer and can be wrong. Keep your full name, address and phone number private.</span>
+          {latest && latest.steps.length > 0 && (reported === latest.id
+            ? <span role="status">Saved for a grown-up to read.</span>
+            : <button type="button" className="link" onClick={() => { if (addReport({ profileId: profile.id, title: latest.title, question: latest.request, answer: latest.steps.map((s) => s.say).join(' ') })) setReported(latest.id); }}>Report this answer</button>)}
+        </p>
       </section>
     </div>
   );

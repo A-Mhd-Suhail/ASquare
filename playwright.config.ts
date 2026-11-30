@@ -9,6 +9,8 @@ import { defineConfig, devices } from '@playwright/test';
  *  - "providers": the OpenAI compatible and Sarvam adapters pointed at a local
  *    imitation, for voice, concurrency and privacy checks.
  *  - "unapproved": keys present but approvals missing, to prove nothing is sent.
+ *  - "gemini voice": teaching, listening and speaking all through the Gemini
+ *    adapters against the imitation, with a parent giving permission first.
  * No real AI or voice provider is ever contacted. Every provider setting is
  * overridden here, so keys in .env.local are not used.
  */
@@ -19,6 +21,10 @@ export const FAKE_GEMINI_URL = 'http://127.0.0.1:3299';
 export const PROVIDERS_URL = 'http://localhost:3205';
 export const UNAPPROVED_URL = 'http://localhost:3206';
 export const FAKE_PROVIDERS_URL = 'http://127.0.0.1:3298';
+export const GEMINI_VOICE_URL = 'http://localhost:3204';
+export const FAKE_GEMINI_VOICE_URL = 'http://127.0.0.1:3297';
+/** The family code of the "gemini voice" server. */
+export const FAMILY_CODE = 'e2e-family-code';
 /** Recognisable stand-ins for keys, so a test can prove they never reach the browser. */
 export const CANARY = { gemini: 'avt-canary-gemini', claude: 'avt-canary-claude' };
 /** Calls allowed to run at once on the "providers" server. */
@@ -33,6 +39,8 @@ const NO_PROVIDERS = {
   STT_PROVIDER: '', TTS_PROVIDER: '', SARVAM_API_KEY: '', SARVAM_BASE_URL: '', AZURE_SPEECH_KEY: '', AZURE_SPEECH_ENDPOINT: '', AZURE_SPEECH_REGION: '', AZURE_SPEECH_TTS_URL: '',
   PRIVACY_APPROVED_PROVIDERS: '', PAID_APPROVED_PROVIDERS: '', GEMINI_CHILD_USE_PERMISSION: '', BROWSER_CLOUD_SPEECH_APPROVED: '',
   AI_MAX_CONCURRENT: '', STT_MAX_CONCURRENT: '', TTS_MAX_CONCURRENT: '', QUEUE_WAIT_MS: '', ANIMATION_PLANNER: '',
+  GEMINI_CHILD_APP_APPROVED: '', GEMINI_TEACHING_MODEL: '', GEMINI_STT_MODEL: '', GEMINI_STT_LIVE_MODEL: '', GEMINI_TTS_MODEL: '', GEMINI_TTS_VOICE: '',
+  AZURE_SPEECH_ENABLED: '', ANTHROPIC_ENABLED: '', DATA_RETENTION_DAYS: '',
 };
 
 export default defineConfig({
@@ -45,10 +53,11 @@ export default defineConfig({
   use: { baseURL: MOCK_URL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }, testIgnore: /cross-browser|voice-activity|gemini|providers/ },
+    { name: 'gemini-voice', testMatch: /gemini-voice\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: GEMINI_VOICE_URL } },
     // One server whose request log is part of what is tested, so these run in order.
     { name: 'providers', testMatch: /providers\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: PROVIDERS_URL } },
     // Shares one server whose quota state is part of what is tested, so these run in order.
-    { name: 'gemini', testMatch: /gemini\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: GEMINI_URL } },
+    { name: 'gemini', testMatch: /(^|\/)gemini\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: GEMINI_URL } },
     { name: 'voice-activity', testMatch: /voice-activity/, use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', testMatch: /cross-browser/, use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', testMatch: /cross-browser/, use: { ...devices['Desktop Safari'] } },
@@ -105,6 +114,18 @@ export default defineConfig({
         ALLOW_ANONYMOUS_AI: '1', ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-unapproved',
       },
     },
+    { command: 'node tests/fakes/gemini-fake.mjs 3297', url: `${FAKE_GEMINI_VOICE_URL}/__log`, reuseExistingServer: false },
+    {
+      command: 'npx next start -p 3204',
+      url: `${GEMINI_VOICE_URL}/api/status`,
+      reuseExistingServer: false,
+      env: {
+        ...NO_PROVIDERS, AVT_DIST_DIR: '.next-e2e', GEMINI_API_KEY: CANARY.gemini, GEMINI_BASE_URL: FAKE_GEMINI_VOICE_URL,
+        // Approvals for the local imitation only. Nothing reaches Google.
+        GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'local imitation only, no Google calls', PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini',
+        APP_ACCESS_CODE: FAMILY_CODE, ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-gemini-voice', LIMIT_DAILY_USD: '100', LIMIT_MONTHLY_USD: '1000',
+      },
+    },
     {
       command: 'npx next start -p 3203',
       url: `${GEMINI_URL}/api/status`,
@@ -112,8 +133,9 @@ export default defineConfig({
       env: {
         ...NO_PROVIDERS, AVT_DIST_DIR: '.next-e2e', AI_PRIMARY_PROVIDER: 'gemini', GEMINI_API_KEY: CANARY.gemini, GEMINI_BASE_URL: FAKE_GEMINI_URL,
         // Approvals for the local imitation only. Nothing reaches Google.
-        GEMINI_CHILD_USE_PERMISSION: 'local imitation only, no Google calls', PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini',
-        BROWSER_CLOUD_SPEECH_APPROVED: 'true',
+        GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'local imitation only, no Google calls', PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini',
+        // This server is about teaching. Voice through Gemini has its own server.
+        STT_PROVIDER: 'none', TTS_PROVIDER: 'none', BROWSER_CLOUD_SPEECH_APPROVED: 'true',
         ANTHROPIC_API_KEY: CANARY.claude, ANTHROPIC_BASE_URL: `${FAKE_GEMINI_URL}/anthropic`, AI_BACKUP_PROVIDER: 'anthropic', AI_BACKUP_ENABLED: 'false',
         ALLOW_ANONYMOUS_AI: '1', ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-gemini',
         LIMIT_PER_MINUTE: '10000', LIMIT_DAILY_REQUESTS: '100000', LIMIT_PER_STUDENT_DAILY: '10000', LIMIT_PER_SESSION: '10000', LIMIT_DAILY_USD: '100', LIMIT_MONTHLY_USD: '1000',

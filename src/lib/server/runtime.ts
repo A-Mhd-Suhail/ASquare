@@ -4,6 +4,7 @@ import { ReplyCache } from '../teaching/replies';
 import { FileLedgerStorage, UsageLedger, type UsageRecord } from './ledger';
 import { AttemptLimiter } from './auth';
 import { Slots } from './slots';
+import { ConsentStore } from './consent';
 import { AudioCache } from '../voice/cache';
 
 /** One instance per server process. */
@@ -15,6 +16,8 @@ interface Runtime {
   /** Turns for calls to each outside service. */
   slots: { ai: Slots; stt: Slots; tts: Slots };
   audio: AudioCache;
+  /** Parents' agreement to use outside services, and the log of that use. */
+  consents: ConsentStore;
   /** The latest setup problem with the AI service, for the parent area. */
   problem: { message: string; at: string } | null;
 }
@@ -48,6 +51,7 @@ export function runtime(): Runtime {
         tts: new Slots(config.concurrency.tts, config.concurrency.waitMs),
       },
       audio: new AudioCache(),
+      consents: new ConsentStore(config.dataDir, config.retentionDays),
       problem: null,
     };
   }

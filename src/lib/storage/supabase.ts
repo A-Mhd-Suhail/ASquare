@@ -86,6 +86,10 @@ export class SupabaseStore implements LearnerStore {
     check(await this.client.from('teaching_sessions').delete().eq('student_id', profileId));
   }
 
+  async pruneHistory(profileId: string, before: string) {
+    check(await this.client.from('teaching_sessions').delete().eq('student_id', profileId).lt('updated_at', before));
+  }
+
   async getProgress(profileId: string) {
     const { data } = check(await this.client.from('lesson_progress').select('*').eq('student_id', profileId).order('last_at', { ascending: false }));
     return (data ?? []).map((row: Row): ProgressEntry => ({

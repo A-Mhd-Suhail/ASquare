@@ -34,3 +34,23 @@ describe('cost estimate', () => {
     expect(Object.keys(SCENARIOS)).toEqual(['light', 'typical', 'heavy']);
   });
 });
+
+describe('the planned Gemini setup', () => {
+  const approved = { GEMINI_API_KEY: 'k', GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'test permission reference', PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini' };
+
+  it('uses the same prices as the app', () => {
+    const lite = readConfig(approved).pricing;
+    expect(PRICES.teaching['gemini-3.8-flash']).toEqual({ currency: 'USD', input: lite.inputPerMTok, output: lite.outputPerMTok });
+    expect(PRICES.stt['gemini-3.5-transcribe'].perMinute).toBe(lite.sttPerMinute);
+    expect(PRICES.tts['gemini-3.8-flash-lite-tts'].perMChar).toBe(lite.ttsPerMChar);
+    expect(PRICES.tts['gemini-3.8-flash-tts'].perMChar).toBe(readConfig({ ...approved, GEMINI_TTS_MODEL: 'gemini-3.8-flash-tts' }).pricing.ttsPerMChar);
+  });
+
+  it('adds teaching, listening and speaking into one total for each setup', () => {
+    const e = estimate(one);
+    const [lite, flash, device] = e.setups.map((s) => s.perDay);
+    expect(lite).toBeCloseTo(e.teaching['gemini-3.8-flash'].perDay + e.stt['gemini-3.5-transcribe'].perDay + e.tts['gemini-3.8-flash-lite-tts'].perDay, 6);
+    expect(flash).toBeGreaterThan(lite);
+    expect(device).toBeLessThan(lite);
+  });
+});

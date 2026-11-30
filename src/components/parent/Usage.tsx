@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ServerStatus } from '@/lib/client/status';
 import type { Limits, Pricing } from '@/lib/server/config';
-import type { DayUsage, Pause, ProviderDay, UsageRecord } from '@/lib/server/ledger';
+import type { DayUsage, Latency, Pause, ProviderDay, ServiceKind, UsageRecord } from '@/lib/server/ledger';
 
 interface Report {
   today: string;
@@ -14,6 +14,7 @@ interface Report {
   limits: Limits;
   pricing: Pricing;
   provider: ProviderDay & { day: string };
+  latency: Record<ServiceKind, Latency | null>;
   pause: Pick<Pause, 'until' | 'reason'> | null;
 }
 
@@ -24,6 +25,8 @@ const FIELDS: [keyof Limits, string, string][] = [
   ['dailySttMinutes', 'Server voice recognition minutes per day', '1'], ['dailyTtsChars', 'Server speech characters per day', '1000'],
 ];
 
+const SERVICES: [ServiceKind, string][] = [['ai', 'AI teacher'], ['stt', 'Speech to text'], ['tts', 'Text to speech']];
+const ms = (value?: number) => (value === undefined ? '–' : `${Math.round(value).toLocaleString('en-IN')} ms`);
 const usd = (value: number) => `$${value.toFixed(value < 1 ? 4 : 2)}`;
 
 export function Usage({ status, refreshStatus }: { status: ServerStatus; refreshStatus: () => Promise<void> }) {
@@ -62,7 +65,6 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
   }
 
   const u = report.usage;
-  const firstTokens = report.recent.flatMap((r) => (r.kind === 'ai' && r.firstTokenMs !== undefined ? [r.firstTokenMs] : [])).sort((a, b) => a - b);
   const stats = [
     ['Spent today', `${usd(u.costUsd)} of ${usd(report.limits.dailyUsd)}`], ['Spent this month', `${usd(report.monthCostUsd)} of ${usd(report.limits.monthlyUsd)}`],
     ['AI questions today', String(u.aiRequests)], ['Built-in lessons today', String(u.builtinRequests)],
@@ -73,7 +75,8 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
     ['Refused by the AI service', `${report.provider.rateLimited} too fast, ${report.provider.quotaExhausted} quota used up`],
     ['Answers reused without a new call', String(report.provider.cacheHits)],
     ['AI paused until', report.pause ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(report.pause.until)) : 'Not paused'],
-    ['AI first reply, typical of recent', firstTokens.length ? `${Math.round(firstTokens[Math.floor(firstTokens.length / 2)])} ms` : 'No AI requests yet'],
+    ['Speech tokens today', `${(u.voiceInputTokens ?? 0).toLocaleString('en-IN')} in, ${(u.voiceOutputTokens ?? 0).toLocaleString('en-IN')} out`],
+    ['Turned away today, all turns taken', SERVICES.map(([kind, name]) => `${name} ${u.turnedAway?.[kind] ?? 0}`).join(', ')],
   ];
 
   return (
@@ -101,6 +104,15 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
         <button type="submit" className="btn btn-primary">Save limits</button>
         {message && <p role="status">{message}</p>}
       </form>
+
+      <section className="panel overflow-x-auto" data-testid="latency">
+        <h2 className="text-xl font-bold">How long services take</h2>
+        <table className="mt-2 w-full min-w-[34rem] text-left text-sm">
+          <thead><tr className="text-soft"><th className="py-1 font-normal">Service</th><th className="font-normal">First reply, typical</th><th className="font-normal">Complete, typical</th><th className="font-normal">Complete, slowest 5%</th><th className="font-normal">Calls measured</th></tr></thead>
+          <tbody>{SERVICES.map(([kind, name]) => { const t = report.latency[kind]; return <tr key={kind} className="border-t border-line"><td className="py-1">{name}</td><td>{ms(t?.firstTypical)}</td><td>{ms(t?.typical)}</td><td>{ms(t?.slow)}</td><td>{t?.count ?? 0}</td></tr>; })}</tbody>
+        </table>
+        <p className="mt-2 text-sm text-soft">Measured by this server, from successful calls. How soon drawings and sound start on a child’s device is shown under Sound and voice.</p>
+      </section>
 
       <section className="panel overflow-x-auto">
         <h2 className="text-xl font-bold">Last 14 days</h2>

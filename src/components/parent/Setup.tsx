@@ -67,6 +67,28 @@ function Speech({ setup, off, on }: { setup: SpeechSetup; off: string; on: strin
   );
 }
 
+/** The one provider that needs a record of permission before any child may use it. */
+function Gemini({ status }: { status: ServerStatus }) {
+  const { childUseApproved, models } = status.gemini;
+  const rows: [string, string][] = [
+    ['Teaching', models.teaching], ['Speech to text', models.stt], ['Text to speech', models.tts],
+    ['Live speech to text', `${models.sttLive} (not used by this app)`],
+  ];
+  return (
+    <section role="note" aria-labelledby="gemini-approval" className={`panel ${childUseApproved ? '' : '!border-danger bg-red-50'}`} data-testid="gemini-terms">
+      <h2 id="gemini-approval" className="text-xl font-bold">Google Gemini approval</h2>
+      <p className="mt-2 font-bold" data-testid="gemini-approval">{childUseApproved ? 'Recorded as permitted for children. The app cannot check the record: make sure it is true.' : 'Not approved for children. No request is sent to Gemini.'}</p>
+      <p className="mt-2">Google’s Gemini API terms (effective 23 March 2026) do not allow using it in a website or app that is directed towards, or likely to be used by, anyone under 18. This app is made for young children, so Gemini stays off until Google’s written permission, or changed terms, are recorded.</p>
+      <p className="mt-2">Without billing turned on, Google may also use questions and answers to improve its products, and people may read them.</p>
+      <p className="mt-2">Tamil was not in Google’s published language list for speech to text. Test it before offering Tamil voice questions.</p>
+      <dl className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-[12rem_1fr]">
+        {rows.map(([task, model]) => <div key={task} className="contents"><dt className="font-bold">{task}</dt><dd className="break-words"><code>{model}</code></dd></div>)}
+      </dl>
+      <a className="link mt-2 inline-block" href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Read Google’s terms</a>
+    </section>
+  );
+}
+
 export function Setup({ status, refresh }: { status: ServerStatus; refresh: () => Promise<void> }) {
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
@@ -88,14 +110,7 @@ export function Setup({ status, refresh }: { status: ServerStatus; refresh: () =
       )}
       {status.access.codeAccepted && <p className="panel">The AI teacher is unlocked on this device. <button type="button" className="link" onClick={async () => { await fetch('/api/access', { method: 'DELETE' }); await refresh(); }}>Lock it again</button></p>}
 
-      {status.ai.requested === 'gemini' && (
-        <div role="note" className="panel !border-danger bg-red-50" data-testid="gemini-terms">
-          <h2 className="text-xl font-bold">Before any child uses Google Gemini</h2>
-          <p className="mt-2">Google’s Gemini API terms (effective 23 March 2026) do not allow using it in a website or app that is directed towards, or likely to be used by, anyone under 18. This app is made for young children, so it keeps Gemini switched off unless Google’s written permission is recorded.</p>
-          <p className="mt-2">Without billing turned on, Google may also use questions and answers to improve its products, and people may read them.</p>
-          <a className="link mt-2 inline-block" href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Read Google’s terms</a>
-        </div>
-      )}
+      <Gemini status={status} />
 
       <section className="panel" data-testid="system-status">
         <h2 className="text-xl font-bold">System status</h2>
@@ -104,7 +119,7 @@ export function Setup({ status, refresh }: { status: ServerStatus; refresh: () =
             {status.mock ? 'Test mode: answers come from a mock, not a real AI.'
               : status.ai.configured ? `Provider ${status.ai.provider}, model ${status.ai.model}. “Ready” means configured and approved, not yet proven to work.`
               : status.ai.requested === 'none' ? <>Switched off. Built-in lessons work and nothing is sent to an AI service. To answer other questions, choose AI_PRIMARY_PROVIDER in <code>.env.local</code> and approve it. See docs/AI-PROVIDERS.md.</>
-              : <>Open questions cannot be answered yet.<Reasons missing={status.ai.missing} blocked={status.ai.blocked} />Change <code>.env.local</code> and restart. See docs/AI-PROVIDERS.md.</>}
+              : <>Open questions cannot be answered yet, and nothing is sent to an AI service.<Reasons missing={status.ai.missing} blocked={status.ai.blocked} />Change <code>.env.local</code> and restart. See docs/AI-PROVIDERS.md.</>}
             {!status.mock && <Terms id={status.ai.requested} />}
             {status.ai.paused && <strong className="mt-1 block text-danger">Paused until {when(status.ai.paused.until)}: {status.ai.paused.reason === 'quota' ? 'today’s quota is used up.' : 'too many requests.'}</strong>}
             {status.ai.problem && <strong className="mt-1 block text-danger">{status.ai.problem.message}</strong>}

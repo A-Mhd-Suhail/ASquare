@@ -9,6 +9,12 @@ import { createServer } from 'node:http';
 
 const WORDS = { 'ta-IN': 'பனி ஏன் உருகுகிறது?', 'en-IN': 'Why does ice melt?' };
 
+/** How long a 16 kHz recording stays quiet before the first loud sample, in milliseconds. */
+function quietLead(samples) {
+  for (let at = 0; at + 1 < samples.length; at += 2) if (Math.abs(samples.readInt16LE(at)) > 3_000) return Math.round(at / 32);
+  return Math.round(samples.length / 32);
+}
+
 /** Half a second of silence as a valid 16 kHz WAV file. */
 function silence() {
   const data = Buffer.alloc(16_000);
@@ -63,7 +69,7 @@ export function createFakeProviders({ delayMs = 250 } = {}) {
         const text = raw.toString('latin1');
         entry.language = /name="language_code"\r\n\r\n([\w-]+)/.exec(text)?.[1];
         const wav = raw.indexOf('RIFF');
-        entry.audio = wav >= 0 ? { format: raw.toString('latin1', wav + 8, wav + 12), channels: raw.readUInt16LE(wav + 22), rate: raw.readUInt32LE(wav + 24), bits: raw.readUInt16LE(wav + 34), dataBytes: raw.readUInt32LE(wav + 40) } : null;
+        entry.audio = wav >= 0 ? { format: raw.toString('latin1', wav + 8, wav + 12), channels: raw.readUInt16LE(wav + 22), rate: raw.readUInt32LE(wav + 24), bits: raw.readUInt16LE(wav + 34), dataBytes: raw.readUInt32LE(wav + 40), quietLeadMs: quietLead(raw.subarray(wav + 44, wav + 44 + raw.readUInt32LE(wav + 40))) } : null;
         return json(200, { request_id: 'fake', transcript: WORDS[entry.language] ?? WORDS['en-IN'] });
       }
       const body = JSON.parse(raw.toString('utf8'));

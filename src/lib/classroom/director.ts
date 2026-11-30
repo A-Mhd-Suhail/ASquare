@@ -1,6 +1,7 @@
 import { describeBoard } from '../scene/reduce';
 import type { GradeId } from '../grades';
 import type { LanguageId } from '../languages';
+import type { SubjectId } from '../curriculum/types';
 import type { TeachEvent, TeachRequestInput } from '../teaching/protocol';
 import { systemClock, timerHandle, type Animator, type Clock, type Narrator, type PlaybackHandle, type TeachStream } from './ports';
 import type { ClassroomState, Metric, Phase, Snapshot, Track } from './types';
@@ -8,6 +9,8 @@ import type { ClassroomState, Metric, Phase, Snapshot, Track } from './types';
 export interface DirectorOptions {
   grade: GradeId;
   language?: LanguageId;
+  /** Subjects a grown-up approved for this child. */
+  subjects?: SubjectId[];
   studentRef: string;
   sessionRef: string;
   animator: Animator;
@@ -151,6 +154,7 @@ export class Director {
     return {
       grade: this.options.grade,
       language: this.options.language ?? 'en',
+      subjects: this.options.subjects,
       mode: track.kind,
       message: track.request.slice(0, 500),
       topicId: track.topicId,

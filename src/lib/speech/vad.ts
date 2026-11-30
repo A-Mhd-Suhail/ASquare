@@ -1,3 +1,7 @@
+import { PreRoll } from './capture';
+import type { Capture } from './recognizer';
+import { encodeWav } from './wav';
+
 /**
  * Voice activity detection: decides when someone starts and stops speaking from
  * the loudness of the microphone, relative to the background noise. It runs
@@ -44,10 +48,15 @@ export class VadState {
   }
 }
 
+/** Sound kept from before speech was noticed. Longer than the time noticing takes. */
+const PRE_ROLL_SECONDS = 0.8;
+
 export class VoiceActivity {
   private context: AudioContext | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private state = new VadState();
+  private preRoll: PreRoll | null = null;
+  private readonly listeners = new Set<{ start?: () => void; end?: () => void }>();
   /** Set while the teacher is speaking, to avoid reacting to its own voice. */
   strict = false;
   level = 0;
@@ -68,14 +77,50 @@ export class VoiceActivity {
       this.level = Math.sqrt(sum / samples.length);
       const now = performance.now();
       const change = this.state.push(this.level, now, this.strict);
-      if (change === 'start') this.events.onSpeechStart(now);
-      if (change === 'end') this.events.onSpeechEnd?.();
+      if (change === 'start') { this.events.onSpeechStart(now); this.listeners.forEach((l) => l.start?.()); }
+      if (change === 'end') { this.events.onSpeechEnd?.(); this.listeners.forEach((l) => l.end?.()); }
     }, 30);
+  }
+
+  /**
+   * Starts keeping raw sound, so a question can be recorded from its first word.
+   * Returns false where the browser cannot, and recording then starts afresh.
+   */
+  async keepRecentSound(stream: MediaStream): Promise<boolean> {
+    const context = this.context;
+    if (!context?.audioWorklet) return false;
+    try {
+      await context.audioWorklet.addModule('/pcm-tap.js');
+      if (this.context !== context) return false;
+      const buffer = new PreRoll(Math.round(context.sampleRate * PRE_ROLL_SECONDS));
+      const tap = new AudioWorkletNode(context, 'pcm-tap', { numberOfOutputs: 0 });
+      tap.port.onmessage = (event: MessageEvent<Float32Array>) => buffer.push(event.data);
+      context.createMediaStreamSource(stream).connect(tap);
+      this.preRoll = buffer;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A recording that includes the moment before now, or null when no sound is being kept. */
+  capture(): Capture | null {
+    const context = this.context;
+    if (!context || !this.preRoll) return null;
+    const recording = this.preRoll.record();
+    return {
+      isSpeaking: () => this.state.speaking,
+      listen: (handlers) => { this.listeners.add(handlers); return () => { this.listeners.delete(handlers); }; },
+      finish: () => new Blob([encodeWav(recording.finish(), context.sampleRate)], { type: 'audio/wav' }),
+    };
   }
 
   stop(): void {
     clearInterval(this.timer);
     void this.context?.close().catch(() => undefined);
     this.context = null;
+    this.preRoll?.clear();
+    this.preRoll = null;
+    this.listeners.clear();
   }
 }

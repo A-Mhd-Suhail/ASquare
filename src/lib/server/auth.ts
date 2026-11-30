@@ -71,17 +71,19 @@ export function clientKey(config: AppConfig, request: Request): string {
   return request.headers.get('x-forwarded-for')?.split(',').pop()?.trim() || 'direct';
 }
 
-export async function verifySupabaseUser(config: AppConfig, request: Request): Promise<boolean> {
+export async function supabaseUserId(config: AppConfig, request: Request): Promise<string | null> {
   const token = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
-  if (!config.supabase || !token) return false;
+  if (!config.supabase || !token) return null;
   try {
     const client = createClient(config.supabase.url, config.supabase.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data, error } = await client.auth.getUser(token);
-    return !error && Boolean(data.user);
+    return error ? null : data.user?.id ?? null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+export const verifySupabaseUser = async (config: AppConfig, request: Request) => (await supabaseUserId(config, request)) !== null;
 
 /**
  * Whether this request may spend money on AI or voice services. A public
@@ -104,5 +106,9 @@ export class AttemptLimiter {
     recent.push(now);
     this.attempts.set(key, recent);
     return true;
+  }
+  /** Takes back the latest attempt: only wrong codes count, so many children behind one connection are not locked out. */
+  succeeded(key: string): void {
+    this.attempts.get(key)?.pop();
   }
 }

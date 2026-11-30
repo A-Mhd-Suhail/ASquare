@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { LANGUAGE_IDS } from '@/lib/languages';
 import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
 import { json, runtime } from '@/lib/server/runtime';
+import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
 import { busy, paused, voiceFailure } from '@/lib/server/voice-guard';
 import { redactPersonal } from '@/lib/teaching/safety';
 import { AudioCache, type Clip } from '@/lib/voice/cache';
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   const { speed, language, studentRef, sessionRef } = parsed.data;
   const text = redactPersonal(parsed.data.text);
 
+  const permitted = permission(request, studentRef);
+  if (!(await permitted('text_to_speech', tts.provider, tts.baseURL))) return json({ error: CONSENT_NEEDED.text_to_speech, code: 'consent_required' }, 403);
+
   const key = AudioCache.key(tts, text, speed, language);
   const heard = audio.get(key);
   if (heard) return play(heard);
@@ -37,7 +41,10 @@ export async function POST(request: Request) {
   const resting = await paused('tts', tts.provider);
   if (resting) return resting;
   const release = await slots.tts.acquire(request.signal);
-  if (!release) return busy('tts');
+  if (!release) {
+    await ledger.recordTurnedAway('tts').catch((e) => console.error('Could not record usage:', e));
+    return busy('tts');
+  }
   try {
     // Someone else may have asked for the same sentence while this one waited.
     const meanwhile = audio.get(key);
@@ -45,9 +52,11 @@ export async function POST(request: Request) {
     const verdict = await ledger.reserve({ kind: 'tts', studentRef, sessionRef, clientKey: clientKey(config, request), ttsChars: text.length });
     if (!verdict.ok) return json({ error: verdict.message, code: verdict.code }, 429);
     const started = Date.now();
-    const settle = (ok: boolean) => ledger.settle(verdict.reservation, { model: tts.model, ttsChars: text.length, ok, totalMs: Date.now() - started });
+    let used: { inputTokens: number; outputTokens: number } | undefined;
+    const settle = (ok: boolean) => ledger.settle(verdict.reservation, { model: tts.model, ttsChars: text.length, ...used, ok, totalMs: Date.now() - started });
     try {
-      const speech = await synthesise(tts, text, speed, language, request.signal);
+      if (!(await permitted('text_to_speech', tts.provider, tts.baseURL, true))) { await settle(false); return json({ error: CONSENT_NEEDED.text_to_speech, code: 'consent_required' }, 403); }
+      const speech = await synthesise(tts, text, speed, language, request.signal, (usage) => { used = usage; });
       const clip = { bytes: new Uint8Array(await new Response(speech.body as BodyInit).arrayBuffer()), contentType: speech.contentType };
       audio.set(key, clip);
       await settle(true);

@@ -7,12 +7,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { AT_ONCE, FAKE_PROVIDERS_URL, PROVIDERS_URL, UNAPPROVED_URL } from '../../playwright.config';
-import { ask, fastForward, open, room, sections, withLearners } from './helpers';
+import { ask, fastForward, giveConsent, open, room, sections, withLearners } from './helpers';
 import { childSpeaksWav } from './wav';
 
 test.describe.configure({ mode: 'serial' });
 
-interface Logged { path: string; prompt?: string; language?: string; text?: string; audio?: { format: string; channels: number; rate: number; bits: number; dataBytes: number } | null }
+interface Logged { path: string; prompt?: string; language?: string; text?: string; audio?: { format: string; channels: number; rate: number; bits: number; dataBytes: number; quietLeadMs: number } | null }
 const fake = async (request: APIRequestContext) => (await (await request.get(`${FAKE_PROVIDERS_URL}/__log`)).json()) as { requests: Logged[]; most: Record<'chat' | 'stt' | 'tts', number> };
 const usage = async (request: APIRequestContext) => {
   await request.post('/api/admin/session', { data: { passcode: 'e2e-admin-passcode' } });
@@ -67,7 +67,8 @@ test('voice in and out, in Tamil: record, transcribe, answer on the same board, 
   try {
     const context = await browser.newContext({ permissions: ['microphone'], baseURL: PROVIDERS_URL });
     const page = await context.newPage();
-    await withLearners(page, [{ grade: 'c2', language: 'ta' }], { speech: false });
+    const [learner] = await withLearners(page, [{ grade: 'c2', language: 'ta' }], { speech: false });
+    await giveConsent(context.request, PROVIDERS_URL, learner.id);
     await page.addInitScript(() => localStorage.setItem('avt:v1:settings', JSON.stringify({ narrator: 'server', listen: 'server' })));
     await page.goto('/classroom?q=Teach%20me%20addition');
     await expect(room(page)).toHaveAttribute('data-phase', 'teaching');
@@ -94,6 +95,35 @@ test('voice in and out, in Tamil: record, transcribe, answer on the same board, 
     const pause = metrics.filter((m) => m.name === 'interrupt_pause').map((m) => m.ms);
     expect(Math.max(...pause)).toBeLessThan(100);
     console.log(`simulated provider: pause ${pause.join(', ')} ms; end of speech to text ${metrics.filter((m) => m.name === 'speech_recognition').map((m) => Math.round(m.ms)).join(', ')} ms`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('speaking over the teacher: the recording sent includes the sound from before it was noticed', async () => {
+  const dir = path.resolve('test-results/audio');
+  mkdirSync(dir, { recursive: true });
+  const wav = path.join(dir, 'interrupting.wav');
+  // Quiet while the lesson starts, then two seconds of voice-like sound.
+  writeFileSync(wav, childSpeaksWav(7, 2));
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'] });
+  try {
+    const context = await browser.newContext({ permissions: ['microphone'], baseURL: PROVIDERS_URL });
+    const page = await context.newPage();
+    const [learner] = await withLearners(page, [{ grade: 'c2' }]);
+    await giveConsent(context.request, PROVIDERS_URL, learner.id);
+    await page.addInitScript(() => localStorage.setItem('avt:v1:settings', JSON.stringify({ narrator: 'browser', listen: 'server' })));
+    await page.goto('/classroom?q=Teach%20me%20addition');
+    await expect(room(page)).toHaveAttribute('data-phase', 'teaching');
+    await page.getByLabel('Stop when I speak').check();
+    await expect(page.locator('html[data-hands-free="on"]')).toBeAttached();
+    await expect(sections(page)).toHaveCount(2, { timeout: 40_000 });
+    const recording = (await fake(context.request)).requests.find((r) => r.path === '/speech-to-text')!;
+    expect(recording.audio).toMatchObject({ format: 'WAVE', channels: 1, rate: 16_000, bits: 16 });
+    // Without the kept sound the recording would begin in the middle of the voice.
+    console.log(`simulated provider: ${recording.audio!.quietLeadMs} ms of quiet before the voice in the recording`);
+    expect(recording.audio!.quietLeadMs).toBeGreaterThan(100);
+    expect(recording.audio!.quietLeadMs).toBeLessThan(900);
   } finally {
     await browser.close();
   }
@@ -136,6 +166,7 @@ test('ten children at once, each interrupting twice, stay separate and within th
 
 test('ten recordings and thirty sentences at once are queued, not dropped', async ({ request }) => {
   const clip = childSpeaksWav(0, 1);
+  for (let i = 0; i < 10; i++) await giveConsent(request, PROVIDERS_URL, `student-${String(i).padStart(8, '0')}`);
   const recordings = Array.from({ length: 10 }, (_, i) => request.post('/api/stt', {
     multipart: { audio: { name: 'q.wav', mimeType: 'audio/wav', buffer: clip }, studentRef: `student-${String(i).padStart(8, '0')}`, sessionRef: 'session-00000001', seconds: '1', language: 'en' },
   }));

@@ -77,6 +77,14 @@ export class LocalStore implements LearnerStore {
     this.storage.removeItem(indexKey(profileId));
   }
 
+  async pruneHistory(profileId: string, before: string) {
+    const sessions = await this.listSessions(profileId);
+    const old = sessions.filter((s) => s.updatedAt < before);
+    if (!old.length) return;
+    for (const session of old) this.storage.removeItem(sessionKey(profileId, session.id));
+    this.write(indexKey(profileId), sessions.filter((s) => s.updatedAt >= before));
+  }
+
   async getProgress(profileId: string) { return this.read<ProgressEntry[]>(progressKey(profileId), []); }
 
   async recordProgress(profileId: string, update: ProgressUpdate) {

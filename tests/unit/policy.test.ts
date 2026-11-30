@@ -4,12 +4,12 @@ import { createBackupProvider, createProvider, readConfig } from '@/lib/server/c
 /** Every approval a paid cloud vendor needs. */
 const approve = (vendor: string) => ({ PRIVACY_APPROVED_PROVIDERS: vendor, PAID_APPROVED_PROVIDERS: vendor });
 const gemini = { AI_PRIMARY_PROVIDER: 'gemini', GEMINI_API_KEY: 'g' };
-const claude = { AI_PRIMARY_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'a' };
+const claude = { AI_PRIMARY_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'a', ANTHROPIC_ENABLED: 'true' };
 
 describe('external AI is off until approved', () => {
   it('uses no AI service by default, even when keys are present', () => {
     const config = readConfig({ GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a', SARVAM_API_KEY: 's', AZURE_SPEECH_KEY: 'z' });
-    expect(config.ai).toMatchObject({ requested: 'none', provider: null });
+    expect(config.ai).toMatchObject({ requested: 'gemini', provider: null });
     expect(createProvider(config)).toBeNull();
     expect(createBackupProvider(config)).toBeNull();
     expect(config.stt).toBeNull();
@@ -32,7 +32,7 @@ describe('external AI is off until approved', () => {
   });
 
   it('allows Gemini only when written permission is recorded and both approvals are given', () => {
-    const permitted = { ...gemini, GEMINI_CHILD_USE_PERMISSION: 'Google letter ref ABC-123 dated 2027-01-12' };
+    const permitted = { ...gemini, GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'Google letter ref ABC-123 dated 2027-01-12' };
     expect(readConfig(permitted).ai.provider).toBeNull();
     expect(readConfig({ ...permitted, ...approve('gemini') }).ai.provider).toBe('gemini');
   });
@@ -76,7 +76,7 @@ describe('external AI is off until approved', () => {
 });
 
 describe('choosing speech services', () => {
-  const azure = { STT_PROVIDER: 'azure', TTS_PROVIDER: 'azure', AZURE_SPEECH_KEY: 'z', AZURE_SPEECH_ENDPOINT: 'https://res.cognitiveservices.azure.com', AZURE_SPEECH_REGION: 'centralindia' };
+  const azure = { STT_PROVIDER: 'azure', TTS_PROVIDER: 'azure', AZURE_SPEECH_ENABLED: 'true', AZURE_SPEECH_KEY: 'z', AZURE_SPEECH_ENDPOINT: 'https://res.cognitiveservices.azure.com', AZURE_SPEECH_REGION: 'centralindia' };
   const sarvam = { STT_PROVIDER: 'sarvam', TTS_PROVIDER: 'sarvam', SARVAM_API_KEY: 's' };
 
   it('chooses listening and speaking separately from teaching and from each other', () => {

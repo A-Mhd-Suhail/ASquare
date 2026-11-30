@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SUBJECT_IDS } from '../curriculum/types';
 import { GRADE_IDS } from '../grades';
 import { LANGUAGE_IDS } from '../languages';
 import { FocusSchema, StepSchema } from '../scene/schema';
@@ -10,6 +11,8 @@ export const TeachRequestSchema = z.object({
   mode: z.enum(['lesson', 'doubt']),
   message: z.string().trim().min(1).max(500),
   topicId: z.string().max(80).optional(),
+  /** Subjects a grown-up approved. All school subjects when absent. */
+  subjects: z.array(z.enum(SUBJECT_IDS)).max(SUBJECT_IDS.length).optional(),
   /** Context of the lesson that was interrupted. */
   lesson: z.object({
     title: z.string().max(120),
@@ -28,7 +31,7 @@ export type TeachRequestInput = z.input<typeof TeachRequestSchema>;
 export type LessonContext = NonNullable<TeachRequest['lesson']>;
 
 export const ERROR_CODES = [
-  'bad_request', 'ai_not_configured', 'access_required', 'rate_limited', 'budget_reached', 'quota_exhausted',
+  'bad_request', 'ai_not_configured', 'access_required', 'consent_required', 'rate_limited', 'budget_reached', 'quota_exhausted',
   'ai_unavailable', 'ai_setup', 'ai_invalid_response', 'ai_timeout', 'network', 'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

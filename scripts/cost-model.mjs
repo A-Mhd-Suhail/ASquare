@@ -8,6 +8,8 @@
 export const PRICES = {
   /** Per million tokens. */
   teaching: {
+    // The rate from 1 January 2027. Until then Google charges half.
+    'gemini-3.8-flash': { currency: 'USD', input: 1.5, output: 7.5 },
     'claude-haiku-5-5': { currency: 'USD', input: 0.1, output: 0.5 },
     'claude-sonnet-5-5': { currency: 'USD', input: 2, output: 10 },
     'claude-opus-5-5': { currency: 'USD', input: 4, output: 20 },
@@ -15,12 +17,18 @@ export const PRICES = {
   },
   /** Per minute of audio. */
   stt: {
+    // Google's blended estimate for audio in and text out.
+    'gemini-3.5-transcribe': { currency: 'USD', perMinute: 0.005 },
+    'gemini-3.5-transcribe-live (not used)': { currency: 'USD', perMinute: 0.009 },
     azure: { currency: 'USD', perMinute: 1 / 60 },
     sarvam: { currency: 'INR', perMinute: 0.49 },
   },
   /** Per million characters. */
   tts: {
     'device voices': { currency: 'USD', perMChar: 0 },
+    // Charged by audio token: these are the 2027 rates at about 590 characters a minute.
+    'gemini-3.8-flash-lite-tts': { currency: 'USD', perMChar: 31 },
+    'gemini-3.8-flash-tts': { currency: 'USD', perMChar: 47 },
     azure: { currency: 'USD', perMChar: 15 },
     'sarvam bulbul:v4-flash': { currency: 'INR', perMChar: 2000 },
     'sarvam bulbul:v3': { currency: 'INR', perMChar: 3000 },
@@ -28,7 +36,7 @@ export const PRICES = {
 };
 
 /** Measured on 1 December 2026 from the six built-in lessons at each class's speaking rate. */
-export const MEASURED = { systemPromptChars: 6552, doubtPromptChars: 1889, spokenCharsPerMinute: 590, sentencesPerMinute: 21.3, replyCharsPerStep: 228 };
+export const MEASURED = { systemPromptChars: 7018, doubtPromptChars: 1889, spokenCharsPerMinute: 590, sentencesPerMinute: 21.3, replyCharsPerStep: 228 };
 
 /**
  * One student's 30 minute session. The token figures allow for a system prompt
@@ -41,6 +49,14 @@ export const SCENARIOS = {
   typical: { aiCalls: 12, inputTokens: 2800, outputTokens: 1200, sttMinutes: 2, ttsChars: 8850, speakingShare: 0.5 },
   heavy: { aiCalls: 25, inputTokens: 3800, outputTokens: 2500, sttMinutes: 5, ttsChars: 13_300, speakingShare: 0.75 },
 };
+
+/** Whole setups: one teaching model, one listener and one voice. */
+export const SETUPS = [
+  ['Gemini, lite voice', 'gemini-3.8-flash', 'gemini-3.5-transcribe', 'gemini-3.8-flash-lite-tts'],
+  ['Gemini, higher quality voice', 'gemini-3.8-flash', 'gemini-3.5-transcribe', 'gemini-3.8-flash-tts'],
+  ['Gemini, device voices', 'gemini-3.8-flash', 'gemini-3.5-transcribe', 'device voices'],
+  ['Claude Sonnet, Azure listening, device voices', 'claude-sonnet-5-5', 'azure', 'device voices'],
+];
 
 const SESSION_MINUTES = 30;
 
@@ -62,12 +78,16 @@ export function estimate({ students, days, scenario, usdInr }) {
     const perDay = usd(perDayFor(price), price.currency);
     return [name, { perDay, perMonth: perDay * days }];
   }));
-  return {
-    volume,
+  const byRole = {
     teaching: costs(PRICES.teaching, (p) => (volume.inputTokensPerDay * p.input + volume.outputTokensPerDay * p.output) / 1e6),
     stt: costs(PRICES.stt, (p) => volume.sttMinutesPerDay * p.perMinute),
     tts: costs(PRICES.tts, (p) => (volume.ttsCharsPerDay * p.perMChar) / 1e6),
   };
+  const setups = SETUPS.map(([name, teaching, stt, tts]) => {
+    const perDay = byRole.teaching[teaching].perDay + byRole.stt[stt].perDay + byRole.tts[tts].perDay;
+    return { name, perDay, perMonth: perDay * days };
+  });
+  return { volume, setups, ...byRole };
 }
 
 export function report({ students = 10, days = 30, usdInr = 88 } = {}) {
@@ -92,6 +112,7 @@ export function report({ students = 10, days = 30, usdInr = 88 } = {}) {
   for (const [role, title] of [['teaching', 'Teaching model'], ['stt', 'Speech to text'], ['tts', 'Text to speech']]) {
     table(`${title}: cost per day / per month`, Object.keys(PRICES[role]).map((name) => [name, (e) => `$${e[role][name].perDay.toFixed(2)} / $${e[role][name].perMonth.toFixed(2)}`]));
   }
+  table('Whole setup: cost per day / per month', SETUPS.map(([name], i) => [name, (e) => `$${e.setups[i].perDay.toFixed(2)} / $${e.setups[i].perMonth.toFixed(2)}`]));
   return lines.join('\n');
 }
 

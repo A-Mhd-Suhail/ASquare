@@ -17,11 +17,11 @@ describe('configuration', () => {
   it('has no AI provider without credentials and says what is missing', () => {
     const config = readConfig({});
     expect(config.ai.provider).toBeNull();
-    expect(config.ai.missing).toEqual(['AI_PRIMARY_PROVIDER']);
+    expect(config.ai.missing).toEqual(['GEMINI_API_KEY']);
     expect(createProvider(config)).toBeNull();
   });
   it('prices Claude when it is chosen on purpose', () => {
-    const config = readConfig({ AI_PRIMARY_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k', PRIVACY_APPROVED_PROVIDERS: 'anthropic', PAID_APPROVED_PROVIDERS: 'anthropic' });
+    const config = readConfig({ AI_PRIMARY_PROVIDER: 'anthropic', ANTHROPIC_ENABLED: 'true', ANTHROPIC_API_KEY: 'k', PRIVACY_APPROVED_PROVIDERS: 'anthropic', PAID_APPROVED_PROVIDERS: 'anthropic' });
     expect(config.ai).toMatchObject({ provider: 'anthropic', model: 'claude-opus-5-5', effort: 'low' });
     expect(config.pricing).toMatchObject({ inputPerMTok: 4, outputPerMTok: 20, known: true });
     expect(createProvider(config)?.id).toBe('anthropic');

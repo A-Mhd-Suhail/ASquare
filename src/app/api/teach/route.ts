@@ -1,6 +1,7 @@
 import { teach } from '@/lib/teaching/engine';
 import { TeachRequestSchema, type TeachEvent } from '@/lib/teaching/protocol';
 import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
+import { permission } from '@/lib/server/consent-guard';
 import { backupProvider, json, provider, reportProblem, runtime } from '@/lib/server/runtime';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
   const { config, ledger, replies, slots } = runtime();
   const abort = new AbortController();
   request.signal.addEventListener('abort', () => abort.abort(), { once: true });
+  const permitted = permission(request, parsed.data.studentRef);
   const events = teach(parsed.data, {
     config,
     ledger,
@@ -29,6 +31,7 @@ export async function POST(request: Request) {
     signal: abort.signal,
     clientKey: clientKey(config, request),
     authorise: () => mayUsePaidServices(config, request),
+    consent: (id, sending) => permitted('teaching', id, id === config.ai.provider ? config.ai.baseURL : config.backup.baseURL, sending),
   });
 
   const encoder = new TextEncoder();

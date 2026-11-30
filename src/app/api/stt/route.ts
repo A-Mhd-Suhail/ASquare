@@ -1,6 +1,7 @@
 import { asLanguage } from '@/lib/languages';
 import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
 import { json, runtime } from '@/lib/server/runtime';
+import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
 import { busy, paused, voiceFailure } from '@/lib/server/voice-guard';
 import { redactPersonal } from '@/lib/teaching/safety';
 import { transcribe, VoiceError } from '@/lib/voice/server';
@@ -29,19 +30,28 @@ export async function POST(request: Request) {
   if (!/^audio\/|^video\/(webm|mp4)/.test(audio.type)) return json({ error: 'That is not an audio recording.' }, 415);
   if (audio.size > (audio.type.includes('wav') ? MAX_WAV_BYTES : MAX_BYTES)) return json({ error: 'The recording is too long.' }, 413);
 
+  const permitted = permission(request, studentRef);
+  if (!(await permitted('speech_to_text', stt.provider, stt.baseURL))) return json({ error: CONSENT_NEEDED.speech_to_text, code: 'consent_required' }, 403);
+
   const resting = await paused('stt', stt.provider);
   if (resting) return resting;
   const release = await slots.stt.acquire(request.signal);
-  if (!release) return busy('stt');
+  if (!release) {
+    await ledger.recordTurnedAway('stt').catch((e) => console.error('Could not record usage:', e));
+    return busy('stt');
+  }
   try {
     // The client's duration is only a hint: never bill less than the size implies.
     const billed = Math.min(120, Math.max(Number.isFinite(seconds) ? seconds : 0, audio.size / 32_000, 1));
     const verdict = await ledger.reserve({ kind: 'stt', studentRef, sessionRef, clientKey: clientKey(config, request), sttSeconds: billed });
     if (!verdict.ok) return json({ error: verdict.message, code: verdict.code }, 429);
     const started = Date.now();
-    const settle = (ok: boolean) => ledger.settle(verdict.reservation, { model: stt.model, sttSeconds: billed, ok, totalMs: Date.now() - started });
+    let used: { inputTokens: number; outputTokens: number } | undefined;
+    const settle = (ok: boolean) => ledger.settle(verdict.reservation, { model: stt.model, sttSeconds: billed, ...used, ok, totalMs: Date.now() - started });
     try {
-      const text = await transcribe(stt, audio, asLanguage(form?.get('language')), request.signal);
+      // Checked again as it leaves: permission may have been withdrawn while this waited.
+      if (!(await permitted('speech_to_text', stt.provider, stt.baseURL, true))) { await settle(false); return json({ error: CONSENT_NEEDED.speech_to_text, code: 'consent_required' }, 403); }
+      const text = await transcribe(stt, audio, asLanguage(form?.get('language')), request.signal, (usage) => { used = usage; });
       await settle(true);
       return json({ text: redactPersonal(text), ms: Date.now() - started });
     } catch (error) {

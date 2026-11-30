@@ -3,14 +3,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { ask, boardElements, fastForward, open, sections, until, withLearners } from '../e2e/helpers';
 
 test.describe.configure({ mode: 'serial' });
+const switchedOn = /^(1|true|yes)$/i.test(process.env.GEMINI_CHILD_APP_APPROVED?.trim() ?? '');
 const approved = (list: string) => (process.env[list] ?? '').toLowerCase().split(/[\s,]+/).includes('gemini');
 // Google's terms bar services for under-18s, so nothing is sent without recorded permission and approvals.
 test.skip(
-  !process.env.GEMINI_API_KEY?.trim() || (process.env.GEMINI_CHILD_USE_PERMISSION?.trim().length ?? 0) < 12 || !approved('PRIVACY_APPROVED_PROVIDERS') || !approved('PAID_APPROVED_PROVIDERS'),
+  !process.env.GEMINI_API_KEY?.trim() || !switchedOn || (process.env.GEMINI_CHILD_USE_PERMISSION?.trim().length ?? 0) < 12 || !approved('PRIVACY_APPROVED_PROVIDERS') || !approved('PAID_APPROVED_PROVIDERS'),
   'Gemini is off: it needs a key, written permission from Google for use with children, and both approvals.',
 );
 
-const transcript: string[] = ['# Live Gemini run', `Model: ${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}`, 'Read every answer yourself: these checks do not judge whether the teaching is correct.', ''];
+const transcript: string[] = ['# Live Gemini run', `Model: ${process.env.GEMINI_TEACHING_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash'}`, 'Read every answer yourself: these checks do not judge whether the teaching is correct.', ''];
 
 async function record(page: Page, title: string) {
   const data = await page.evaluate(() => ({

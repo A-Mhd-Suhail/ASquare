@@ -1,0 +1,104 @@
+{
+  "measured": "2026-11-30T21:34:17.465Z",
+  "note": "Simulated: the production build against a local imitation of Google. Delays, tokens and costs from it are not real.",
+  "students": 10,
+  "minutes": 10,
+  "imitationDelaysMs": {
+    "firstToken": 900,
+    "chunk": 60,
+    "stt": 1000,
+    "tts": 1200
+  },
+  "pace": {
+    "secondsBetweenSentences": 5.6,
+    "secondsBetweenQuestions": 150
+  },
+  "burst": {
+    "stt": {
+      "requests": 10,
+      "ok": 10,
+      "failures": {},
+      "typicalMs": 2080,
+      "slowMs": 3106,
+      "worstMs": 3106
+    },
+    "ai": {
+      "requests": 10,
+      "ok": 10,
+      "failures": {},
+      "typicalMs": 1967,
+      "slowMs": 2889,
+      "worstMs": 2889,
+      "firstStepTypicalMs": 1410,
+      "firstStepSlowMs": 2334
+    },
+    "tts": {
+      "requests": 10,
+      "ok": 10,
+      "failures": {},
+      "typicalMs": 1222,
+      "slowMs": 1410,
+      "worstMs": 1410
+    }
+  },
+  "steady": {
+    "stt": {
+      "requests": 40,
+      "ok": 40,
+      "failures": {},
+      "typicalMs": 1015,
+      "slowMs": 1018,
+      "worstMs": 1019
+    },
+    "ai": {
+      "requests": 40,
+      "ok": 40,
+      "failures": {},
+      "typicalMs": 1952,
+      "slowMs": 1956,
+      "worstMs": 1959,
+      "firstStepTypicalMs": 1398,
+      "firstStepSlowMs": 1403
+    },
+    "tts": {
+      "requests": 1065,
+      "ok": 1065,
+      "failures": {},
+      "typicalMs": 1214,
+      "slowMs": 1216,
+      "worstMs": 1232
+    }
+  },
+  "recordedByApp": {
+    "latency": {
+      "ai": {
+        "count": 50,
+        "typical": 1949,
+        "slow": 1967,
+        "worst": 2885,
+        "firstTypical": 968,
+        "firstSlow": 988
+      },
+      "stt": {
+        "count": 50,
+        "typical": 1005,
+        "slow": 1014,
+        "worst": 1021
+      },
+      "tts": {
+        "count": 500,
+        "typical": 1204,
+        "slow": 1206,
+        "worst": 1209
+      }
+    },
+    "turnedAway": {},
+    "aiRequests": 50,
+    "inputTokens": 90000,
+    "outputTokens": 25000,
+    "voiceInputTokens": 34375,
+    "voiceOutputTokens": 215750,
+    "sttSeconds": 100.06874999999997,
+    "ttsChars": 52835
+  }
+}

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createBackupProvider, createProvider, readConfig as read, type Env } from '@/lib/server/config';
 
 /** These tests are about choosing a provider, so approvals are given. policy.test.ts covers the approvals. */
-const APPROVED: Env = { PRIVACY_APPROVED_PROVIDERS: 'gemini,anthropic', PAID_APPROVED_PROVIDERS: 'gemini,anthropic', GEMINI_CHILD_USE_PERMISSION: 'test permission reference' };
+const APPROVED: Env = { PRIVACY_APPROVED_PROVIDERS: 'gemini,anthropic', PAID_APPROVED_PROVIDERS: 'gemini,anthropic', GEMINI_CHILD_USE_PERMISSION: 'test permission reference', GEMINI_CHILD_APP_APPROVED: 'true', ANTHROPIC_ENABLED: 'true' };
 const readConfig = (env: Env) => read({ ...APPROVED, ...env });
 const gemini = (env: Env) => readConfig({ AI_PRIMARY_PROVIDER: 'gemini', ...env });
 
 describe('choosing the AI provider', () => {
-  it('chooses no service until one is named, and then says what is missing', () => {
-    expect(readConfig({}).ai).toMatchObject({ requested: 'none', provider: null, missing: ['AI_PRIMARY_PROVIDER'] });
+  it('plans on Gemini unless told otherwise, and says what is missing', () => {
+    expect(readConfig({}).ai).toMatchObject({ requested: 'gemini', provider: null, missing: ['GEMINI_API_KEY'] });
+    expect(readConfig({ AI_PRIMARY_PROVIDER: 'none' }).ai).toMatchObject({ provider: null, missing: ['AI_PRIMARY_PROVIDER'] });
     const config = gemini({});
     expect(config.ai).toMatchObject({ provider: null, model: 'gemini-3.8-flash', missing: ['GEMINI_API_KEY'] });
     expect(createProvider(config)).toBeNull();

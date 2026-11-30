@@ -1,6 +1,7 @@
 import type { GradeId } from '../grades';
 
-export type SubjectId = 'literacy' | 'english' | 'maths' | 'evs';
+export const SUBJECT_IDS = ['literacy', 'english', 'maths', 'evs'] as const;
+export type SubjectId = (typeof SUBJECT_IDS)[number];
 
 export interface Source { id: string; title: string; publisher: string; url: string }
 

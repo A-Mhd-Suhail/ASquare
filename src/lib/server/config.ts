@@ -4,7 +4,7 @@ import { AnthropicProvider, type Effort } from '../ai/anthropic';
 import { GeminiProvider } from '../ai/gemini';
 import { OpenAICompatibleProvider } from '../ai/openai-compatible';
 import { MockProvider } from '../ai/mock';
-import { blockers, hostOf, isPrivateHost, type Vendor } from '../providers/policy';
+import { blockers, geminiChildUseApproved, hostOf, isPrivateHost, type Vendor } from '../providers/policy';
 import type { SttProvider, TtsProvider } from '../voice/types';
 
 export type Env = Record<string, string | undefined>;
@@ -43,10 +43,12 @@ const UNKNOWN_PRICE: [number, number] = [10, 50];
 export interface AppConfig {
   production: boolean;
   teachingMode: 'hybrid' | 'ai-first';
+  /** Google Gemini: whether use for children is recorded as permitted, and the model for each task. */
+  gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
   /** Who plans the drawings for AI answers: the teaching model, or the local planner. */
   animationPlanner: 'model' | 'local';
   ai: {
-    /** What AI_PRIMARY_PROVIDER asks for. "none" unless set. */
+    /** What AI_PRIMARY_PROVIDER asks for. "gemini" unless set; it stays off until approved. */
     requested: string;
     /** Null while anything is missing or not yet approved. */
     provider: ProviderId | null;
@@ -80,6 +82,8 @@ export interface AppConfig {
   allowAnonymousAI: boolean;
   supabase: { url: string; anonKey: string; serviceKey?: string } | null;
   dataDir: string;
+  /** Days the processing log is kept. Never less than a year. */
+  retentionDays: number;
   trustProxy: boolean;
   limits: Limits;
   pricing: Pricing;
@@ -99,14 +103,32 @@ function numberValue(env: Env, key: string, fallback: number): number {
 
 const enabled = (env: Env, key: string) => /^(1|true|yes)$/i.test(value(env, key) ?? '');
 
+/** Google's model IDs, as listed in its documentation on 1 December 2026. */
+function geminiModels(env: Env): AppConfig['gemini']['models'] {
+  return {
+    teaching: value(env, 'GEMINI_TEACHING_MODEL') ?? value(env, 'GEMINI_MODEL') ?? 'gemini-3.8-flash',
+    stt: value(env, 'GEMINI_STT_MODEL') ?? 'gemini-3.5-transcribe',
+    // Recorded for later: real-time transcription is not used by this app.
+    sttLive: value(env, 'GEMINI_STT_LIVE_MODEL') ?? 'gemini-3.5-transcribe-live',
+    tts: value(env, 'GEMINI_TTS_MODEL') ?? 'gemini-3.8-flash-lite-tts',
+  };
+}
+
 /** Reads one speech role. The service is only returned once nothing is missing and it is approved. */
 function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: Env, role: 'STT' | 'TTS'): { service: T | null; setup: VoiceSetup } {
   // Settings from before STT_PROVIDER existed meant an OpenAI compatible server.
-  const requested = value(env, `${role}_PROVIDER`) ?? (value(env, `${role}_BASE_URL`) ? 'openai-compatible' : 'none');
+  const requested = value(env, `${role}_PROVIDER`) ?? (value(env, `${role}_BASE_URL`) ? 'openai-compatible' : 'gemini');
   const missing: string[] = [];
   const need = (key: string) => { const found = value(env, key); if (!found) missing.push(key); return found ?? ''; };
   let service: Record<string, string> | null = null;
-  if (requested === 'openai-compatible') {
+  if (requested === 'gemini') {
+    const models = geminiModels(env);
+    service = {
+      apiKey: need('GEMINI_API_KEY'), baseURL: value(env, 'GEMINI_BASE_URL') ?? '',
+      model: role === 'STT' ? models.stt : models.tts,
+      ...(role === 'TTS' ? { voice: value(env, 'GEMINI_TTS_VOICE') ?? 'Kore' } : {}),
+    };
+  } else if (requested === 'openai-compatible') {
     service = { baseURL: need(`${role}_BASE_URL`), apiKey: need(`${role}_API_KEY`), model: need(`${role}_MODEL`), ...(role === 'TTS' ? { voice: need('TTS_VOICE') } : {}) };
   } else if (requested === 'sarvam') {
     service = {
@@ -124,16 +146,21 @@ function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: E
       service = { apiKey, baseURL: url ?? `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, model: 'azure-neural-voice', voice: '' };
     }
   } else if (requested !== 'none') {
-    missing.push(`${role}_PROVIDER "${requested}" is not supported. Use azure, sarvam, openai-compatible or none.`);
+    missing.push(`${role}_PROVIDER "${requested}" is not supported. Use gemini, azure, sarvam, openai-compatible or none.`);
   }
   const blocked = service ? blockers(requested as Vendor, env, service.baseURL || undefined) : [];
   const ready = service !== null && !missing.length && !blocked.length;
   return { service: ready ? ({ provider: requested, ...service } as unknown as T) : null, setup: { requested, missing, blocked } };
 }
 
-/** Published prices in US dollars, checked on 1 December 2026: per minute listened and per million characters spoken. */
-function speechPrice(env: Env, provider: SttProvider | undefined, baseURL: string | undefined): { perMinute: number; perMChar: number } {
+/**
+ * Published prices in US dollars, checked on 1 December 2026: per minute listened and per million characters spoken.
+ * Gemini charges speech by token. Its figures are Google's blended estimate for listening, and for speaking the
+ * rate from 1 January 2027 at about 590 characters a minute.
+ */
+function speechPrice(env: Env, provider: SttProvider | undefined, baseURL: string | undefined, model?: string): { perMinute: number; perMChar: number } {
   const rupees = numberValue(env, 'USD_INR', 88) || 88;
+  if (provider === 'gemini') return { perMinute: 0.005, perMChar: model?.includes('lite') === false ? 47 : 31 };
   if (provider === 'azure') return { perMinute: 1 / 60, perMChar: 15 };
   if (provider === 'sarvam') return { perMinute: 0.49 / rupees, perMChar: 3000 / rupees };
   if (provider === 'openai-compatible' && isPrivateHost(hostOf(baseURL))) return { perMinute: 0, perMChar: 0 };
@@ -142,8 +169,8 @@ function speechPrice(env: Env, provider: SttProvider | undefined, baseURL: strin
 
 export function readConfig(env: Env = process.env): AppConfig {
   const production = env.NODE_ENV === 'production';
-  // No AI service unless one is chosen on purpose. A key lying around never selects one.
-  const requested = value(env, 'AI_PRIMARY_PROVIDER') ?? value(env, 'AI_PROVIDER') ?? 'none';
+  // Gemini is the planned teacher. Choosing it, or holding a key, sends nothing: approvals do that.
+  const requested = value(env, 'AI_PRIMARY_PROVIDER') ?? value(env, 'AI_PROVIDER') ?? 'gemini';
   const missing: string[] = [];
   let provider: AppConfig['ai']['provider'] = null;
   let apiKey: string | undefined;
@@ -156,7 +183,7 @@ export function readConfig(env: Env = process.env): AppConfig {
   } else if (requested === 'gemini') {
     apiKey = value(env, 'GEMINI_API_KEY');
     baseURL = value(env, 'GEMINI_BASE_URL');
-    model = value(env, 'GEMINI_MODEL') ?? 'gemini-3.8-flash';
+    model = geminiModels(env).teaching;
     if (apiKey) provider = 'gemini';
     else missing.push('GEMINI_API_KEY');
   } else if (requested === 'anthropic') {
@@ -219,6 +246,7 @@ export function readConfig(env: Env = process.env): AppConfig {
   return {
     production,
     teachingMode: value(env, 'TEACHING_MODE') === 'ai-first' ? 'ai-first' : 'hybrid',
+    gemini: { childUseApproved: geminiChildUseApproved(env), models: geminiModels(env) },
     animationPlanner: value(env, 'ANIMATION_PLANNER') === 'local' ? 'local' : 'model',
     ai: {
       requested, provider, model, effort, apiKey, baseURL, timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', 45_000), missing, blocked,
@@ -240,6 +268,7 @@ export function readConfig(env: Env = process.env): AppConfig {
     allowAnonymousAI: env.ALLOW_ANONYMOUS_AI === '1' || env.ALLOW_ANONYMOUS_AI === 'true',
     supabase: url && anonKey ? { url, anonKey, serviceKey: value(env, 'SUPABASE_SERVICE_ROLE_KEY') } : null,
     dataDir: value(env, 'AVT_DATA_DIR') ?? '.data',
+    retentionDays: Math.max(365, numberValue(env, 'DATA_RETENTION_DAYS', 365)),
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
     limits: {
       dailyRequests: numberValue(env, 'LIMIT_DAILY_REQUESTS', 300),
@@ -254,8 +283,8 @@ export function readConfig(env: Env = process.env): AppConfig {
     pricing: {
       inputPerMTok: numberValue(env, 'PRICE_INPUT_PER_MTOK', input),
       outputPerMTok: numberValue(env, 'PRICE_OUTPUT_PER_MTOK', output),
-      sttPerMinute: numberValue(env, 'PRICE_STT_PER_MINUTE', speechPrice(env, stt.service?.provider, stt.service?.baseURL).perMinute),
-      ttsPerMChar: numberValue(env, 'PRICE_TTS_PER_MCHAR', speechPrice(env, tts.service?.provider, tts.service?.baseURL).perMChar),
+      sttPerMinute: numberValue(env, 'PRICE_STT_PER_MINUTE', speechPrice(env, stt.service?.provider, stt.service?.baseURL, stt.service?.model).perMinute),
+      ttsPerMChar: numberValue(env, 'PRICE_TTS_PER_MCHAR', speechPrice(env, tts.service?.provider, tts.service?.baseURL, tts.service?.model).perMChar),
       known: free || listed !== undefined || priceOverridden,
     },
   };

@@ -10,12 +10,36 @@ export interface DayUsage {
   builtinRequests: number;
   inputTokens: number;
   outputTokens: number;
+  voiceInputTokens?: number;
+  voiceOutputTokens?: number;
   sttSeconds: number;
   ttsChars: number;
   costUsd: number;
   errors: number;
+  /** Requests refused because every turn for a service was taken. */
+  turnedAway?: Partial<Record<ServiceKind, number>>;
   byStudent: Record<string, number>;
   bySession: Record<string, number>;
+}
+
+export type ServiceKind = Exclude<UsageKind, 'builtin'>;
+
+/** How long recent successful calls took, in milliseconds. */
+export interface Latency { count: number; typical: number; slow: number; worst: number; firstTypical?: number; firstSlow?: number }
+
+const SAMPLES = 500;
+
+function summariseTimes(samples: { total: number; first?: number }[] | undefined): Latency | null {
+  if (!samples?.length) return null;
+  const sorted = (values: number[]) => values.sort((a, b) => a - b);
+  // Nearest rank: the value that this share of calls were no slower than.
+  const at = (values: number[], share: number) => values[Math.max(0, Math.ceil(values.length * share) - 1)];
+  const total = sorted(samples.map((s) => s.total));
+  const first = sorted(samples.flatMap((s) => (s.first === undefined ? [] : [s.first])));
+  return {
+    count: total.length, typical: at(total, 0.5), slow: at(total, 0.95), worst: total[total.length - 1],
+    ...(first.length ? { firstTypical: at(first, 0.5), firstSlow: at(first, 0.95) } : {}),
+  };
 }
 
 export interface UsageRecord {
@@ -56,6 +80,8 @@ export interface LedgerData {
   pause?: Pause | null;
   /** One pause per service. */
   pauses?: Record<string, Pause>;
+  /** Times of recent calls, kept per service so one busy service does not push out another. */
+  times?: Partial<Record<ServiceKind, { total: number; first?: number }[]>>;
 }
 
 export interface LedgerStorage {
@@ -218,15 +244,34 @@ export class UsageLedger {
     const record: UsageRecord = { at: this.now().toISOString(), kind: reservation.kind, studentRef: reservation.studentRef, costUsd, ...actual };
     await this.locked((data) => {
       const day = (data.days[dayKey(this.now())] ??= emptyDay());
-      day.inputTokens += actual.inputTokens ?? 0;
-      day.outputTokens += actual.outputTokens ?? 0;
+      if (reservation.kind === 'ai') {
+        day.inputTokens += actual.inputTokens ?? 0;
+        day.outputTokens += actual.outputTokens ?? 0;
+      } else {
+        // Counted apart: speech tokens are priced differently from the teacher's.
+        day.voiceInputTokens = (day.voiceInputTokens ?? 0) + (actual.inputTokens ?? 0);
+        day.voiceOutputTokens = (day.voiceOutputTokens ?? 0) + (actual.outputTokens ?? 0);
+      }
       day.costUsd += costUsd;
       if (!actual.ok) day.errors++;
+      else if (actual.totalMs !== undefined && reservation.kind !== 'builtin') {
+        const times = ((data.times ??= {})[reservation.kind] ??= []);
+        times.unshift({ total: actual.totalMs, first: actual.firstTokenMs });
+        times.length = Math.min(times.length, SAMPLES);
+      }
       this.push(data, record);
       this.inFlight.delete(reservation.id);
     }, true);
     await this.mirror?.(record).catch((error) => console.error('Could not copy usage to the database:', error));
     return costUsd;
+  }
+
+  recordTurnedAway(kind: ServiceKind): Promise<void> {
+    return this.locked((data) => {
+      const day = (data.days[dayKey(this.now())] ??= emptyDay());
+      const counts = (day.turnedAway ??= {});
+      counts[kind] = (counts[kind] ?? 0) + 1;
+    }, true);
   }
 
   async recordBuiltin(studentRef: string, totalMs: number): Promise<void> {
@@ -316,9 +361,11 @@ export class UsageLedger {
         monthCostUsd: this.monthCost(data, today),
         history: Object.entries(data.days).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, 14).map(([date, d]) => ({
           date, aiRequests: d.aiRequests, builtinRequests: d.builtinRequests, inputTokens: d.inputTokens,
-          outputTokens: d.outputTokens, sttSeconds: d.sttSeconds, ttsChars: d.ttsChars, costUsd: d.costUsd, errors: d.errors,
+          outputTokens: d.outputTokens, voiceInputTokens: d.voiceInputTokens ?? 0, voiceOutputTokens: d.voiceOutputTokens ?? 0,
+          sttSeconds: d.sttSeconds, ttsChars: d.ttsChars, costUsd: d.costUsd, errors: d.errors,
         })),
         recent: data.recent.slice(0, 30),
+        latency: { ai: summariseTimes(data.times?.ai), stt: summariseTimes(data.times?.stt), tts: summariseTimes(data.times?.tts) },
         provider: { day: pacificDay(this.now()), ...(data.providerDays?.[pacificDay(this.now())] ?? emptyProviderDay()) },
         pause: this.activePauses(data).filter((p) => !p.identity.startsWith('voice:')).map(({ until, reason }) => ({ until, reason }))[0] ?? null,
         limits: { ...this.defaults, ...data.limitOverrides },

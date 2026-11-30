@@ -72,13 +72,14 @@ const MAC_VOICES: Partial<Record<LanguageId, string>> = { en: 'Aman', hi: 'Lekha
 
 describe.skipIf(!config.tts)(`speaking with ${config.tts?.provider ?? 'no approved provider'}`, () => {
   it.each(LANGUAGE_IDS)('speaks %s', async (language) => {
+    const started = Date.now();
     const speech = await synthesise(config.tts!, PHRASES[language], 0.9, language, new AbortController().signal);
     const bytes = new Uint8Array(await new Response(speech.body as BodyInit).arrayBuffer());
     expect(bytes.length).toBeGreaterThan(1_000);
     mkdirSync(out, { recursive: true });
     const file = path.join(out, `spoken-${language}.${speech.contentType.includes('wav') ? 'wav' : 'mp3'}`);
     writeFileSync(file, bytes);
-    notes.push(`- Spoke ${language}: ${path.basename(file)}, ${bytes.length} bytes`);
+    notes.push(`- Spoke ${language} in ${Date.now() - started} ms: ${path.basename(file)}, ${bytes.length} bytes`);
   });
 });
 

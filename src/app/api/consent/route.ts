@@ -1,0 +1,108 @@
+import { z } from 'zod';
+import { VENDORS, type Vendor } from '@/lib/providers/policy';
+import { clientKey, codeMatches, sameOrigin, supabaseUserId } from '@/lib/server/auth';
+import { needsConsent, NOTICE_VERSION, PURPOSES, type ConsentRecord, type Purpose } from '@/lib/server/consent';
+import { json, runtime } from '@/lib/server/runtime';
+import type { AppConfig } from '@/lib/server/config';
+
+export const dynamic = 'force-dynamic';
+const REF = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+
+const DATA: Record<Purpose, string> = {
+  teaching: 'The child’s questions, class, language, approved subjects and the text of the current lesson. Common phone numbers, email addresses and ID numbers are removed first. The nickname is not sent.',
+  speech_to_text: 'A recording of the child’s voice for each spoken question, and its language. Details spoken aloud cannot be removed from a recording.',
+  text_to_speech: 'The teacher’s words, one sentence at a time, to be turned into speech. They may repeat part of the child’s question.',
+};
+const WHAT: Record<Purpose, string> = { teaching: 'AI teacher', speech_to_text: 'Voice questions', text_to_speech: 'Cloud voice' };
+
+/** What is switched on now and would receive a child's data. */
+function services(config: AppConfig) {
+  const found: { purpose: Purpose; vendors: { id: string; baseURL?: string }[] }[] = [];
+  const add = (purpose: Purpose, list: ({ id: string; baseURL?: string } | null)[]) => {
+    const vendors = list.filter((v): v is { id: string; baseURL?: string } => v !== null && needsConsent(v.id, v.baseURL));
+    if (vendors.length) found.push({ purpose, vendors });
+  };
+  add('teaching', [
+    config.ai.provider ? { id: config.ai.provider, baseURL: config.ai.baseURL } : null,
+    config.backup.provider ? { id: config.backup.provider, baseURL: config.backup.baseURL } : null,
+  ]);
+  add('speech_to_text', [config.stt ? { id: config.stt.provider, baseURL: config.stt.baseURL } : null]);
+  add('text_to_speech', [config.tts ? { id: config.tts.provider, baseURL: config.tts.baseURL } : null]);
+  return found.map(({ purpose, vendors }) => {
+    const known = vendors.map((v) => VENDORS[v.id as Vendor]);
+    return {
+      purpose, vendor: vendors.map((v) => v.id).join('+'), title: WHAT[purpose], data: DATA[purpose],
+      provider: known.map((v) => v.name).join(' and '), terms: known.map((v) => v.terms).filter(Boolean),
+    };
+  });
+}
+
+const codeRequired = (config: AppConfig) => Boolean(config.accessCode || config.adminPasscode);
+
+/** The notice a parent reads, and what they have agreed to for this child. */
+export async function GET(request: Request) {
+  const studentRef = REF.safeParse(new URL(request.url).searchParams.get('studentRef'));
+  if (!studentRef.success) return json({ error: 'The request was incomplete.' }, 400);
+  const { config, consents } = runtime();
+  const items = services(config);
+  const record = await consents.get(studentRef.data);
+  const owner = (await supabaseUserId(config, request)) ?? undefined;
+  const granted: Purpose[] = [];
+  for (const item of items) {
+    const covered = await Promise.all(item.vendor.split('+').map((v) => consents.allows(studentRef.data, item.purpose, v, owner)));
+    if (covered.every(Boolean)) granted.push(item.purpose);
+  }
+  return json({
+    version: NOTICE_VERSION, items, granted, grantedAt: record?.grantedAt ?? null,
+    codeRequired: codeRequired(config) && !owner,
+    canGrant: Boolean(owner) || codeRequired(config) || !config.production,
+  });
+}
+
+const Agreement = z.object({
+  studentRef: REF,
+  purposes: z.array(z.enum(PURPOSES)).min(1),
+  relationship: z.enum(['parent', 'guardian']),
+  adult: z.literal(true),
+  version: z.literal(NOTICE_VERSION),
+  code: z.string().max(200).optional(),
+});
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
+  const parsed = Agreement.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return json({ error: 'Read the current notice, choose what to allow, and confirm you are the child’s parent or guardian and 18 or older.' }, 400);
+  const { config, consents, attempts } = runtime();
+  const { studentRef, purposes, relationship, code } = parsed.data;
+
+  const owner = (await supabaseUserId(config, request)) ?? undefined;
+  let method: ConsentRecord['method'];
+  if (owner) method = 'account';
+  else if (codeRequired(config)) {
+    const guesser = `consent:${clientKey(config, request)}`;
+    if (!attempts.allow(guesser)) return json({ error: 'Too many tries. Wait a few minutes.' }, 429);
+    if (!code || !(codeMatches(config, 'access', code) || codeMatches(config, 'admin', code))) return json({ error: 'Enter the family access code to give permission.' }, 403);
+    attempts.succeeded(guesser);
+    method = 'access-code';
+  } else if (!config.production) method = 'local-development';
+  else return json({ error: 'This site has no way to check who is a parent, so permission cannot be given. Set APP_ACCESS_CODE or cloud sign-in.' }, 403);
+
+  const current = await consents.get(studentRef);
+  if (current?.owner && current.owner !== owner) return json({ error: 'Permission for this learner belongs to another account.' }, 403);
+  const chosen = services(config).filter((s) => purposes.includes(s.purpose));
+  if (!chosen.length) return json({ error: 'Nothing chosen here is switched on.' }, 400);
+  const record = await consents.grant({ studentRef, relationship, method, owner, purposes: Object.fromEntries(chosen.map((s) => [s.purpose, s.vendor])) });
+  return json({ ok: true, grantedAt: record.grantedAt });
+}
+
+/** Withdrawing is as easy as giving: no code is asked for, since it only stops data leaving. */
+export async function DELETE(request: Request) {
+  if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
+  const studentRef = REF.safeParse(new URL(request.url).searchParams.get('studentRef'));
+  if (!studentRef.success) return json({ error: 'The request was incomplete.' }, 400);
+  const { config, consents } = runtime();
+  const current = await consents.get(studentRef.data);
+  if (current?.owner && current.owner !== (await supabaseUserId(config, request))) return json({ error: 'Permission for this learner belongs to another account.' }, 403);
+  await consents.withdraw(studentRef.data);
+  return json({ ok: true });
+}

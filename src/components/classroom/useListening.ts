@@ -30,6 +30,8 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
   const current = useRef<Listening | null>(null);
   const broken = useRef(new Set<RecognizerKind>());
   const question = useRef(onQuestion);
+  /** The hands free listener, which keeps the last moment of sound. */
+  const watcher = useRef<VoiceActivity | null>(null);
   useEffect(() => { question.current = onQuestion; }, [onQuestion]);
 
   const choose = useCallback((): RecognizerKind | undefined => {
@@ -75,7 +77,11 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
     };
     handle = kind === 'browser'
       ? listenWithBrowser(events, { language: languageTag(language), onDevice: readSettings().onDevice.includes(languageTag(language)) })
-      : listenWithServer(events, { studentRef, sessionRef: sessionRef || 'session-pending', language, headers: authHeaders });
+      : listenWithServer(events, {
+        studentRef, sessionRef: sessionRef || 'session-pending', language, headers: authHeaders,
+        // Speech that interrupted the lesson has already begun: record it from its first word.
+        capture: trigger === 'voice' ? () => watcher.current?.capture() ?? null : undefined,
+      });
     current.current = handle;
   }, [allowed, browserCloud, choose, director, language, studentRef, sessionRef]);
 
@@ -110,6 +116,9 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
         if (stopped) return stream.getTracks().forEach((t) => t.stop());
         await activity.start(stream);
+        watcher.current = activity;
+        // Only a server recording can use the kept sound; the browser's recogniser opens the microphone itself.
+        if (serverStt) await activity.keepRecentSound(stream);
         document.documentElement.dataset.handsFree = 'on';
       } catch (error) {
         setHandsFree(false);
@@ -119,11 +128,12 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
     return () => {
       stopped = true;
       unsubscribe();
+      watcher.current = null;
       activity.stop();
       stream?.getTracks().forEach((t) => t.stop());
       delete document.documentElement.dataset.handsFree;
     };
-  }, [handsFree, allowed, director]);
+  }, [handsFree, allowed, director, serverStt]);
 
   return {
     listening, transcript, message, handsFree, setHandsFree,

@@ -47,6 +47,10 @@ async function start(env: Record<string, string> = {}) {
   };
   for (const [key, value] of Object.entries(settings)) vi.stubEnv(key, value);
   delete (globalThis as { __avtRuntime?: unknown }).__avtRuntime;
+  // These tests are about the speech routes, so every child here has permission. consent.test.ts covers that rule.
+  for (let i = 0; i < 12; i++) {
+    await runtime().consents.grant({ studentRef: `child-${String(i).padStart(6, '0')}`, purposes: { speech_to_text: 'sarvam', text_to_speech: 'sarvam' }, relationship: 'parent', method: 'local-development' });
+  }
 }
 
 beforeEach(async () => { calls = []; running = 0; most = 0; respond = ok; directory = await mkdtemp(path.join(os.tmpdir(), 'avt-voice-')); });

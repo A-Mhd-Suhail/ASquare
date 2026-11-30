@@ -61,6 +61,19 @@ export function isPrivateHost(host: string): boolean {
   return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
 
+const isOn = (env: Env, key: string) => /^(1|true|yes)$/i.test(value(env, key) ?? '');
+
+/** Providers kept for later use. Each needs its own switch as well as the approvals. */
+const SWITCHES: Partial<Record<Vendor, string>> = { azure: 'AZURE_SPEECH_ENABLED', anthropic: 'ANTHROPIC_ENABLED' };
+
+/**
+ * Both halves are needed: the switch, and a written record of what permits it.
+ * A key, or a bare "true", never opens Gemini by itself.
+ */
+export function geminiChildUseApproved(env: Env): boolean {
+  return isOn(env, 'GEMINI_CHILD_APP_APPROVED') && (value(env, 'GEMINI_CHILD_USE_PERMISSION')?.length ?? 0) >= 12;
+}
+
 /**
  * Why a vendor may not be used yet. Empty means it may.
  * OpenAI compatible servers are approved by host name, since each is a different service.
@@ -70,9 +83,11 @@ export function blockers(vendor: Vendor, env: Env, baseURL?: string): string[] {
   const own = vendor === 'openai-compatible';
   const token = own ? hostOf(baseURL) : vendor;
   const name = own ? token || 'this server' : VENDORS[vendor].name;
-  if (vendor === 'gemini' && (value(env, 'GEMINI_CHILD_USE_PERMISSION')?.length ?? 0) < 12) {
-    reasons.push('Google’s Gemini API terms do not allow use by or for under-18s. It stays off until GEMINI_CHILD_USE_PERMISSION records Google’s written permission or the updated terms (a reference and date, not just “yes”).');
+  if (vendor === 'gemini' && !geminiChildUseApproved(env)) {
+    reasons.push('Google’s Gemini API terms do not allow use by or for under-18s. It stays off until GEMINI_CHILD_APP_APPROVED=true and GEMINI_CHILD_USE_PERMISSION records Google’s written permission or the updated terms (a reference and date, not just “yes”).');
   }
+  const needed = vendor === 'gemini' ? undefined : SWITCHES[vendor];
+  if (needed && !isOn(env, needed)) reasons.push(`${name} is switched off. Set ${needed}=true to use it.`);
   if (!list(env, 'PRIVACY_APPROVED_PROVIDERS').has(token)) {
     reasons.push(`Add ${token || 'the server’s host name'} to PRIVACY_APPROVED_PROVIDERS after approving how ${name} handles children’s data.`);
   }

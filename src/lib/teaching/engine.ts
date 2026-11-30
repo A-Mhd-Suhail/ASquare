@@ -6,6 +6,7 @@ import type { Slots } from '../server/slots';
 import { nextPacificMidnight, type UsageLedger } from '../server/ledger';
 import type { AppConfig } from '../server/config';
 import { findTopic } from '../curriculum';
+import { isUnrelated, offTopicReply, outputProblem, stepProblem, topicApproved } from './guard';
 import { isVagueDoubt, understand } from './intent';
 import { JsonObjectStream } from './json-stream';
 import { buildUserPrompt, SYSTEM_PROMPT } from './prompt';
@@ -26,6 +27,8 @@ export interface EngineDeps {
   /** Whether this caller may spend money. Only asked when the AI is needed. */
   authorise: () => Promise<boolean>;
   clientKey: string;
+  /** Whether a parent agreed to this provider receiving this child's words. With `sending`, the use is logged. */
+  consent?: (provider: AIProvider['id'], sending: boolean) => Promise<boolean>;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   now?: () => Date;
   /** Told about setup problems so a grown-up can see them. */
@@ -72,7 +75,7 @@ function replyKey(request: TeachRequest, identity: string): string {
   const tidy = (value = '') => value.toLowerCase().replace(/\s+/g, ' ').replace(/[?!.\s]+$/, '').trim();
   return createHash('sha256').update(JSON.stringify([
     identity, request.studentRef, request.grade, request.language, request.mode, tidy(request.message), request.topicId ?? '',
-    request.lesson?.title ?? '', request.lesson?.currentNarration ?? '',
+    request.lesson?.title ?? '', request.lesson?.currentNarration ?? '', request.subjects ?? [],
   ])).digest('hex');
 }
 
@@ -90,10 +93,20 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
     yield done();
     return;
   }
+  if (isUnrelated(screened.message)) {
+    yield* offTopic(request.language);
+    yield done();
+    return;
+  }
   const safeRequest: TeachRequest = redactContext({ ...request, message: screened.message });
   const topic = request.topicId ? findTopic(request.topicId) : undefined;
 
   const intent = understand({ message: safeRequest.message, grade: request.grade, mode: request.mode, focus: request.lesson?.focus });
+  if (intent.kind === 'builtin' && !topicApproved(intent.topic, request.subjects)) {
+    yield* offTopic(request.language);
+    yield done();
+    return;
+  }
   // A vague "why?" is better answered by the AI, which sees the whole lesson.
   const preferAI = deps.provider !== null && (deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
 
@@ -123,6 +136,11 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
   }
   if (!(await deps.authorise())) {
     yield* instead(fail('access_required', 'A grown-up needs to unlock the AI teacher in the Parent area.', false));
+    return;
+  }
+
+  if (deps.consent && !(await deps.consent(primary.id, false))) {
+    yield* instead(fail('consent_required', 'A grown-up needs to give permission for the AI teacher in the Parent area.', false));
     return;
   }
 
@@ -163,6 +181,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
     turn = deps.slots ? await deps.slots.acquire(deps.signal) : undefined;
     if (deps.signal.aborted) return;
     if (turn === null) {
+      await note(deps.ledger.recordTurnedAway('ai'));
       const error = busyError();
       settled = { failed: error };
       yield* instead(error);
@@ -228,6 +247,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
           timer = setTimeout(() => timeout.abort(new Error('timeout')), deps.config.ai.timeoutMs);
         };
         let failure: AIError | undefined;
+        if (deps.consent && !(await deps.consent(provider.id, true))) throw new AIError('unavailable', 'Permission to use this provider was withdrawn.', { local: true });
         try {
           arm();
           for await (const chunk of provider.stream({ system: SYSTEM_PROMPT, prompt, maxTokens: MAX_OUTPUT_TOKENS, signal: AbortSignal.any([deps.signal, timeout.signal]) })) {
@@ -241,15 +261,24 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
             attemptChars += chunk.text.length;
             for (const object of parser.push(chunk.text)) {
               const value = object as Record<string, unknown>;
+              // The words of this reply are the app's own, whatever else the model wrote.
+              if (value.offTopic === true && steps === 0 && !replied) {
+                replied = true;
+                for (const event of offTopic(request.language, titled)) yield show(event);
+                titled = true;
+                continue;
+              }
               if (!('say' in value)) {
-                if (typeof value.title === 'string' && !titled) { yield meta(value.title); continue; }
+                if (typeof value.title === 'string' && !titled) { if (!outputProblem(value.title)) yield meta(value.title); continue; }
                 if (typeof value.clarify === 'string' && steps === 0) {
-                  replied = true;
                   const options = Array.isArray(value.options) ? value.options.filter((o): o is string => typeof o === 'string').slice(0, 4) : [];
+                  const problem = [value.clarify, ...options].map(outputProblem).find(Boolean);
+                  if (problem) { rejected.push(problem); continue; }
+                  replied = true;
                   yield show({ type: 'clarify', question: value.clarify.slice(0, 200), options: options.map((o) => o.slice(0, 80)) });
                   continue;
                 }
-                if (typeof value.decline === 'string' && steps === 0) {
+                if (typeof value.decline === 'string' && steps === 0 && !outputProblem(value.decline)) {
                   replied = true;
                   if (!titled) { titled = true; yield show({ type: 'meta', source: 'safety', title: 'Let us learn' }); }
                   yield show({ type: 'step', step: { say: value.decline.slice(0, 400), actions: [] } });
@@ -261,6 +290,8 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
               if (steps >= MAX_STEPS[request.mode]) continue;
               const result = stepFromReply(value, section, deps.config.animationPlanner);
               if (!result.ok) { rejected.push(result.reason); continue; }
+              const problem = stepProblem(result.step);
+              if (problem) { rejected.push(problem); continue; }
               if (result.replaced) redrawn++;
               if (!titled) yield meta(topic?.title ?? safeRequest.message);
               steps++;
@@ -304,7 +335,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
           continue;
         }
         // The backup covers outages only. It never gets around a quota, a limit or a refusal.
-        if (!replied && usingPrimary && deps.backup && (failure.kind === 'unavailable' || failure.kind === 'timeout')) {
+        if (!replied && usingPrimary && deps.backup && (failure.kind === 'unavailable' || failure.kind === 'timeout') && (!deps.consent || await deps.consent(deps.backup.id, false))) {
           console.error(`Primary AI unavailable, using the backup: ${failure.message}`);
           provider = deps.backup;
           continue;
@@ -370,6 +401,12 @@ function redactContext(request: TeachRequest): TeachRequest {
       board: optional(request.lesson.board),
     },
   };
+}
+
+/** The fixed reply to a question that is not school learning in an approved subject. */
+function* offTopic(language: TeachRequest['language'], titled = false): Generator<TeachEvent> {
+  if (!titled) yield { type: 'meta', source: 'safety', title: 'Let us learn' };
+  yield { type: 'step', step: { say: offTopicReply(language), actions: [{ do: 'show', id: 'safety', visual: { kind: 'note', text: 'Back to our lesson', style: 'heading' } }] } };
 }
 
 /** Built-in lessons pass through the same validation as AI output. */

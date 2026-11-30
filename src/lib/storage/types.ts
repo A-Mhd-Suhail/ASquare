@@ -57,6 +57,8 @@ export interface LearnerStore {
   getSession(profileId: string, sessionId: string): Promise<SessionRecord | null>;
   saveSession(record: SessionRecord): Promise<void>;
   clearHistory(profileId: string): Promise<void>;
+  /** Removes lessons last changed before the given moment. */
+  pruneHistory(profileId: string, before: string): Promise<void>;
   getProgress(profileId: string): Promise<ProgressEntry[]>;
   recordProgress(profileId: string, update: ProgressUpdate): Promise<void>;
 }

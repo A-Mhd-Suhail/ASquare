@@ -1,127 +1,117 @@
 # Test report
 
-Run on 1 December 2026, macOS 27.2.1, Node 26.13.1, from a clean build.
+Run on 1 December 2026, macOS 27.2.1, Node 26.13.1, Playwright 1.65.1.
 
 ## Summary
 
-| Suite | Result |
+| Check | Result |
 |---|---|
-| Type check, lint, production build | pass |
-| Unit and contract tests (Vitest) | **373 passed**, 0 failed |
-| Browser tests (Playwright 1.65.1) | **60 passed**, 2 skipped (Firefox-only checks), 0 failed |
-| Database access rules (local PostgreSQL) | **34 passed**, 0 failed |
+| Type check, lint, production build (`npm run check`) | pass |
+| Unit and contract tests | **502 passed**, 0 failed, 0 skipped |
+| Browser tests (`npm run test:e2e`) | **63 passed**, 0 failed, 2 skipped (Firefox-only checks) |
+| Database access rules (local PostgreSQL) | **34 passed** |
+| Ten students, burst and 10 minutes (`load:test`) | about 1,200 requests, **0 failures** (imitation) |
 | `npm audit` | 0 known vulnerabilities |
-| Secret scan of project files and browser bundles | nothing found |
-| Live provider tests (`npm run test:live:providers`) | **19 skipped: nothing configured and approved** |
-| Gemini live tests | not run: blocked |
+| Secret patterns in files git would include; test keys in browser bundles | nothing found |
+| `npm run check:production` | **fails on this computer, as it should:** `APP_SECRET`, `APP_ACCESS_CODE` and `ADMIN_PASSCODE` are not set |
+| Real provider tests (`test:live:providers`) | **19 skipped: nothing permitted and approved** |
+| Gemini browser tests (`test:live`) | **4 skipped: blocked** |
 
 ## Real provider tests
 
-**None.** No request was sent to Claude, Azure, Sarvam, OpenAI or Gemini during this audit. Teaching quality, transcription accuracy, cloud voice quality, Indian-language quality, real latency, real rate limits and real cost are all **unverified**.
+**None.** No request was sent to Gemini, Azure, Claude, Sarvam or OpenAI. Teaching quality, transcription accuracy, cloud voice quality, Indian-language quality, real latency, real rate limits, real token and audio use and real cost are all **unverified**.
 
 ## Real, with no outside provider
 
 | Check | Result |
 |---|---|
-| Device voices speak (WebKit and Chromium, zero volume, started and finished) | English, Hindi, Tamil, Telugu, Kannada, Bengali: yes. Malayalam, Marathi, Gujarati, Punjabi, Odia: no voice on this Mac |
-| Real engine pause and resume of speech | pass in both |
-| Browser's own report of on-device recognition (Chromium) | English and Hindi "downloadable"; the other nine "unavailable". WebKit cannot be asked |
+| Device voices for English, Hindi, Tamil and Telugu (WebKit and Chromium, zero volume) | all four spoke; start 2–25 ms; each reported word positions (voices Rishi, Lekha, Vani, Geeta) |
+| Pause and resume with a real device voice | resumes from the reported word in both engines (checked in English) |
 | Microphone capture, loudness detection, WAV conversion (real Chromium, generated sound file) | pass |
+| First word of an interrupting question | the recording held 594 ms of sound from before the voice began |
 | PostgreSQL migrations and Row Level Security | pass |
+| Interface response times, built-in lessons (below) | measured |
 
-How voices sound was not judged. No human spoke into a microphone. No language pack was installed.
+How voices sound was not judged. No person spoke into a microphone. No real speech sample was transcribed.
 
 ## Simulated tests
 
-These use the app's real code against stand-ins: a mock model, local imitations of the Anthropic, Gemini, OpenAI compatible, Azure and Sarvam interfaces, and speech doubles. They show the app behaves correctly **if** a service behaves as documented.
+The app's real code against stand-ins: a mock model and local imitations of the Gemini, Anthropic, OpenAI compatible, Azure and Sarvam interfaces, plus speech doubles. They show the app behaves correctly **if** a service behaves as documented.
 
-### Voice
-
-| Check | Result |
+| Area | What passed |
 |---|---|
-| Tap microphone in a Tamil lesson: pauses at once, uploads 16 kHz WAV tagged `ta-IN`, answers on the same board, speaks through server voice, returns to the lesson | pass |
-| Pause delay in that run | about 1 ms of script time |
-| End of speaking to text in that run | about 270 ms, of which 250 ms is the imitation's built-in delay |
-| Speech adapters: request format, languages, errors, XML escaping | pass (Azure, Sarvam, OpenAI compatible) |
-| Silence not uploaded; server refusal message shown; WebM fallback if conversion fails | pass |
-| Interrupt by voice detection | pass |
+| Approval gates | Key alone, switch alone, record alone, bare "yes": nothing sent. Azure and Claude need their switches |
+| Parent permission | Nothing sent without it; wrong code, non-adult, old notice refused; covers one child and purpose; stops on withdrawal; asked again if the provider changes |
+| Gemini, all three tasks, in the browser | Parent unlocks, is refused before permission, agrees, child speaks, hears an answer; only the three configured models called, all with `store: false`; after withdrawal nothing more |
+| Gemini speech adapters | Request shape, language hints (none for Tamil), pace, WAV output, one attempt per failure, no service text repeated |
+| Subject limits | Fixed reply in English, Tamil, Telugu, Hindi; school questions let through; injection phrases turned away; unsafe output removed |
+| Voice | Timeouts, captions fallback, unplugged microphone, resume position |
+| Interruption | Pause, same board, resume same frame, nested doubts, repeated interruptions, restore after reload |
+| Concurrency, browser | Ten sessions each with two doubts: about 9 s, at most 3 AI calls at once, nothing crossed between children |
 
-### Interruption
+## Ten students under load
 
-Unit and browser tests cover pausing drawing and speech, the doubt on the same board, resume from the same frame, doubts inside doubts, three interruptions, interrupting the return line, and restore after reload. All pass.
+`node scripts/load-test.mjs --minutes 10`, production build, imitation of Google with **made-up delays** (first reply 900 ms, listening 1,000 ms, speaking 1,200 ms). Pace of a typical lesson: a spoken sentence every 5.6 s and a question every 150 s per child, with the shipped concurrency and counting limits (money limits raised). Full figures: [load-test.json](load-test.json).
 
-### Concurrent sessions
+| Phase | Service | Requests | Failed | Typical | Slowest 5% |
+|---|---|---|---|---|---|
+| All ten at once | Listening | 10 | 0 | 2,080 ms | 3,106 ms |
+| All ten at once | Teaching, complete (first step) | 10 | 0 | 1,967 ms (1,410) | 2,889 ms (2,334) |
+| All ten at once | Speaking | 10 | 0 | 1,222 ms | 1,410 ms |
+| 10 minutes | Listening | 40 | 0 | 1,015 ms | 1,018 ms |
+| 10 minutes | Teaching, complete (first step) | 40 | 0 | 1,952 ms (1,398) | 1,956 ms (1,403) |
+| 10 minutes | Speaking | 1,065 | 0 | 1,214 ms | 1,216 ms |
 
-| Check | Result |
-|---|---|
-| Ten browser sessions at once, each a lesson with two interrupting questions (limit 3 AI calls) | all finished in about 10 s; at most 3 calls at once; 20 calls counted; no errors; no child saw another's question |
-| Ten recordings and thirty sentences at once (limits 2 and 3) | all answered; limits held |
-| Ten engine requests, ten recordings, ten ledger reservations in parallel | counts exact; limits held |
+Reading it: at a steady pace the app added about 15 ms to the imitation's delay. In the burst, listening queued behind its 4 turns, adding 1 to 2 seconds. Nobody was turned away. **With a real service the delays, and so the queueing, will differ.** The run covered 10 of the 30 minutes. A change to the Tamil language hint was made while it ran; it used English only.
 
-The imitation answers in a quarter of a second. Real providers are slower, so real queueing is untested.
+## Response times in the interface
 
-### Child safety and privacy
+Built-in lessons, headless Chromium, local build, speech double ([performance.json](performance.json)).
 
-| Check | Result |
-|---|---|
-| Keys present, approvals missing: teaching, backup, listening, speaking, connection check | **no request left the app** |
-| Gemini with spending and privacy approval but no permission for children | blocked |
-| Browser maker recognition and remote voices without approval | not used |
-| Private server names hidden from a locked-out visitor | pass |
-| Phone numbers and similar removed from questions, lesson context, transcripts and spoken text | pass for the listed formats; **audio itself cannot be cleaned** |
-| Keys absent from browser bundles and replies | pass |
-| Drawing instructions with HTML or script rejected | pass |
-| Distress and unsuitable-question screen | pass for its English patterns only |
+| Measure | Median | 95th percentile | Samples |
+|---|---|---|---|
+| Question to first teaching step | 17 ms | 17 ms | 40 |
+| Question to first drawing (animation start) | 31 ms | 33 ms | 40 |
+| Question to first speech | 32 ms | 33 ms | 40 |
+| Question to complete answer | 19 ms | 26 ms | 40 |
+| Action to board paused | 0.5 ms | 0.8 ms | 40 |
+| Continue to resumed | 0.1 ms | 0.1 ms | 20 |
 
-### Unit tests by file
+Script times; the screen changes with the next frame. No real network or provider involved.
 
-intent 57, math 41, resilience 36, engine 33, gemini 26, director 23, voice 20, client 19, server 19, voice-client 19, policy 15, providers 12, animation 10, provider-config 10, voice-routes 10, resources 9, engine-roles 8, cost 3, status-route 2, seed 1.
+## Unit tests by file
 
-### Browser tests by profile
+intent 57, guard 46, math 41, resilience 36, engine 33, gemini 26, director 23, client 22, voice 20, consent 19, server 19, voice-client 19, gemini-voice 15, policy 15, check-production 14, gemini-gates 13, voice-resume 13, providers 12, animation 10, provider-config 10, voice-routes 10, resources 9, engine-roles 8, cost 5, latency 4, status-route 2, seed 1.
+
+## Browser tests by profile
 
 | Profile | Passed | Skipped |
 |---|---|---|
 | Chromium: acceptance and platform | 37 | 0 |
-| Chromium: Gemini adapter (imitation) | 9 | 0 |
-| Chromium: voice, concurrency, privacy (imitation) | 5 | 0 |
+| Chromium: Gemini teaching (imitation) | 9 | 0 |
+| Chromium: Gemini voice and permission (imitation) | 2 | 0 |
+| Chromium: voice, concurrency, privacy (imitation) | 6 | 0 |
 | Chromium: voice detection | 2 | 0 |
 | Firefox | 3 | 0 |
 | WebKit | 2 | 1 |
 | Phone emulation | 2 | 1 |
 
-### Acceptance tests
+## Defects found by testing in this pass, and fixed
 
-All ten in `tests/e2e/acceptance.spec.ts` pass, with a speech double and, where a question needs AI, the **mock** model. Tests 5 and 8 therefore do not show that a real teacher answers well.
+- The speed button's spoken name did not match its label (accessibility check).
+- The new notice and button left the board under 35% of a phone screen.
+- A script check compared answers with a counter that had moved on (load script only).
+- Ten children behind one connection could not all unlock: right codes counted as attempts.
 
-## Existing tests changed in this audit
+## Changes to existing tests
 
-Defaults changed on purpose, so some expectations changed with them:
+Behaviour changed on purpose, so some expectations changed; none was removed:
 
-- Provider configuration tests now choose the provider and give approvals (the default used to be Gemini).
-- The voice adapter tests pass a provider and language.
-- One setup-screen expectation changed wording.
-- The browser test servers set the new approval settings for their imitations.
-
-No test was removed.
-
-## Response times
-
-Built-in lessons, headless Chromium, local build, speech double, re-measured after these changes ([performance.json](performance.json)).
-
-| Measure | Median | 95th percentile | Samples |
-|---|---|---|---|
-| Question to first teaching step | 16 ms | 17 ms | 40 |
-| Question to first drawing | 31 ms | 33 ms | 40 |
-| Question to complete answer | 19 ms | 24 ms | 40 |
-| Action to board paused | 0.5 ms | 0.8 ms | 40 |
-| Continue to resumed | 0.1 ms | 0.1 ms | 20 |
-
-These are script times; the screen changes with the next frame. Nothing involving a real network or provider was timed.
-
-## Defects found in this audit
-
-Listed with fixes in [AI-AUDIT.md](AI-AUDIT.md).
+- Defaults: Gemini is now the planned provider (was none); Azure and Claude need switches.
+- Voice route tests and two browser voice tests now give a parent's permission first, as do the Gemini teaching tests.
+- Browser test servers set the new settings.
+- The screenshot and real speech scripts gained new captures and checks.
 
 ## Not verified
 
-Real providers, real microphones and children, installing an on-device language pack, how voices sound, Supabase, Docker, deployment, the architecture diagram's rendering.
+Real providers; real microphones, children and classroom noise; Tamil, Telugu, Hindi and English speech recognition; how any voice sounds; installing an on-device language pack; the translated off-topic sentence by native speakers; Supabase; Docker; deployment; real phones and tablets; the architecture diagrams' rendering.

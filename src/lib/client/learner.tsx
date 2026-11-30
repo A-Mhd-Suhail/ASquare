@@ -4,7 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { LocalStore } from '../storage/local';
 import { SupabaseStore } from '../storage/supabase';
 import type { LearnerStore, Profile } from '../storage/types';
-import { supabaseBrowser } from './supabase';
+import { authHeaders, supabaseBrowser } from './supabase';
+import { readSettings } from './settings';
+import { historyCutoff } from '../storage/retention';
+import { removeReport } from '../storage/reports';
 
 const ACTIVE = 'avt:v1:active-profile';
 
@@ -57,7 +60,10 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!store) return;
     try {
-      setProfiles(await store.listProfiles());
+      const found = await store.listProfiles();
+      const cutoff = historyCutoff(readSettings().historyDays);
+      if (cutoff) await Promise.all(found.map((p) => store.pruneHistory(p.id, cutoff))).catch((error) => console.error('Old lessons could not be removed:', error));
+      setProfiles(found);
       setProblem(null);
     } catch (error) {
       console.error(error);
@@ -90,7 +96,14 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LearnerContextValue>(() => ({
     store, profiles, profile, ready, problem, email, select, refresh,
     async save(p) { await store!.saveProfile(p); await refresh(); },
-    async remove(id) { await store!.deleteProfile(id); await refresh(); },
+    async remove(id) {
+      // Permission goes first: if it cannot be withdrawn, the learner stays so it can be tried again.
+      const response = await fetch(`/api/consent?studentRef=${encodeURIComponent(id)}`, { method: 'DELETE', headers: await authHeaders() });
+      if (!response.ok) throw new Error(`Permission could not be withdrawn (${response.status}).`);
+      await store!.deleteProfile(id);
+      removeReport(undefined, localStorage, id);
+      await refresh();
+    },
   }), [store, profiles, profile, ready, problem, email, select, refresh]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

@@ -14,17 +14,17 @@ flowchart LR
     DeviceTTS["Voices on the device"]
   end
   subgraph Server["App server"]
-    Guard["Access, limits, turns, approvals"]
+    Guard["Access, approvals, parent permission, limits, turns"]
     STT["Speech to text adapter"]
-    Teach["Teaching engine and safety screen"]
+    Teach["Teaching engine, safety and subject screens"]
     Builtin["Built-in lessons"]
     Plan["Animation planner and validator"]
     TTS["Text to speech adapter and cache"]
   end
   subgraph Outside["Outside services (optional)"]
-    STTP["Azure, Sarvam or own server"]
-    LLM["Claude, own server, or Gemini (blocked)"]
-    TTSP["Azure, Sarvam or own server"]
+    STTP["Gemini (blocked), Azure, Sarvam or own server"]
+    LLM["Gemini (planned, blocked), Claude or own server"]
+    TTSP["Gemini (blocked), Azure, Sarvam or own server"]
   end
   Mic -->|"pause at once"| Director
   Mic --> DeviceSTT -->|"text"| Director
@@ -48,17 +48,38 @@ flowchart LR
 | Text to speech | `lib/speech/narrators.ts`, `lib/voice/` | `TTS_PROVIDER`, Sound and voice settings |
 | Animation planning | `lib/animation/planner.ts`, `lib/scene/` | `ANIMATION_PLANNER` |
 | Interruption | `lib/classroom/director.ts` | no setting |
-| Vendor approval | `lib/providers/policy.ts` | `PRIVACY_APPROVED_PROVIDERS`, `PAID_APPROVED_PROVIDERS` |
+| Vendor approval | `lib/providers/policy.ts` | switches, `PRIVACY_APPROVED_PROVIDERS`, `PAID_APPROVED_PROVIDERS` |
+| Parent permission | `lib/server/consent.ts`, `/api/consent` | Parent area, per child |
+| Subject limits | `lib/teaching/guard.ts` | the child's approved subjects |
+
+## What must be true before anything leaves
+
+```mermaid
+flowchart LR
+  R["Request from a child"] --> A{"Chosen provider has a key and its switch?"}
+  A -->|no| N["Nothing sent: built-in lessons, device voices, typing"]
+  A -->|yes| B{"Privacy and spending approved?"}
+  B -->|no| N
+  B -->|yes| C{"Unlocked by a family code or sign-in?"}
+  C -->|no| N
+  C -->|yes| D{"Parent permission for this child, purpose and provider?"}
+  D -->|no| N
+  D -->|yes| E{"Within limits, a turn free, not paused?"}
+  E -->|no| N
+  E -->|yes| S["One request to the provider, use logged"]
+```
+
+For Gemini the switch also needs a written permission reference. A server on the operator's own network needs no spending approval and no per child permission.
 
 ## One question
 
 ```
 Browser                                    Server (/api/teach)
 Director ── question + lesson context ───► validate request, check origin
-                                           safety screen, redact personal details
+                                           safety screen, subject screen, redact personal details
                                            covered by a built-in lesson?
                                              yes ─► computed steps
-                                             no  ─► approved provider? ─► access ─► turn ─► limits ─► adapter
+                                             no  ─► approved? ─► access ─► permission ─► turn ─► limits ─► adapter
                                            parse each JSON object as it arrives
                                            plan drawing, validate schema and arithmetic
 Director ◄── one JSON line per step ─────── stream
@@ -76,7 +97,7 @@ The server keeps no lesson state. The browser sends the context it needs with ea
 - A **stack** says which track is being taught. Earlier ones are suspended.
 - Each track keeps its live **run**: the GSAP timeline and the speech handle of the current step.
 
-On interrupt the Director pauses both handles synchronously and records step, animation progress and speech position. A doubt pushes a new track. When it ends the track is popped, the teacher says a short return line, and the suspended handles are resumed. The animation continues from the same frame. Speech restarts from the interrupted **sentence** (browser speech cannot resume mid sentence reliably); server audio resumes at the exact position.
+On interrupt the Director pauses both handles synchronously and records step, animation progress and speech position. A doubt pushes a new track. When it ends the track is popped, the teacher says a short return line, and the suspended handles are resumed. The animation continues from the same frame. Device speech resumes from the **word** reached where the voice reports words, otherwise from the interrupted sentence; server audio resumes at the exact position.
 
 Board contents are derived from `steps[0..cursor]` (`scene/reduce.ts`), never mutated, so replaying and resuming cannot duplicate anything. Streams for suspended tracks keep arriving in the background.
 
@@ -94,13 +115,13 @@ Adding a visual: add a variant to `VisualSchema`, a component to the registry in
 
 ## Provider independence
 
-`AIProvider.stream()` is the only teaching interface: Anthropic and Gemini use their official SDKs, other vendors the OpenAI compatible adapter. `SpeechToText` and `TextToSpeech` (`lib/voice/types.ts`) are the speech interfaces, with Azure, Sarvam and OpenAI compatible adapters chosen separately. `readConfig` returns no provider at all while one is unapproved, so nothing downstream can call it. Adapters make one request per call; the engine alone decides about retries (at most 3 calls per question), pauses and the optional backup. `server/slots.ts` limits calls running at once. `teaching/replies.ts` and `voice/cache.ts` avoid paying twice.
+`AIProvider.stream()` is the only teaching interface: Anthropic and Gemini use their official SDKs (Gemini through the Interactions API, with `store: false`), other vendors the OpenAI compatible adapter. `SpeechToText` and `TextToSpeech` (`lib/voice/types.ts`) are the speech interfaces, with Gemini, Azure, Sarvam and OpenAI compatible adapters chosen separately. `readConfig` returns no provider at all while one is unapproved, so nothing downstream can call it. Adapters make one request per call; the engine alone decides about retries (at most 3 calls per question), pauses and the optional backup. `server/slots.ts` limits calls running at once. `teaching/replies.ts` and `voice/cache.ts` avoid paying twice.
 
 A drawing the model got wrong (a known type with a bad field) is replaced by one planned locally from the step's words, and the child is told. Unknown drawing types, links and wrong sums reject the step.
 
 ## Data
 
-`LearnerStore` has two implementations: `LocalStore` (browser storage, default) and `SupabaseStore` (signed-in parent). Each tab remembers its own active child. The server's usage ledger is a JSON file with serialised writes, suitable for **one server process**. Quota pauses are stored there; the reply cache is in memory.
+`LearnerStore` has two implementations: `LocalStore` (browser storage, default) and `SupabaseStore` (signed-in parent). Each tab remembers its own active child. The server's usage ledger and its permission records (`consent.json`) are JSON files with serialised writes, suitable for **one server process**. Quota pauses are stored there; the reply cache is in memory.
 
 ## Security
 

@@ -7,7 +7,7 @@ import type { Narrator } from '@/lib/classroom/ports';
 import { createTeachStream } from '@/lib/classroom/stream-client';
 import type { Snapshot, Track } from '@/lib/classroom/types';
 import { authHeaders } from '@/lib/client/supabase';
-import { readSettings, type DeviceSettings } from '@/lib/client/settings';
+import { readSettings, type DeviceSettings, PACES, nextPace, writeSettings, type Pace } from '@/lib/client/settings';
 import { findTopic, slug } from '@/lib/curriculum';
 import { GRADES } from '@/lib/grades';
 import { asLanguage } from '@/lib/languages';
@@ -49,6 +49,8 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
   const [muted, setMuted] = useState(settings.narrator === 'captions');
   const [soundProblem, setSoundProblem] = useState<string | null>(null);
   const [saveProblem, setSaveProblem] = useState(false);
+  const [pace, setPace] = useState<Pace>(settings.pace);
+  const changePace = useCallback(() => setPace((current) => { const next = nextPace(current); writeSettings({ ...readSettings(), pace: next }); return next; }), []);
   const record = useCallback((update: ProgressUpdate) => {
     store.recordProgress(profile.id, update).catch((error) => { console.error(error); setSaveProblem(true); });
   }, [store, profile.id]);
@@ -59,6 +61,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     const director: Director = new Director({
       grade: profile.grade,
       language: asLanguage(profile.language),
+      subjects: profile.subjects,
       studentRef: profile.id,
       get sessionRef() { return session.id || 'session-pending'; },
       animator,
@@ -79,7 +82,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
 
   // Choose how the teacher is heard.
   useEffect(() => {
-    const rate = GRADES[profile.grade].speechRate;
+    const rate = Math.round(GRADES[profile.grade].speechRate * PACES[pace] * 100) / 100;
     const failed = (reason: string) => setSoundProblem(reason);
     const language = asLanguage(profile.language);
     const device = () => browserNarrator(rate, failed, { language, allowRemote: browserCloud });
@@ -92,7 +95,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
       });
     } else narrator = device();
     director.setNarrator(narrator);
-  }, [director, session, muted, profile.grade, profile.id, profile.language, serverTts, browserCloud, settings.narrator]);
+  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, serverTts, browserCloud, settings.narrator]);
 
   const save = useCallback(async () => {
     const snapshot: Snapshot = director.snapshot();
@@ -155,6 +158,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     state, director, animator, startLesson, restore, clear, muted,
     setMuted: (value: boolean) => { setSoundProblem(null); setMuted(value); },
     soundProblem: muted ? null : soundProblem,
+    pace, changePace,
     retrySound: () => setSoundProblem(null),
     saveProblem,
   };

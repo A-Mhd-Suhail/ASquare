@@ -34,7 +34,23 @@ export function lessonFor(question, grade) {
   ].map((line) => `${line}\n`).join('');
 }
 
-export function createFakeGemini() {
+/** A tenth of a second of silence as a 24 kHz WAV file. */
+function silence() {
+  const data = Buffer.alloc(4800);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0); header.writeUInt32LE(36 + data.length, 4); header.write('WAVEfmt ', 8); header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22); header.writeUInt32LE(24000, 24); header.writeUInt32LE(48000, 28);
+  header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36); header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]).toString('base64');
+}
+const SILENCE = silence();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * `delays` are made-up response times in milliseconds, for load runs. They are
+ * not measurements of Google.
+ */
+export function createFakeGemini({ delays = { firstToken: 0, chunk: 5, stt: 5, tts: 5 }, heard = 'why does ice melt' } = {}) {
   const log = [];
   /** Responses to give before the default behaviour: a FAILURES entry, or {events} or {text}. */
   const queue = [];
@@ -60,6 +76,19 @@ export function createFakeGemini() {
         return model[1].startsWith('gemini-3') ? json(200, { name: `models/${model[1]}`, displayName: model[1] }) : json(404, { error: { code: 404, status: 'NOT_FOUND', message: `models/${model[1]} is not found.` } });
       }
       if (!url.pathname.endsWith('/interactions') || req.method !== 'POST') return json(404, { error: { code: 'not_found', message: 'unknown path' } });
+
+      // Speech: one recording in and text out, or one sentence in and audio out.
+      const speaking = body?.response_format?.type === 'audio';
+      if (speaking || (Array.isArray(body?.input) && body.input[0]?.type === 'audio')) {
+        const planned = queue.shift();
+        if (Array.isArray(planned)) return fail(planned, planned[1] === 'rate_limit_exceeded' ? { 'retry-after': '1' } : {});
+        await wait(speaking ? delays.tts : delays.stt);
+        const content = speaking ? { type: 'audio', mime_type: 'audio/wav', data: SILENCE } : { type: 'text', text: planned?.heard ?? heard };
+        return json(200, {
+          id: 'int_fake', object: 'interaction', model: body.model, status: 'completed', steps: [{ type: 'model_output', content: [content] }],
+          usage: speaking ? { total_input_tokens: 25, total_output_tokens: 200 } : { total_input_tokens: 150, total_output_tokens: 15 },
+        });
+      }
 
       const input = String(body?.input ?? '');
       const question = /<student_question>\n([\s\S]*?)\n<\/student_question>/.exec(input)?.[1] ?? input;
@@ -88,7 +117,8 @@ export function createFakeGemini() {
       send('step.delta', { event_type: 'step.delta', index: 0, delta: { type: 'thought_signature', signature: 'c2ln' } });
       send('step.stop', { event_type: 'step.stop', index: 0 });
       send('step.start', { event_type: 'step.start', index: 1, step: { type: 'model_output' } });
-      const delay = question.includes('fake-slow') ? 250 : 5;
+      await wait(delays.firstToken);
+      const delay = question.includes('fake-slow') ? 250 : delays.chunk;
       for (let i = 0; i < planned.text.length; i += 40) {
         await new Promise((r) => setTimeout(r, delay));
         if (res.destroyed) return;

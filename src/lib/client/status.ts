@@ -12,6 +12,7 @@ export interface ServerStatus {
     problem: { message: string; at: string } | null;
   };
   backup: { enabled: boolean; ready: boolean; missing: string[] };
+  gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
   mock: boolean;
   teachingMode: 'hybrid' | 'ai-first';
   voice: { serverStt: boolean; serverTts: boolean; browserCloud: boolean; stt: SpeechSetup; tts: SpeechSetup };

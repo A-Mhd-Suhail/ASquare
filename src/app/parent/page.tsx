@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { Account } from '@/components/parent/Account';
 import { Children } from '@/components/parent/Children';
+import { Consent } from '@/components/parent/Consent';
 import { Setup } from '@/components/parent/Setup';
 import { Usage } from '@/components/parent/Usage';
 import { Voice } from '@/components/parent/Voice';
@@ -13,7 +14,7 @@ import { lock } from '@/lib/client/pin';
 import { useLearner } from '@/lib/client/learner';
 import { useServerStatus } from '@/lib/client/status';
 
-const TABS = [['children', 'Children'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['voice', 'Sound and voice'], ['account', 'Account and data']] as const;
+const TABS = [['children', 'Children'], ['privacy', 'Permission and privacy'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['voice', 'Sound and voice'], ['account', 'Account and data']] as const;
 type Tab = (typeof TABS)[number][0];
 
 function Area() {
@@ -37,6 +38,7 @@ function Area() {
       </div>
       <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
         {tab === 'children' && <Children />}
+        {tab === 'privacy' && <Consent />}
         {tab === 'usage' && server(() => <Usage status={status!} refreshStatus={refresh} />)}
         {tab === 'setup' && server(() => <Setup status={status!} refresh={refresh} />)}
         {tab === 'voice' && server(() => <Voice status={status!} />)}

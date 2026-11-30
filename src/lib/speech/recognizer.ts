@@ -159,21 +159,91 @@ export function listenWithBrowser(events: ListenEvents, options: { language: str
   };
 }
 
+/** A recording already under way, taken from the sound kept while listening hands free. */
+export interface Capture {
+  isSpeaking(): boolean;
+  /** Told when speech starts and stops. Returns a way to stop being told. */
+  listen(handlers: { start?: () => void; end?: () => void }): () => void;
+  /** The recording so far, as WAV. */
+  finish(): Blob;
+}
+
+/** How long the server is given to turn a recording into text. */
+const TRANSCRIBE_TIMEOUT_MS = 35_000;
+
 /** Records one question, stops after a pause, and sends it to the server to be transcribed. */
 export function listenWithServer(events: ListenEvents, options: {
   studentRef: string; sessionRef: string; language: LanguageId;
   headers?: () => Promise<Record<string, string>>;
   /** Converts the recording before it is sent. */
   prepare?: (recording: Blob) => Promise<Blob>;
+  /** Hands free listening supplies a recording that already holds the first word. */
+  capture?: () => Capture | null;
 }): Listening {
+  const abort = new AbortController();
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let cancelled = false;
+
+  const send = async (recording: Blob, seconds: number, stoppedAt: number) => {
+    try {
+      events.onInterim('Working out what you said…');
+      const audio = await (options.prepare ?? toWav16k)(recording).catch(() => recording);
+      if (cancelled) return events.onEnd();
+      const form = new FormData();
+      form.append('audio', audio, 'question');
+      form.append('language', options.language);
+      form.append('studentRef', options.studentRef);
+      form.append('sessionRef', options.sessionRef);
+      form.append('seconds', String(seconds));
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS)]);
+      const response = await fetch('/api/stt', { method: 'POST', body: form, signal, headers: await options.headers?.() });
+      const body = (await response.json()) as { text?: string; error?: string };
+      if (!response.ok) events.onError('failed', body.error);
+      else if (!body.text) events.onError('no-speech');
+      else events.onResult(body.text, performance.now() - stoppedAt);
+    } catch {
+      if (!cancelled) events.onError('network');
+    }
+    events.onEnd();
+  };
+
+  const kept = options.capture?.() ?? null;
+  if (kept) {
+    const startedAt = performance.now();
+    let finished = false;
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const clear = () => { clearTimeout(silence); timers.forEach(clearTimeout); unlisten(); };
+    const stop = () => {
+      if (finished || cancelled) return;
+      finished = true;
+      const stoppedAt = performance.now();
+      clear();
+      // The kept sound started a little before now.
+      void send(kept.finish(), (stoppedAt - startedAt) / 1000 + 1, stoppedAt);
+    };
+    const quietSoon = (ms: number) => { clearTimeout(silence); silence = setTimeout(stop, ms); };
+    const unlisten = kept.listen({ start: () => clearTimeout(silence), end: () => quietSoon(1_100) });
+    events.onInterim('Listening…');
+    if (!kept.isSpeaking()) quietSoon(1_600);
+    timers.push(setTimeout(stop, 20_000));
+    return {
+      stop,
+      cancel: () => {
+        cancelled = true;
+        abort.abort();
+        clear();
+        kept.finish();
+        if (!finished) { finished = true; queueMicrotask(events.onEnd); }
+      },
+    };
+  }
+
   let recorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let activity: VoiceActivity | null = null;
-  let cancelled = false;
   let stopRequested = false;
-  const abort = new AbortController();
-  const timers: ReturnType<typeof setTimeout>[] = [];
-  const cleanUp = () => { timers.forEach(clearTimeout); activity?.stop(); stream?.getTracks().forEach((t) => t.stop()); };
+  let lost = false;
+  const cleanUp = () => { timers.forEach(clearTimeout); activity?.stop(); stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); };
   const stop = () => {
     stopRequested = true;
     if (recorder?.state === 'recording') recorder.stop();
@@ -192,33 +262,17 @@ export function listenWithServer(events: ListenEvents, options: {
     let heard = false;
     let measuring = false;
     recorder = new MediaRecorder(stream);
+    // A microphone unplugged or taken away part way through.
+    stream.getTracks().forEach((t) => { t.onended = () => { lost = true; stop(); }; });
     recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = async () => {
       const stoppedAt = performance.now();
       cleanUp();
       if (cancelled) return events.onEnd();
+      if (lost) { events.onError('no-microphone'); return events.onEnd(); }
       // Silence is neither sent anywhere nor paid for.
       if (measuring && !heard) { events.onError('no-speech'); return events.onEnd(); }
-      try {
-        const recording = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
-        events.onInterim('Working out what you said…');
-        const audio = await (options.prepare ?? toWav16k)(recording).catch(() => recording);
-        if (cancelled) return events.onEnd();
-        const form = new FormData();
-        form.append('audio', audio, 'question');
-        form.append('language', options.language);
-        form.append('studentRef', options.studentRef);
-        form.append('sessionRef', options.sessionRef);
-        form.append('seconds', String((stoppedAt - startedAt) / 1000));
-        const response = await fetch('/api/stt', { method: 'POST', body: form, signal: abort.signal, headers: await options.headers?.() });
-        const body = (await response.json()) as { text?: string; error?: string };
-        if (!response.ok) events.onError('failed', body.error);
-        else if (!body.text) events.onError('no-speech');
-        else events.onResult(body.text, performance.now() - stoppedAt);
-      } catch {
-        if (!cancelled) events.onError('network');
-      }
-      events.onEnd();
+      await send(new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' }), (stoppedAt - startedAt) / 1000, stoppedAt);
     };
     recorder.start();
     events.onInterim('Listening…');

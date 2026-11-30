@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 export type Grade = 'prek' | 'lkg' | 'ukg' | 'c1' | 'c2' | 'c3' | 'c4' | 'c5';
 
@@ -135,4 +135,10 @@ export async function until(page: Page, line: string, timeout = 60_000) {
     await page.waitForTimeout(100);
   }
   throw new Error(`The teacher never said "${line}"`);
+}
+
+/** A parent's permission for one child, given the way the Parent area sends it. */
+export async function giveConsent(request: APIRequestContext, base: string, studentRef: string, purposes = ['speech_to_text', 'text_to_speech'], code = 'e2e-admin-passcode') {
+  const response = await request.post(`${base}/api/consent`, { data: { studentRef, purposes, relationship: 'parent', adult: true, version: '2026-12-01', code } });
+  expect(response.status(), await response.text()).toBe(200);
 }

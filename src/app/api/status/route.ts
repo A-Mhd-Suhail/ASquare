@@ -21,6 +21,7 @@ export async function GET(request: Request) {
       problem: trusted ? problem : null,
     },
     backup: { enabled: config.backup.enabled, ready: config.backup.provider !== null, missing: config.backup.missing },
+    gemini: config.gemini,
     mock: config.ai.provider === 'mock',
     teachingMode: config.teachingMode,
     voice: { serverStt: config.stt !== null, serverTts: config.tts !== null, browserCloud: config.browserCloudSpeech, stt: speech(config.voice.stt), tts: speech(config.voice.tts) },

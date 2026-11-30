@@ -1,6 +1,6 @@
-# Cost and capacity for the first test: 10 students, 30 minutes a day
+# Cost and capacity: 10 students, 30 minutes a day
 
-**These are estimates.** Nothing has been run against a real provider, so tokens, speaking time and speed are not measured. Replace them with the figures in the Parent area after the first real sessions.
+That is 5 student hours a day. **These are estimates.** Nothing has been run against a real provider, so tokens, speaking time, speed and limits are not measured. Replace them with the figures in the Parent area after the first real sessions.
 
 ```bash
 npm run cost:estimate
@@ -12,29 +12,29 @@ Options: `-- --students 20 --days 22 --usd-inr 90`.
 
 | Figure | Source |
 |---|---|
-| System prompt 6,552 characters; a doubt adds about 1,900 | Measured from this app |
-| Speaking: about 590 characters and 21 sentences per minute | Measured from six built-in lessons at class speaking rates |
+| System prompt 7,018 characters; a doubt adds about 1,900 | Measured from this app (the doubt figure in the earlier audit) |
+| Speaking: about 590 characters and 21 sentences a minute | Measured from six built-in lessons at class speaking rates |
 | AI questions per session: 6 light, 12 typical, 25 heavy | Assumption |
 | Tokens per question in / out: 2,200/500, 2,800/1,200, 3,800/2,500 (output includes reasoning) | Assumption |
 | Speech heard per session: 1, 2, 5 minutes | Assumption |
 | Teacher speaking: 25%, 50%, 75% of the session | Assumption |
 | 88 rupees to the dollar | Assumption |
 
-List prices checked 1 December 2026:
+## Prices, checked 1 December 2026
 
-| Service | Price |
-|---|---|
-| Claude Haiku 5.5, prompts up to 100,000 tokens | $0.10 in, $0.50 out per million tokens |
-| Claude Sonnet 5.5 | $2 in, $10 out |
-| Claude Opus 5.5 | $4 in, $20 out |
-| ([source](https://platform.claude.com/docs/en/about-claude/pricing)) | |
-| Sarvam `sarvam-105b` (introductory) | ₹10 in, ₹25 out per million tokens |
-| Sarvam speech to text | ₹0.49 per minute |
-| Sarvam Bulbul v4 Flash / v3 | ₹2 / ₹3 per 1,000 characters |
-| ([source](https://www.sarvam.ai/api-pricing), excluding GST) | |
-| Azure speech to text, Central India | $1.00 per audio hour |
-| Azure neural voices | $15 per million characters |
-| ([retail price list](https://prices.azure.com/api/retail/prices?currencyCode=%27USD%27&$filter=armRegionName%20eq%20%27centralindia%27%20and%20contains(productName,%20%27Speech%27))) | |
+Gemini, [paid tier](https://aistudio.google.com/docs/pricing), US dollars:
+
+| Model | Until 31 December 2026 | **From 1 January 2027 (used here)** |
+|---|---|---|
+| `gemini-3.8-flash`, per million tokens in / out | $0.75 / $3.75 | **$1.50 / $7.50** |
+| `gemini-3.8-flash-lite-tts`, per million tokens text in / audio out (per minute spoken) | $0.50 / $6 ($0.009) | **$1 / $12 ($0.018)** |
+| `gemini-3.8-flash-tts` | $0.50 / $9 ($0.0135) | **$1 / $18 ($0.027)** |
+| `gemini-3.5-transcribe`, per minute (Google's blended estimate) | $0.005 | $0.005 as listed |
+| `gemini-3.5-transcribe-live` (not used) | $0.009 | $0.009 as listed |
+
+The app counts spoken characters, so TTS is priced at $31 (lite) and $47 per million characters, from the 2027 per minute rate at 590 characters a minute.
+
+Kept for comparison: Claude Haiku 5.5 $0.10 / $0.50, Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20 ([source](https://platform.claude.com/docs/en/about-claude/pricing)); Azure Central India, listening $1.00 an audio hour, voices $15 per million characters ([source](https://prices.azure.com/api/retail/prices?currencyCode=%27USD%27&$filter=armRegionName%20eq%20%27centralindia%27%20and%20contains(productName,%20%27Speech%27))); Sarvam ₹0.49 a minute and ₹2–3 per 1,000 characters ([source](https://www.sarvam.ai/api-pricing)). These three were read in the earlier audit the same day.
 
 ## Volume per day
 
@@ -46,80 +46,55 @@ List prices checked 1 December 2026:
 | Minutes of speech heard | 10 | 20 | 50 |
 | Characters spoken | 45,000 | 88,500 | 133,000 |
 
-## Cost per day / per 30 days, by service
+## Whole setup: per day / per 30 days
 
-| Teaching | light | typical | heavy |
+| Setup | light | typical | heavy |
 |---|---|---|---|
-| Claude Haiku 5.5 | $0.03 / $0.85 | $0.11 / $3.17 | $0.41 / $12.22 |
-| Claude Sonnet 5.5 | $0.56 / $16.92 | $2.11 / $63.36 | $8.15 / $244.50 |
-| Claude Opus 5.5 | $1.13 / $33.84 | $4.22 / $126.72 | $16.30 / $489.00 |
-| Sarvam 105b | $0.02 / $0.71 | $0.08 / $2.37 | $0.29 / $8.57 |
+| **Gemini, lite voice (planned)** | $1.87 / $56 | **$4.43 / $133** | $10.49 / $315 |
+| Gemini, higher quality voice | $2.59 / $78 | $5.84 / $175 | $12.61 / $378 |
+| Gemini, voices on the device | $0.47 / $14 | $1.68 / $51 | $6.36 / $191 |
+| Claude Sonnet, Azure listening, device voices | $0.73 / $22 | $2.45 / $73 | $8.98 / $270 |
 
-| Listening | light | typical | heavy |
-|---|---|---|---|
-| Azure | $0.17 / $5.00 | $0.33 / $10.00 | $0.83 / $25.00 |
-| Sarvam | $0.06 / $1.67 | $0.11 / $3.34 | $0.28 / $8.35 |
+By task, typical day: Gemini teaching $1.58, listening $0.10, lite voice $2.74. **The voice is the largest cost**; device voices remove it, where a device has a voice for the language.
 
-| Speaking | light | typical | heavy |
-|---|---|---|---|
-| Device voices | $0 | $0 | $0 |
-| Azure | $0.68 / $20.25 | $1.33 / $39.82 | $2.00 / $59.85 |
-| Sarvam Bulbul v4 Flash | $1.02 / $30.68 | $2.01 / $60.34 | $3.02 / $90.68 |
-| Sarvam Bulbul v3 | $1.53 / $46.02 | $3.02 / $90.51 | $4.53 / $136.02 |
-
-Speaking figures ignore the server's reuse of repeated sentences, so they are on the high side for built-in lessons.
-
-## Recommended setup, total
-
-Azure listening, device voices, and:
-
-| | light | typical | heavy |
-|---|---|---|---|
-| with Claude Sonnet 5.5 | $0.73 / $22 | $2.44 / $73 | $8.98 / $270 |
-| with Claude Haiku 5.5 | $0.20 / $6 | $0.44 / $13 | $1.24 / $37 |
-
-Add about $40 a month (typical) if every word is spoken by Azure voices. Hosting, taxes and exchange charges are not included. Haiku 5.5 counts the same text as roughly 30% more tokens than older models, which these assumptions only partly allow for. Prompt caching, which the Claude adapter requests, may lower input cost and is not counted.
-
-Developer testing: one `npm run test:live:providers` run is estimated under $0.10.
+Speaking figures ignore the server's reuse of repeated sentences, so they are on the high side. Hosting, taxes and exchange charges are not included. Until 31 December 2026 Gemini teaching and voice cost about half.
 
 ## The app's spending limits
 
-The defaults, `LIMIT_DAILY_USD=1` and `LIMIT_MONTHLY_USD=15`, are deliberately low. With Sonnet a typical day needs about $2.44, so the AI would stop part way. Raise them only when you approve that spend. The counts (300 questions a day, 60 per child, 40 per lesson, 60 voice minutes, 200,000 spoken characters) cover the typical case. A heavy day, 250 questions and 50 voice minutes, is close to them.
+`LIMIT_DAILY_USD=1` and `LIMIT_MONTHLY_USD=15` are deliberately low and **below the typical day of any setup with cloud voices**. The AI would stop part way through the day, with a message to the child. Raise them only when you accept the cost, and set a budget alert at the provider.
 
-The app's figures are estimates from token counts. The provider's invoice is the authority: set a budget alert there too.
+The counts (300 questions a day, 60 per child, 40 per lesson, 60 voice minutes, 200,000 spoken characters) cover the typical case. A heavy day is close to or above some of them.
 
 ## Capacity: everyone at once
 
-| Per minute, peak | light | typical | heavy |
+| Requests per minute | light | typical | heavy |
 |---|---|---|---|
-| Teaching requests | 2 | 4 | 8 |
+| Teaching | 2 | 4 | 8 |
 | Recordings | 2 | 4 | 8 |
-| Spoken sentences, if a server voice is used | 53 | 107 | 160 |
+| Spoken sentences, with a cloud voice | 53 | 107 | 160 |
 
-| Provider limit | Published | Enough? |
-|---|---|---|
-| Claude, Start tier | 4,000 requests and 400,000 output tokens a minute, $500 monthly cap ([source](https://platform.claude.com/docs/en/api/rate-limits)). New organisations may start lower, in an evaluation tier with unpublished limits | Yes on the Start tier; check yours |
-| Azure standard (S0) | 100 recordings at once; 30 voice requests a second ([source](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits)) | Yes |
-| Azure free (F0) | **1** recording at once; **20** voice requests a minute | **No** |
-| Sarvam pay as you go | 60 a minute each for listening, speaking and the 105b model | Listening and teaching yes; **speaking no** at typical use |
+A burst is larger: all ten asking in the same moment is 10 teaching requests, 10 recordings and 10 sentences at once.
+
+**Gemini's limits for these models are not published as fixed numbers.** They are shown per project in [AI Studio](https://aistudio.google.com/rate-limit). Check that each model allows the peaks above, especially speech at 107 or more requests a minute, and that Tier 1's spending limit of $10 in any 10 minutes is enough (it is well above these estimates).
 
 ## Free tiers
 
-No free tier checked has been shown to carry this test.
-
-- **Azure F0:** the rate limits above are too low for ten children.
-- **Sarvam:** ₹100 of signup credit is about 33,000 to 50,000 spoken characters, less than one typical day, or about 200 minutes of listening.
-- **Claude:** no free allowance was established. Assume you pay.
+**No free capacity is promised or assumed.** Google's free quota for these models is not published as a number, and on the free tier Google may use what is sent to improve its products, which rules it out for children. Azure's free tier (1 recording at a time, 20 voice requests a minute) is too small for this group.
 
 ## How the app protects itself
 
 | Setting | Default | Effect |
 |---|---|---|
 | `AI_MAX_CONCURRENT`, `STT_MAX_CONCURRENT`, `TTS_MAX_CONCURRENT` | 6, 4, 6 | Others wait their turn |
-| `QUEUE_WAIT_MS` | 8000 | Then a friendly "wait a minute", with nothing counted |
+| `QUEUE_WAIT_MS` | 8000 | Then a friendly "wait a minute"; nothing is charged, and the refusal is counted |
 | `LIMIT_PER_MINUTE` | 12 | Questions, and separately recordings, per child |
 | Daily and monthly limits | above | Checked before each call |
 | Provider says "too many" or "quota used up" | automatic | That service rests; typing and built-in lessons continue |
 | Same question again; same sentence again | automatic | Reused without a new charge |
+| Retries | at most 3 teaching calls per question; speech never retries | No runaway spending |
 
-In the simulated test, ten children each interrupting twice finished with at most 3 AI calls running and no errors. That shows the app's queueing, **not** a real provider's speed. At real answer times, 6 turns may be too few or more than enough; measure and adjust.
+## Measured under load
+
+See [TEST-REPORT.md](TEST-REPORT.md) and [load-test.json](load-test.json). Those runs used an imitation with made-up delays: they show queueing and the app's own overhead, **not** Google's speed, cost or limits.
+
+Developer testing: one `npm run test:live:providers` run is estimated under US$0.15 with Gemini.

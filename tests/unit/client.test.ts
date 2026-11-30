@@ -215,3 +215,41 @@ describe('board', () => {
     expect(toLatex('\\href{x}{y}')).not.toContain('\\href{');
   });
 });
+
+describe('keeping history only as long as a parent chooses', () => {
+  const lesson = (id: string, updatedAt: string) => ({ id, profileId: 'aaa', title: id, request: 'q', grade: 'c1' as const, status: 'completed' as const, questions: 0, createdAt: updatedAt, updatedAt, snapshot: { tracks: [], stack: [] } as never });
+
+  it('removes lessons older than the cut-off and keeps the rest', async () => {
+    const memory = new Memory();
+    const store = new LocalStore(memory);
+    await store.saveSession(lesson('old', '2026-01-01T00:00:00.000Z'));
+    await store.saveSession(lesson('new', '2026-11-20T00:00:00.000Z'));
+    await store.pruneHistory('aaa', '2026-06-01T00:00:00.000Z');
+    expect((await store.listSessions('aaa')).map((s) => s.id)).toEqual(['new']);
+    expect(await store.getSession('aaa', 'old')).toBeNull();
+    expect([...memory.map.keys()].some((k) => k.includes('session:old'))).toBe(false);
+  });
+
+  it('works out the cut-off from the number of days, and keeps everything when no limit is set', async () => {
+    const { historyCutoff } = await import('@/lib/storage/retention');
+    expect(historyCutoff(30, new Date('2026-12-01T00:00:00Z'))).toBe('2026-11-01T00:00:00.000Z');
+    expect(historyCutoff(0)).toBeNull();
+  });
+});
+
+describe('reporting an answer', () => {
+  it('keeps what was reported for the parent, newest first, with personal details removed', async () => {
+    const { addReport, readReports, removeReport } = await import('@/lib/storage/reports');
+    const memory = new Memory();
+    addReport({ profileId: 'aaa', title: 'Ice', question: 'call 9876543210', answer: 'Ice is cold.' }, memory);
+    addReport({ profileId: 'aaa', title: 'Sun', question: 'why', answer: 'x'.repeat(5000) }, memory);
+    const [first, second] = readReports(memory);
+    expect([first.title, second.title]).toEqual(['Sun', 'Ice']);
+    expect(second.question).toBe('call [phone number]');
+    expect(first.answer.length).toBeLessThanOrEqual(1500);
+    removeReport(first.id, memory);
+    expect(readReports(memory)).toHaveLength(1);
+    removeReport(undefined, memory, 'aaa');
+    expect(readReports(memory)).toEqual([]);
+  });
+});
