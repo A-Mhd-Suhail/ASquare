@@ -1,0 +1,55 @@
+{
+  "measuredAt": "2026-11-30T20:44:22.917Z",
+  "environment": "headless Chromium, local production build, built-in lessons, speech test double",
+  "summary": [
+    {
+      "name": "first_response",
+      "samples": 40,
+      "medianMs": 15.8,
+      "p95Ms": 16.8,
+      "maxMs": 35.3
+    },
+    {
+      "name": "first_step",
+      "samples": 40,
+      "medianMs": 16.2,
+      "p95Ms": 17.2,
+      "maxMs": 36.2
+    },
+    {
+      "name": "complete",
+      "samples": 40,
+      "medianMs": 18.9,
+      "p95Ms": 23.5,
+      "maxMs": 42.3
+    },
+    {
+      "name": "first_visual",
+      "samples": 40,
+      "medianMs": 31.3,
+      "p95Ms": 32.7,
+      "maxMs": 46.9
+    },
+    {
+      "name": "first_audio",
+      "samples": 40,
+      "medianMs": 31.9,
+      "p95Ms": 33.3,
+      "maxMs": 53.1
+    },
+    {
+      "name": "interrupt_pause",
+      "samples": 40,
+      "medianMs": 0.5,
+      "p95Ms": 0.8,
+      "maxMs": 0.9
+    },
+    {
+      "name": "resume",
+      "samples": 20,
+      "medianMs": 0.1,
+      "p95Ms": 0.1,
+      "maxMs": 0.1
+    }
+  ]
+}

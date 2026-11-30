@@ -1,0 +1,384 @@
+import { createHash } from 'node:crypto';
+import { AIError, type AIProvider } from '../ai/types';
+import { validateStep, type SectionIndex } from '../scene/validate';
+import { stepFromReply } from '../animation/planner';
+import type { Slots } from '../server/slots';
+import { nextPacificMidnight, type UsageLedger } from '../server/ledger';
+import type { AppConfig } from '../server/config';
+import { findTopic } from '../curriculum';
+import { isVagueDoubt, understand } from './intent';
+import { JsonObjectStream } from './json-stream';
+import { buildUserPrompt, SYSTEM_PROMPT } from './prompt';
+import type { ErrorCode, TeachEvent, TeachRequest } from './protocol';
+import type { ReplyCache, Settled } from './replies';
+import { redactPersonal, screenQuestion } from './safety';
+
+export interface EngineDeps {
+  config: AppConfig;
+  provider: AIProvider | null;
+  /** Only used when the primary provider has an outage. Null unless switched on. */
+  backup?: AIProvider | null;
+  ledger: UsageLedger;
+  replies: ReplyCache;
+  /** Turns for calls to the AI service, so many children at once do not flood it. */
+  slots?: Slots;
+  signal: AbortSignal;
+  /** Whether this caller may spend money. Only asked when the AI is needed. */
+  authorise: () => Promise<boolean>;
+  clientKey: string;
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  now?: () => Date;
+  /** Told about setup problems so a grown-up can see them. */
+  onProblem?: (message: string) => void;
+}
+
+const MAX_STEPS = { lesson: 14, doubt: 8 };
+const MAX_OUTPUT_TOKENS = 8_000;
+/** Calls one question may make to the primary provider, retries included. */
+const MAX_CALLS = 3;
+/** A longer requested wait is not sat through: the child is told to come back. */
+const LONGEST_WAIT_MS = 8_000;
+
+const fail = (code: ErrorCode, message: string, retryable: boolean): TeachEvent => ({ type: 'error', code, message, retryable });
+
+const QUOTA_MESSAGE = 'Tara has answered all the questions she can for today. Lessons on letters, numbers, sums, shapes and fractions still work. Please try other questions again later.';
+const BUSY_MESSAGE = 'Lots of questions right now! Wait a minute and ask again.';
+const quotaError = () => fail('quota_exhausted', QUOTA_MESSAGE, false);
+const busyError = () => fail('rate_limited', BUSY_MESSAGE, true);
+
+/** What a child is told. Technical detail goes to the server log and the parent area. */
+function studentError(error: AIError): TeachEvent {
+  switch (error.kind) {
+    case 'quota_exhausted': return quotaError();
+    case 'rate_limited': return busyError();
+    case 'timeout': return fail('ai_timeout', 'The AI teacher took too long to answer. Please try again.', true);
+    case 'refusal': return fail('ai_unavailable', 'The teacher cannot answer that one. Try asking about your lesson in another way.', false);
+    case 'auth': case 'bad_request': case 'model_unavailable':
+      return fail('ai_setup', 'The AI teacher is not set up correctly. A grown-up should check the Parent area.', false);
+    default: return fail('ai_unavailable', 'The AI teacher is not reachable right now. Please try again in a moment.', true);
+  }
+}
+
+function sleepFor(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const finish = () => { clearTimeout(timer); signal.removeEventListener('abort', finish); resolve(); };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
+function replyKey(request: TeachRequest, identity: string): string {
+  const tidy = (value = '') => value.toLowerCase().replace(/\s+/g, ' ').replace(/[?!.\s]+$/, '').trim();
+  return createHash('sha256').update(JSON.stringify([
+    identity, request.studentRef, request.grade, request.language, request.mode, tidy(request.message), request.topicId ?? '',
+    request.lesson?.title ?? '', request.lesson?.currentNarration ?? '',
+  ])).digest('hex');
+}
+
+export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGenerator<TeachEvent> {
+  const started = Date.now();
+  const now = deps.now ?? (() => new Date());
+  const done = (extra: Partial<Extract<TeachEvent, { type: 'done' }>['timing']> = {}, usage?: { inputTokens: number; outputTokens: number }): TeachEvent =>
+    ({ type: 'done', timing: { totalMs: Date.now() - started, ...extra }, usage });
+  const note = (work: Promise<unknown>) => work.catch((e) => console.error('Could not record usage:', e));
+
+  const screened = screenQuestion(request.message);
+  if (screened.action !== 'allow') {
+    yield { type: 'meta', source: 'safety', title: screened.action === 'support' ? 'You can get help' : 'Let us learn' };
+    yield { type: 'step', step: { say: screened.reply, actions: [{ do: 'show', id: 'safety', visual: { kind: 'note', text: screened.action === 'support' ? 'Tell a trusted grown-up. Childline: 1098' : 'Ask me about your lessons', style: 'heading' } }] } };
+    yield done();
+    return;
+  }
+  const safeRequest: TeachRequest = redactContext({ ...request, message: screened.message });
+  const topic = request.topicId ? findTopic(request.topicId) : undefined;
+
+  const intent = understand({ message: safeRequest.message, grade: request.grade, mode: request.mode, focus: request.lesson?.focus });
+  // A vague "why?" is better answered by the AI, which sees the whole lesson.
+  const preferAI = deps.provider !== null && (deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
+
+  if (intent.kind === 'builtin' && !preferAI) {
+    yield* builtin(intent.lesson);
+    await note(deps.ledger.recordBuiltin(request.studentRef, Date.now() - started));
+    yield done({ firstStepMs: Date.now() - started });
+    return;
+  }
+  if (intent.kind === 'clarify') {
+    yield { type: 'clarify', question: intent.question, options: intent.options };
+    yield done();
+    return;
+  }
+
+  // From here on the AI teacher is needed. A built-in lesson stands in if it cannot be used.
+  const fallback = intent.kind === 'builtin' ? intent.lesson : null;
+  function* instead(error: TeachEvent): Generator<TeachEvent> {
+    if (fallback) yield* builtin(fallback);
+    else yield error;
+    yield done();
+  }
+  const primary = deps.provider;
+  if (!primary) {
+    yield* instead(fail('ai_not_configured', 'This question needs the AI teacher, which is not set up yet. Letters, counting, sums, shapes and fractions work without it. A grown-up can finish the setup in the Parent area.', false));
+    return;
+  }
+  if (!(await deps.authorise())) {
+    yield* instead(fail('access_required', 'A grown-up needs to unlock the AI teacher in the Parent area.', false));
+    return;
+  }
+
+  // The same question is never paid for twice.
+  const identity = deps.config.ai.identity;
+  const key = replyKey(safeRequest, identity);
+  for (;;) {
+    let earlier: Settled | undefined;
+    const stored = deps.replies.get(key);
+    if (stored) earlier = { events: stored };
+    else {
+      const pending = deps.replies.pending(key);
+      if (!pending) break;
+      earlier = await Promise.race([pending, new Promise<undefined>((r) => deps.signal.addEventListener('abort', () => r(undefined), { once: true }))]);
+      if (deps.signal.aborted) return;
+    }
+    if (earlier && 'events' in earlier) {
+      await note(deps.ledger.recordProvider({ cacheHits: 1 }));
+      yield* earlier.events;
+      yield done();
+      return;
+    }
+    if (earlier && 'failed' in earlier) { yield* instead(earlier.failed); return; }
+  }
+
+  const release = deps.replies.claim(key);
+  let settled: Settled = null;
+  let turn: (() => void) | null | undefined;
+  try {
+    const paused = await deps.ledger.pause(identity);
+    if (paused) {
+      const error = paused.reason === 'quota' ? quotaError() : busyError();
+      settled = { failed: error };
+      yield* instead(error);
+      return;
+    }
+    // Wait for a turn before counting the question, so a child turned away loses nothing.
+    turn = deps.slots ? await deps.slots.acquire(deps.signal) : undefined;
+    if (deps.signal.aborted) return;
+    if (turn === null) {
+      const error = busyError();
+      settled = { failed: error };
+      yield* instead(error);
+      return;
+    }
+    const verdict = await deps.ledger.reserve({ kind: 'ai', studentRef: request.studentRef, sessionRef: request.sessionRef, clientKey: deps.clientKey });
+    if (!verdict.ok) {
+      const error = fail(verdict.code, verdict.message, verdict.code === 'rate_limited');
+      settled = { failed: error };
+      yield* instead(error);
+      return;
+    }
+
+    const sleep = deps.sleep ?? sleepFor;
+    const section: SectionIndex = new Map();
+    const shown: TeachEvent[] = [];
+    let steps = 0;
+    let titled = false;
+    let replied = false;
+    let rejected: string[] = [];
+    let redrawn = 0;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let outputChars = 0;
+    let firstTokenMs: number | undefined;
+    let firstStepMs: number | undefined;
+    let ok = false;
+    let provider = primary;
+    let primaryCalls = 0;
+    let retries = 0;
+    let unreadable = 0;
+    const show = (event: TeachEvent) => { shown.push(event); return event; };
+    const meta = (title: string) => {
+      titled = true;
+      return show({ type: 'meta', source: 'ai', title: title.slice(0, 90), model: provider.model });
+    };
+
+    try {
+      while (!replied) {
+        const usingPrimary = provider === primary;
+        if (usingPrimary) {
+          if (primaryCalls >= MAX_CALLS) break;
+          const counted = await deps.ledger.countCall(deps.config.callCaps);
+          if (counted !== 'ok') throw new AIError(counted === 'daily' ? 'quota_exhausted' : 'rate_limited', `The ${counted} call cap set for this server is reached.`, { local: true });
+          primaryCalls++;
+        }
+        const parser = new JsonObjectStream();
+        const prompt = buildUserPrompt(safeRequest, {
+          topicTitle: topic?.title,
+          outcomes: topic?.goals,
+          retryNote: unreadable ? rejected[0] ?? 'no readable steps' : undefined,
+          localDrawing: deps.config.animationPlanner === 'local',
+        });
+        rejected = [];
+        let attemptInput = 0;
+        let attemptOutput = 0;
+        let attemptChars = 0;
+        const timeout = new AbortController();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const arm = () => {
+          clearTimeout(timer);
+          // Reset on every chunk: only silence counts as a timeout.
+          timer = setTimeout(() => timeout.abort(new Error('timeout')), deps.config.ai.timeoutMs);
+        };
+        let failure: AIError | undefined;
+        try {
+          arm();
+          for await (const chunk of provider.stream({ system: SYSTEM_PROMPT, prompt, maxTokens: MAX_OUTPUT_TOKENS, signal: AbortSignal.any([deps.signal, timeout.signal]) })) {
+            arm();
+            if (chunk.type === 'usage') {
+              attemptInput = chunk.inputTokens;
+              attemptOutput = chunk.outputTokens;
+              continue;
+            }
+            firstTokenMs ??= Date.now() - started;
+            attemptChars += chunk.text.length;
+            for (const object of parser.push(chunk.text)) {
+              const value = object as Record<string, unknown>;
+              if (!('say' in value)) {
+                if (typeof value.title === 'string' && !titled) { yield meta(value.title); continue; }
+                if (typeof value.clarify === 'string' && steps === 0) {
+                  replied = true;
+                  const options = Array.isArray(value.options) ? value.options.filter((o): o is string => typeof o === 'string').slice(0, 4) : [];
+                  yield show({ type: 'clarify', question: value.clarify.slice(0, 200), options: options.map((o) => o.slice(0, 80)) });
+                  continue;
+                }
+                if (typeof value.decline === 'string' && steps === 0) {
+                  replied = true;
+                  if (!titled) { titled = true; yield show({ type: 'meta', source: 'safety', title: 'Let us learn' }); }
+                  yield show({ type: 'step', step: { say: value.decline.slice(0, 400), actions: [] } });
+                  continue;
+                }
+                rejected.push('an object was not a teaching step');
+                continue;
+              }
+              if (steps >= MAX_STEPS[request.mode]) continue;
+              const result = stepFromReply(value, section, deps.config.animationPlanner);
+              if (!result.ok) { rejected.push(result.reason); continue; }
+              if (result.replaced) redrawn++;
+              if (!titled) yield meta(topic?.title ?? safeRequest.message);
+              steps++;
+              replied = true;
+              firstStepMs ??= Date.now() - started;
+              yield show({ type: 'step', step: result.step });
+            }
+          }
+        } catch (error) {
+          if (deps.signal.aborted) throw error;
+          if (timeout.signal.aborted) failure = new AIError('timeout', 'The AI service was silent for too long.');
+          else if (error instanceof AIError) failure = error;
+          else throw error;
+        } finally {
+          clearTimeout(timer);
+          // A cut-off stream never reports final usage, so estimate it.
+          const output = attemptOutput || Math.ceil(attemptChars / 4);
+          outputChars += attemptChars;
+          inputTokens += attemptInput;
+          outputTokens += output;
+          if (usingPrimary) await note(deps.ledger.recordProvider({ inputTokens: attemptInput, outputTokens: output }));
+        }
+        if (deps.signal.aborted) return;
+        if (!failure) {
+          // One more try, only if nothing at all could be shown.
+          if (!replied && ++unreadable >= 2) break;
+          continue;
+        }
+
+        if (usingPrimary && !failure.local) {
+          if (failure.kind === 'rate_limited') await note(deps.ledger.recordProvider({ rateLimited: 1 }));
+          if (failure.kind === 'quota_exhausted') await note(deps.ledger.recordProvider({ quotaExhausted: 1 }));
+        }
+        // Nothing on the board yet: temporary trouble is retried, a little later each time.
+        const temporary = failure.kind === 'rate_limited' || failure.kind === 'unavailable';
+        const wait = failure.retryAfterMs ?? 0;
+        if (!replied && usingPrimary && temporary && !failure.local && primaryCalls < MAX_CALLS && wait <= LONGEST_WAIT_MS) {
+          const backoff = 1000 * 2 ** retries++ + Math.floor(Math.random() * 500);
+          await sleep(Math.max(backoff, wait), deps.signal);
+          if (deps.signal.aborted) return;
+          continue;
+        }
+        // The backup covers outages only. It never gets around a quota, a limit or a refusal.
+        if (!replied && usingPrimary && deps.backup && (failure.kind === 'unavailable' || failure.kind === 'timeout')) {
+          console.error(`Primary AI unavailable, using the backup: ${failure.message}`);
+          provider = deps.backup;
+          continue;
+        }
+        throw failure;
+      }
+      if (!replied) {
+        const error = fail('ai_invalid_response', 'The teacher\'s answer did not come through properly. Please ask again.', true);
+        settled = { failed: error };
+        yield error;
+      } else {
+        ok = true;
+        if (rejected.length && steps > 0) yield show({ type: 'notice', message: 'A part of the answer was left out because it did not pass the accuracy check.' });
+        if (redrawn) yield show({ type: 'notice', message: 'A drawing could not be shown, so the words are on the board instead.' });
+        settled = { events: shown };
+      }
+    } catch (error) {
+      if (deps.signal.aborted) return;
+      let reply: TeachEvent;
+      if (error instanceof AIError) {
+        console.error(`AI provider error (${error.kind}): ${error.message}`);
+        if (provider === primary && !error.local) {
+          // Stop calling until there is a point in calling again.
+          if (error.kind === 'quota_exhausted') await note(deps.ledger.setPause(identity, nextPacificMidnight(now()), 'quota'));
+          if (error.kind === 'rate_limited') {
+            const pauseMs = Math.min(10 * 60_000, Math.max(60_000, error.retryAfterMs ?? 0));
+            await note(deps.ledger.setPause(identity, new Date(now().getTime() + pauseMs), 'rate_limit'));
+          }
+        }
+        if (['auth', 'bad_request', 'model_unavailable', 'quota_exhausted'].includes(error.kind)) deps.onProblem?.(error.message);
+        reply = studentError(error);
+      } else {
+        console.error('Teaching engine error:', error);
+        reply = fail('internal', 'Something went wrong while preparing the answer. Please try again.', true);
+      }
+      settled = { failed: reply };
+      yield reply;
+    } finally {
+      await note(deps.ledger.settle(verdict.reservation, {
+        model: provider.model, inputTokens, outputTokens, ok: ok || (deps.signal.aborted && outputChars > 0), firstTokenMs, totalMs: Date.now() - started,
+      }));
+    }
+    yield done({ firstTokenMs, firstStepMs }, { inputTokens, outputTokens });
+  } finally {
+    turn?.();
+    release(settled);
+  }
+}
+
+/** Earlier questions and board text travel with a doubt, so they are cleaned too. */
+function redactContext(request: TeachRequest): TeachRequest {
+  const clean = redactPersonal;
+  const optional = (value?: string) => (value === undefined ? undefined : clean(value));
+  return {
+    ...request,
+    history: request.history.map((h) => ({ question: clean(h.question), answer: clean(h.answer) })),
+    lesson: request.lesson && {
+      ...request.lesson,
+      title: clean(request.lesson.title),
+      request: clean(request.lesson.request),
+      recentNarration: request.lesson.recentNarration.map(clean),
+      currentNarration: optional(request.lesson.currentNarration),
+      board: optional(request.lesson.board),
+    },
+  };
+}
+
+/** Built-in lessons pass through the same validation as AI output. */
+function* builtin(lesson: { title: string; steps: unknown[] }): Generator<TeachEvent> {
+  yield { type: 'meta', source: 'builtin', title: lesson.title };
+  const section: SectionIndex = new Map();
+  for (const raw of lesson.steps) {
+    const result = validateStep(raw, section);
+    if (result.ok) yield { type: 'step', step: result.step };
+    else console.error(`Built-in lesson "${lesson.title}" produced an invalid step: ${result.reason}`);
+  }
+}

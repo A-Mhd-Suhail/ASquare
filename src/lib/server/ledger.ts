@@ -1,0 +1,329 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { Limits, Pricing } from './config';
+
+export type UsageKind = 'ai' | 'builtin' | 'stt' | 'tts';
+
+export interface DayUsage {
+  requests: number;
+  aiRequests: number;
+  builtinRequests: number;
+  inputTokens: number;
+  outputTokens: number;
+  sttSeconds: number;
+  ttsChars: number;
+  costUsd: number;
+  errors: number;
+  byStudent: Record<string, number>;
+  bySession: Record<string, number>;
+}
+
+export interface UsageRecord {
+  at: string;
+  kind: UsageKind;
+  studentRef: string;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  sttSeconds?: number;
+  ttsChars?: number;
+  costUsd: number;
+  ok: boolean;
+  firstTokenMs?: number;
+  totalMs?: number;
+}
+
+/** Calls to the AI service, grouped by the day on which Google resets quotas (Pacific time). */
+export interface ProviderDay {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  rateLimited: number;
+  quotaExhausted: number;
+  /** Answers reused instead of asking the service again. */
+  cacheHits: number;
+}
+
+/** While set, no calls are made to the service identified. */
+export interface Pause { identity: string; until: string; reason: 'quota' | 'rate_limit' }
+
+export interface LedgerData {
+  days: Record<string, DayUsage>;
+  recent: UsageRecord[];
+  limitOverrides: Partial<Limits>;
+  providerDays?: Record<string, ProviderDay>;
+  /** A single pause, as saved by earlier versions. */
+  pause?: Pause | null;
+  /** One pause per service. */
+  pauses?: Record<string, Pause>;
+}
+
+export interface LedgerStorage {
+  load(): Promise<LedgerData | null>;
+  save(data: LedgerData): Promise<void>;
+}
+
+export class FileLedgerStorage implements LedgerStorage {
+  constructor(private readonly directory: string) {}
+  private get file() { return path.join(this.directory, 'usage.json'); }
+
+  async load(): Promise<LedgerData | null> {
+    try {
+      return JSON.parse(await readFile(/* turbopackIgnore: true */ this.file, 'utf8')) as LedgerData;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      // A corrupt ledger must not silently reset spending limits.
+      throw new Error(`Usage ledger at ${this.file} could not be read.`);
+    }
+  }
+
+  async save(data: LedgerData): Promise<void> {
+    await mkdir(/* turbopackIgnore: true */ this.directory, { recursive: true });
+    const temporary = `${this.file}.${process.pid}.tmp`;
+    await writeFile(temporary, JSON.stringify(data), 'utf8');
+    await rename(temporary, this.file);
+  }
+}
+
+export class MemoryLedgerStorage implements LedgerStorage {
+  data: LedgerData | null = null;
+  async load() { return this.data ? structuredClone(this.data) : null; }
+  async save(data: LedgerData) { this.data = structuredClone(data); }
+}
+
+/** Days roll over at midnight in India. */
+export function dayKey(now: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+const pacificDay = (now: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+/** When Google's daily request quota resets. */
+export function nextPacificMidnight(now: Date): Date {
+  const today = pacificDay(now);
+  const hour = 3_600_000;
+  // Step to the first whole hour that falls on a new date; offsets are whole hours.
+  let candidate = Math.floor(now.getTime() / hour) * hour + hour;
+  while (pacificDay(new Date(candidate)) === today) candidate += hour;
+  return new Date(candidate);
+}
+
+const emptyProviderDay = (): ProviderDay => ({ calls: 0, inputTokens: 0, outputTokens: 0, rateLimited: 0, quotaExhausted: 0, cacheHits: 0 });
+
+const emptyDay = (): DayUsage => ({
+  requests: 0, aiRequests: 0, builtinRequests: 0, inputTokens: 0, outputTokens: 0,
+  sttSeconds: 0, ttsChars: 0, costUsd: 0, errors: 0, byStudent: {}, bySession: {},
+});
+
+export type LimitVerdict =
+  | { ok: true; reservation: Reservation }
+  | { ok: false; code: 'rate_limited' | 'budget_reached'; message: string };
+
+export interface Reservation { id: number; kind: UsageKind; studentRef: string; estimateUsd: number }
+
+export interface ReserveInput {
+  kind: Exclude<UsageKind, 'builtin'>;
+  studentRef: string;
+  sessionRef: string;
+  clientKey: string;
+  sttSeconds?: number;
+  ttsChars?: number;
+}
+
+export class UsageLedger {
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly inFlight = new Map<number, number>();
+  private readonly minute = new Map<string, number[]>();
+  private nextId = 1;
+  private callTimes: number[] = [];
+
+  constructor(
+    private readonly storage: LedgerStorage,
+    private readonly defaults: Limits,
+    private readonly pricing: Pricing,
+    private readonly now: () => Date = () => new Date(),
+    private readonly mirror?: (record: UsageRecord) => Promise<void>,
+  ) {}
+
+  /** Serialises read-modify-write cycles so concurrent requests cannot lose counts. */
+  private locked<T>(work: (data: LedgerData) => T | Promise<T>, write: boolean): Promise<T> {
+    const run = this.queue.then(async () => {
+      const data = (await this.storage.load()) ?? { days: {}, recent: [], limitOverrides: {} };
+      const result = await work(data);
+      if (write) await this.storage.save(data);
+      return result;
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private monthCost(data: LedgerData, today: string): number {
+    const month = today.slice(0, 7);
+    return Object.entries(data.days).filter(([key]) => key.startsWith(month)).reduce((sum, [, day]) => sum + day.costUsd, 0);
+  }
+
+  private estimate(input: ReserveInput): number {
+    if (input.kind === 'ai') return (4_000 * this.pricing.inputPerMTok + 2_500 * this.pricing.outputPerMTok) / 1e6;
+    if (input.kind === 'stt') return ((input.sttSeconds ?? 0) / 60) * this.pricing.sttPerMinute;
+    return ((input.ttsChars ?? 0) / 1e6) * this.pricing.ttsPerMChar;
+  }
+
+  /** Checks every limit and counts the request before any money is spent. */
+  reserve(input: ReserveInput): Promise<LimitVerdict> {
+    return this.locked((data): LimitVerdict => {
+      const limits = { ...this.defaults, ...data.limitOverrides };
+      const now = this.now();
+      const today = dayKey(now);
+      const day = (data.days[today] ??= emptyDay());
+      const estimateUsd = this.estimate(input);
+      const pending = [...this.inFlight.values()].reduce((a, b) => a + b, 0);
+      const refuse = (code: 'rate_limited' | 'budget_reached', message: string): LimitVerdict => ({ ok: false, code, message });
+
+      // Questions and recordings are counted separately. Speech has many short requests per answer.
+      const key = `${input.kind}:${input.clientKey}:${input.studentRef}`;
+      const hits = input.kind === 'tts' ? [] : (this.minute.get(key) ?? []).filter((t) => t > now.getTime() - 60_000);
+      if (input.kind !== 'tts' && hits.length >= limits.perMinute) return refuse('rate_limited', 'That was a lot of questions very quickly. Wait a minute and ask again.');
+      if (input.kind === 'ai') {
+        if (day.aiRequests >= limits.dailyRequests) return refuse('budget_reached', 'The AI teacher has reached today\'s question limit. It starts again tomorrow.');
+        if ((day.byStudent[input.studentRef] ?? 0) >= limits.perStudentDaily) return refuse('budget_reached', 'You have asked all of today\'s questions. Come back tomorrow, or ask a grown-up.');
+        if ((day.bySession[input.sessionRef] ?? 0) >= limits.perSessionRequests) return refuse('budget_reached', 'This lesson has reached its question limit. Start a new lesson.');
+      }
+      if (input.kind === 'stt' && (day.sttSeconds + (input.sttSeconds ?? 0)) / 60 > limits.dailySttMinutes) return refuse('budget_reached', 'Today\'s voice minutes are used up. You can still type.');
+      if (input.kind === 'tts' && day.ttsChars + (input.ttsChars ?? 0) > limits.dailyTtsChars) return refuse('budget_reached', 'Today\'s speaking limit is used up.');
+      if (day.costUsd + pending + estimateUsd > limits.dailyUsd || this.monthCost(data, today) + pending + estimateUsd > limits.monthlyUsd) {
+        return refuse('budget_reached', 'The spending limit set by the parent or administrator has been reached.');
+      }
+
+      if (input.kind !== 'tts') this.minute.set(key, [...hits, now.getTime()]);
+      day.requests++;
+      if (input.kind === 'ai') {
+        day.aiRequests++;
+        day.byStudent[input.studentRef] = (day.byStudent[input.studentRef] ?? 0) + 1;
+        day.bySession[input.sessionRef] = (day.bySession[input.sessionRef] ?? 0) + 1;
+      }
+      // Voice usage is counted at reservation so parallel requests cannot overshoot.
+      day.sttSeconds += input.sttSeconds ?? 0;
+      day.ttsChars += input.ttsChars ?? 0;
+      const reservation = { id: this.nextId++, kind: input.kind, studentRef: input.studentRef, estimateUsd };
+      this.inFlight.set(reservation.id, estimateUsd);
+      return { ok: true, reservation };
+    }, true);
+  }
+
+  /** Replaces the estimate with what was actually used. */
+  async settle(reservation: Reservation, actual: Omit<UsageRecord, 'at' | 'kind' | 'studentRef' | 'costUsd'>): Promise<number> {
+    const costUsd = reservation.kind === 'ai'
+      ? ((actual.inputTokens ?? 0) * this.pricing.inputPerMTok + (actual.outputTokens ?? 0) * this.pricing.outputPerMTok) / 1e6
+      : actual.ok ? reservation.estimateUsd : 0;
+    const record: UsageRecord = { at: this.now().toISOString(), kind: reservation.kind, studentRef: reservation.studentRef, costUsd, ...actual };
+    await this.locked((data) => {
+      const day = (data.days[dayKey(this.now())] ??= emptyDay());
+      day.inputTokens += actual.inputTokens ?? 0;
+      day.outputTokens += actual.outputTokens ?? 0;
+      day.costUsd += costUsd;
+      if (!actual.ok) day.errors++;
+      this.push(data, record);
+      this.inFlight.delete(reservation.id);
+    }, true);
+    await this.mirror?.(record).catch((error) => console.error('Could not copy usage to the database:', error));
+    return costUsd;
+  }
+
+  async recordBuiltin(studentRef: string, totalMs: number): Promise<void> {
+    await this.locked((data) => {
+      const day = (data.days[dayKey(this.now())] ??= emptyDay());
+      day.requests++;
+      day.builtinRequests++;
+      this.push(data, { at: this.now().toISOString(), kind: 'builtin', studentRef, costUsd: 0, ok: true, totalMs });
+    }, true);
+  }
+
+  private push(data: LedgerData, record: UsageRecord) {
+    data.recent.unshift(record);
+    data.recent.length = Math.min(data.recent.length, 200);
+    const keys = Object.keys(data.days).sort();
+    for (const key of keys.slice(0, Math.max(0, keys.length - 90))) delete data.days[key];
+  }
+
+  private providerDay(data: LedgerData): ProviderDay {
+    const days = (data.providerDays ??= {});
+    const keys = Object.keys(days).sort();
+    for (const key of keys.slice(0, Math.max(0, keys.length - 30))) delete days[key];
+    return (days[pacificDay(this.now())] ??= emptyProviderDay());
+  }
+
+  /** Counts one call to the AI service, unless a configured cap is reached. */
+  countCall(caps: { perDay: number; perMinute: number }): Promise<'ok' | 'daily' | 'minute'> {
+    return this.locked((data) => {
+      const day = this.providerDay(data);
+      const now = this.now().getTime();
+      this.callTimes = this.callTimes.filter((t) => t > now - 60_000);
+      if (caps.perDay && day.calls >= caps.perDay) return 'daily';
+      if (caps.perMinute && this.callTimes.length >= caps.perMinute) return 'minute';
+      day.calls++;
+      this.callTimes.push(now);
+      return 'ok';
+    }, true);
+  }
+
+  recordProvider(change: Partial<Omit<ProviderDay, 'calls'>>): Promise<void> {
+    return this.locked((data) => {
+      const day = this.providerDay(data);
+      for (const [key, amount] of Object.entries(change) as [keyof ProviderDay, number][]) day[key] += amount;
+    }, true);
+  }
+
+  private activePauses(data: LedgerData): Pause[] {
+    const all = [...Object.values(data.pauses ?? {}), ...(data.pause ? [data.pause] : [])];
+    return all.filter((p) => new Date(p.until) > this.now());
+  }
+
+  /** The pause in force for one service, if any. */
+  pause(identity: string): Promise<Pause | null> {
+    return this.locked((data) => this.activePauses(data).find((p) => p.identity === identity) ?? null, false);
+  }
+
+  setPause(identity: string, until: Date, reason: Pause['reason']): Promise<void> {
+    return this.locked((data) => {
+      data.pauses = Object.fromEntries(this.activePauses(data).map((p) => [p.identity, p]));
+      data.pauses[identity] = { identity, until: until.toISOString(), reason };
+      data.pause = null;
+    }, true);
+  }
+
+  clearPause(): Promise<void> {
+    return this.locked((data) => { data.pause = null; data.pauses = {}; }, true);
+  }
+
+  limits(): Promise<Limits> {
+    return this.locked((data) => ({ ...this.defaults, ...data.limitOverrides }), false);
+  }
+
+  setLimits(overrides: Partial<Limits>): Promise<Limits> {
+    return this.locked((data) => {
+      data.limitOverrides = { ...data.limitOverrides, ...overrides };
+      return { ...this.defaults, ...data.limitOverrides };
+    }, true);
+  }
+
+  report() {
+    return this.locked((data) => {
+      const today = dayKey(this.now());
+      const day = data.days[today] ?? emptyDay();
+      return {
+        today,
+        usage: { ...day, byStudent: day.byStudent, bySession: undefined },
+        monthCostUsd: this.monthCost(data, today),
+        history: Object.entries(data.days).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, 14).map(([date, d]) => ({
+          date, aiRequests: d.aiRequests, builtinRequests: d.builtinRequests, inputTokens: d.inputTokens,
+          outputTokens: d.outputTokens, sttSeconds: d.sttSeconds, ttsChars: d.ttsChars, costUsd: d.costUsd, errors: d.errors,
+        })),
+        recent: data.recent.slice(0, 30),
+        provider: { day: pacificDay(this.now()), ...(data.providerDays?.[pacificDay(this.now())] ?? emptyProviderDay()) },
+        pause: this.activePauses(data).filter((p) => !p.identity.startsWith('voice:')).map(({ until, reason }) => ({ until, reason }))[0] ?? null,
+        limits: { ...this.defaults, ...data.limitOverrides },
+        pricing: this.pricing,
+      };
+    }, false);
+  }
+}

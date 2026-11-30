@@ -1,0 +1,31 @@
+import type { IconName } from '../../scene/icons';
+
+/** Beginning-sound words for each letter, using short, familiar words. */
+export const LETTER_WORDS: Record<string, { word: string; icon: IconName; sound: string; second: { word: string; icon: IconName } }> = {
+  A: { word: 'apple', icon: 'apple', sound: 'a, a', second: { word: 'ant', icon: 'ant' } },
+  B: { word: 'ball', icon: 'ball', sound: 'buh, buh', second: { word: 'bus', icon: 'bus' } },
+  C: { word: 'cat', icon: 'cat', sound: 'kuh, kuh', second: { word: 'cow', icon: 'cow' } },
+  D: { word: 'dog', icon: 'dog', sound: 'duh, duh', second: { word: 'duck', icon: 'duck' } },
+  E: { word: 'egg', icon: 'egg', sound: 'eh, eh', second: { word: 'elephant', icon: 'elephant' } },
+  F: { word: 'fish', icon: 'fish', sound: 'fff', second: { word: 'frog', icon: 'frog' } },
+  G: { word: 'goat', icon: 'goat', sound: 'guh, guh', second: { word: 'gift', icon: 'gift' } },
+  H: { word: 'house', icon: 'house', sound: 'hhh', second: { word: 'hen', icon: 'hen' } },
+  I: { word: 'igloo', icon: 'igloo', sound: 'i, i', second: { word: 'iguana', icon: 'iguana' } },
+  J: { word: 'jug', icon: 'jug', sound: 'juh, juh', second: { word: 'jar', icon: 'jar' } },
+  K: { word: 'kite', icon: 'kite', sound: 'kuh, kuh', second: { word: 'king', icon: 'king' } },
+  L: { word: 'lion', icon: 'lion', sound: 'lll', second: { word: 'leaf', icon: 'leaf' } },
+  M: { word: 'mango', icon: 'mango', sound: 'mmm', second: { word: 'moon', icon: 'moon' } },
+  N: { word: 'nest', icon: 'nest', sound: 'nnn', second: { word: 'nose', icon: 'nose' } },
+  O: { word: 'orange', icon: 'orange', sound: 'o, o', second: { word: 'owl', icon: 'owl' } },
+  P: { word: 'parrot', icon: 'parrot', sound: 'puh, puh', second: { word: 'pencil', icon: 'pencil' } },
+  Q: { word: 'queen', icon: 'queen', sound: 'kwuh, kwuh', second: { word: 'question', icon: 'question' } },
+  R: { word: 'rabbit', icon: 'rabbit', sound: 'rrr', second: { word: 'rain', icon: 'rain' } },
+  S: { word: 'sun', icon: 'sun', sound: 'sss', second: { word: 'star', icon: 'star' } },
+  T: { word: 'tiger', icon: 'tiger', sound: 'tuh, tuh', second: { word: 'tree', icon: 'tree' } },
+  U: { word: 'umbrella', icon: 'umbrella', sound: 'uh, uh', second: { word: 'up', icon: 'balloon' } },
+  V: { word: 'van', icon: 'van', sound: 'vvv', second: { word: 'violin', icon: 'violin' } },
+  W: { word: 'watch', icon: 'watch', sound: 'wuh, wuh', second: { word: 'whale', icon: 'whale' } },
+  X: { word: 'x-ray', icon: 'xray', sound: 'ks, ks', second: { word: 'box', icon: 'gift' } },
+  Y: { word: 'yak', icon: 'yak', sound: 'yuh, yuh', second: { word: 'yo-yo', icon: 'top' } },
+  Z: { word: 'zebra', icon: 'zebra', sound: 'zzz', second: { word: 'zoo', icon: 'lion' } },
+};

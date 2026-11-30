@@ -1,0 +1,244 @@
+import type { LanguageId } from '../languages';
+import { VoiceActivity } from './vad';
+import { toWav16k } from './wav';
+
+export type MicErrorKind = 'unsupported' | 'not-allowed' | 'permission' | 'no-microphone' | 'no-speech' | 'network' | 'failed';
+
+export const MIC_MESSAGES: Record<MicErrorKind, string> = {
+  unsupported: 'This browser cannot listen to your voice. Type your question instead.',
+  'not-allowed': 'Voice questions are not switched on here yet. Type your question instead. A grown-up can check Setup in the Parent area.',
+  permission: 'The microphone is blocked. A grown-up can allow it in the browser settings. You can type your question now.',
+  'no-microphone': 'No microphone was found. Type your question instead.',
+  'no-speech': 'I did not hear anything. Tap the microphone and try again, or type.',
+  network: 'Voice recognition needs the internet and could not connect. Type your question instead.',
+  failed: 'I could not hear that properly. Please try again or type your question.',
+};
+
+export interface ListenEvents {
+  onInterim(text: string): void;
+  onResult(text: string, recognitionMs: number): void;
+  /** A message from the server, when it explains the problem better than the usual one. */
+  onError(kind: MicErrorKind, message?: string): void;
+  /** Always called last. */
+  onEnd(): void;
+}
+
+export interface Listening {
+  /** Finish and transcribe what was said. */
+  stop(): void;
+  /** Throw away the recording. */
+  cancel(): void;
+}
+
+export type RecognizerKind = 'browser' | 'server';
+
+interface BrowserRecognition {
+  /** Asks the browser to recognise speech on the device. Newer browsers only. */
+  processLocally?: boolean;
+  lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  onspeechend: (() => void) | null;
+  start(): void; stop(): void; abort(): void;
+}
+type RecognitionConstructor = (new () => BrowserRecognition) & {
+  available?: (options: { langs: string[]; processLocally: boolean }) => Promise<string>;
+  install?: (options: { langs: string[]; processLocally: boolean }) => Promise<boolean>;
+};
+
+function recognitionConstructor(): RecognitionConstructor | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const w = window as unknown as { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+}
+
+export const browserRecognitionSupported = () => Boolean(recognitionConstructor());
+export const recordingSupported = () => typeof window !== 'undefined' && 'MediaRecorder' in window && Boolean(navigator.mediaDevices?.getUserMedia);
+
+const PROBE = 'avt:v1:speech-check';
+
+/**
+ * Whether this browser can recognise this language without sending audio
+ * anywhere, installing its language pack if the browser offers one. Asking
+ * crashes some browser builds, so this runs only when a grown-up presses the
+ * button, and never again if the page died while asking.
+ */
+export async function checkOnDevice(language: string, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage): Promise<boolean> {
+  const Recognition = recognitionConstructor();
+  if (!Recognition?.available || storage.getItem(PROBE)) return false;
+  storage.setItem(PROBE, language);
+  const options = { langs: [language], processLocally: true };
+  try {
+    const state = await Recognition.available(options);
+    if (state === 'available') return true;
+    // Browsers report "downloadable" until install() has been called, even if the pack is there.
+    return (state === 'downloadable' || state === 'downloading') && (await Recognition.install?.(options)) === true;
+  } catch {
+    return false;
+  } finally {
+    storage.removeItem(PROBE);
+  }
+}
+
+export interface BrowserPolicy {
+  /** The browser can recognise the learner's language on the device. */
+  onDevice: boolean;
+  /** The operator approved recognition that sends audio to the browser maker. */
+  cloudApproved: boolean;
+}
+
+/** Which ways of listening may be used here, best first. */
+export function availableRecognizers(serverStt: boolean, browser: BrowserPolicy): RecognizerKind[] {
+  const list: RecognizerKind[] = [];
+  const supported = browserRecognitionSupported();
+  // On the device first: nothing leaves it. A browser maker's service comes last.
+  if (supported && browser.onDevice) list.push('browser');
+  if (serverStt && recordingSupported()) list.push('server');
+  if (supported && !browser.onDevice && browser.cloudApproved) list.push('browser');
+  return list;
+}
+
+export function micErrorFrom(error: unknown): MicErrorKind {
+  const name = (error as { name?: string })?.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'permission';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-microphone';
+  return 'failed';
+}
+
+export function listenWithBrowser(events: ListenEvents, options: { language: string; onDevice: boolean }): Listening {
+  const Recognition = recognitionConstructor();
+  if (!Recognition) {
+    queueMicrotask(() => { events.onError('unsupported'); events.onEnd(); });
+    return { stop: () => undefined, cancel: () => undefined };
+  }
+  const recognition = new Recognition();
+  recognition.lang = options.language;
+  if (options.onDevice) recognition.processLocally = true;
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  recognition.maxAlternatives = 1;
+  let finalText = '';
+  let interimText = '';
+  let cancelled = false;
+  let failed = false;
+  let speechEndedAt = 0;
+  recognition.onresult = (event) => {
+    finalText = ''; interimText = '';
+    for (const result of Array.from(event.results)) {
+      if (result.isFinal) finalText += result[0].transcript; else interimText += result[0].transcript;
+    }
+    events.onInterim(`${finalText} ${interimText}`.trim());
+  };
+  recognition.onspeechend = () => { speechEndedAt = performance.now(); };
+  recognition.onerror = (event) => {
+    if (cancelled || event.error === 'aborted') return;
+    failed = true;
+    events.onError(event.error === 'not-allowed' || event.error === 'service-not-allowed' ? 'permission'
+      : event.error === 'audio-capture' ? 'no-microphone'
+      : event.error === 'no-speech' ? 'no-speech'
+      : event.error === 'network' ? 'network'
+      : event.error === 'language-not-supported' ? 'unsupported' : 'failed');
+  };
+  recognition.onend = () => {
+    if (!cancelled && !failed) {
+      const text = (finalText || interimText).trim();
+      if (text) events.onResult(text.slice(0, 500), speechEndedAt ? performance.now() - speechEndedAt : 0);
+      else events.onError('no-speech');
+    }
+    events.onEnd();
+  };
+  try {
+    recognition.start();
+  } catch {
+    queueMicrotask(() => { events.onError('failed'); events.onEnd(); });
+  }
+  return {
+    stop: () => { speechEndedAt ||= performance.now(); recognition.stop(); },
+    cancel: () => { cancelled = true; recognition.abort(); },
+  };
+}
+
+/** Records one question, stops after a pause, and sends it to the server to be transcribed. */
+export function listenWithServer(events: ListenEvents, options: {
+  studentRef: string; sessionRef: string; language: LanguageId;
+  headers?: () => Promise<Record<string, string>>;
+  /** Converts the recording before it is sent. */
+  prepare?: (recording: Blob) => Promise<Blob>;
+}): Listening {
+  let recorder: MediaRecorder | null = null;
+  let stream: MediaStream | null = null;
+  let activity: VoiceActivity | null = null;
+  let cancelled = false;
+  let stopRequested = false;
+  const abort = new AbortController();
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const cleanUp = () => { timers.forEach(clearTimeout); activity?.stop(); stream?.getTracks().forEach((t) => t.stop()); };
+  const stop = () => {
+    stopRequested = true;
+    if (recorder?.state === 'recording') recorder.stop();
+  };
+
+  void (async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (error) {
+      if (!cancelled) events.onError(micErrorFrom(error));
+      return events.onEnd();
+    }
+    if (cancelled) { cleanUp(); return events.onEnd(); }
+    const chunks: Blob[] = [];
+    const startedAt = performance.now();
+    let heard = false;
+    let measuring = false;
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      const stoppedAt = performance.now();
+      cleanUp();
+      if (cancelled) return events.onEnd();
+      // Silence is neither sent anywhere nor paid for.
+      if (measuring && !heard) { events.onError('no-speech'); return events.onEnd(); }
+      try {
+        const recording = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
+        events.onInterim('Working out what you said…');
+        const audio = await (options.prepare ?? toWav16k)(recording).catch(() => recording);
+        if (cancelled) return events.onEnd();
+        const form = new FormData();
+        form.append('audio', audio, 'question');
+        form.append('language', options.language);
+        form.append('studentRef', options.studentRef);
+        form.append('sessionRef', options.sessionRef);
+        form.append('seconds', String((stoppedAt - startedAt) / 1000));
+        const response = await fetch('/api/stt', { method: 'POST', body: form, signal: abort.signal, headers: await options.headers?.() });
+        const body = (await response.json()) as { text?: string; error?: string };
+        if (!response.ok) events.onError('failed', body.error);
+        else if (!body.text) events.onError('no-speech');
+        else events.onResult(body.text, performance.now() - stoppedAt);
+      } catch {
+        if (!cancelled) events.onError('network');
+      }
+      events.onEnd();
+    };
+    recorder.start();
+    events.onInterim('Listening…');
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    activity = new VoiceActivity({
+      onSpeechStart: () => { heard = true; clearTimeout(silence); },
+      onSpeechEnd: () => { silence = setTimeout(stop, 1_100); timers.push(silence); },
+    });
+    await activity.start(stream).then(() => { measuring = true; }).catch(() => undefined);
+    timers.push(setTimeout(() => { if (!heard) stop(); }, 7_000), setTimeout(stop, 20_000));
+    if (stopRequested) stop();
+  })();
+
+  return {
+    stop,
+    cancel: () => {
+      cancelled = true;
+      abort.abort();
+      if (recorder?.state === 'recording') recorder.stop();
+      cleanUp();
+    },
+  };
+}

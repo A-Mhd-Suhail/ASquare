@@ -1,0 +1,69 @@
+import type { Step } from '../scene/schema';
+import type { ErrorCode } from '../teaching/protocol';
+
+export type Phase =
+  | 'idle'
+  /** Waiting for the next step to arrive. */
+  | 'preparing'
+  | 'teaching'
+  | 'paused'
+  /** Waiting for the child to answer a check question. */
+  | 'checking'
+  /** The teacher asked the child to be more specific. */
+  | 'clarifying'
+  /** Saying "back to our lesson". */
+  | 'returning'
+  | 'finished'
+  | 'error';
+
+export interface CheckState {
+  stepIndex: number;
+  attempts: number;
+  resolved: boolean;
+  chosen?: number;
+  correct?: boolean;
+  feedback?: string;
+}
+
+/** One section of the board: the lesson, or the answer to one doubt. */
+export interface Track {
+  id: string;
+  kind: 'lesson' | 'doubt';
+  request: string;
+  topicId?: string;
+  parentId?: string;
+  title: string;
+  source?: 'builtin' | 'ai' | 'safety';
+  steps: Step[];
+  /** Index of the step being shown. -1 before the first. */
+  cursor: number;
+  stream: 'loading' | 'complete' | 'failed';
+  finished: boolean;
+  /** The current step has played fully and the next one has not arrived yet. */
+  waiting?: boolean;
+  error?: { code: ErrorCode; message: string; retryable: boolean };
+  clarify?: { question: string; options: string[] };
+  notices: string[];
+  check?: CheckState;
+  /** Where this track was when it was last interrupted. */
+  savedAt?: { stepIndex: number; animation: number; narration: number };
+}
+
+export interface ClassroomState {
+  tracks: Track[];
+  /** Track ids; the last one is being taught. Earlier ones are suspended. */
+  stack: string[];
+  phase: Phase;
+  /** What the teacher is saying now. */
+  caption: string;
+  interruptions: number;
+}
+
+export interface Snapshot {
+  tracks: Track[];
+  stack: string[];
+  interruptions: number;
+}
+
+export type MetricName = 'first_response' | 'first_step' | 'first_visual' | 'first_audio' | 'complete' | 'interrupt_pause' | 'resume' | 'speech_recognition';
+export interface Metric { name: MetricName; ms: number; source?: string }

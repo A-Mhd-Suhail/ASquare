@@ -1,0 +1,104 @@
+/**
+ * What the testing plan would cost: 10 students, about 30 minutes each a day.
+ * An ESTIMATE. Prices are published list prices checked on 1 December 2026;
+ * sizes marked "measured" come from this app's own prompts and built-in lessons;
+ * everything else is an assumption to be replaced with real usage.
+ * Run: npm run cost:estimate  (optionally: -- --students 20 --usd-inr 90)
+ */
+export const PRICES = {
+  /** Per million tokens. */
+  teaching: {
+    'claude-haiku-5-5': { currency: 'USD', input: 0.1, output: 0.5 },
+    'claude-sonnet-5-5': { currency: 'USD', input: 2, output: 10 },
+    'claude-opus-5-5': { currency: 'USD', input: 4, output: 20 },
+    'sarvam-105b': { currency: 'INR', input: 10, output: 25 },
+  },
+  /** Per minute of audio. */
+  stt: {
+    azure: { currency: 'USD', perMinute: 1 / 60 },
+    sarvam: { currency: 'INR', perMinute: 0.49 },
+  },
+  /** Per million characters. */
+  tts: {
+    'device voices': { currency: 'USD', perMChar: 0 },
+    azure: { currency: 'USD', perMChar: 15 },
+    'sarvam bulbul:v4-flash': { currency: 'INR', perMChar: 2000 },
+    'sarvam bulbul:v3': { currency: 'INR', perMChar: 3000 },
+  },
+};
+
+/** Measured on 1 December 2026 from the six built-in lessons at each class's speaking rate. */
+export const MEASURED = { systemPromptChars: 6552, doubtPromptChars: 1889, spokenCharsPerMinute: 590, sentencesPerMinute: 21.3, replyCharsPerStep: 228 };
+
+/**
+ * One student's 30 minute session. The token figures allow for a system prompt
+ * of about 2,100 tokens (measured characters at 4 per token, plus a margin),
+ * Indian scripts costing more tokens than English, and some model reasoning.
+ * None of this has been measured against a real model.
+ */
+export const SCENARIOS = {
+  light: { aiCalls: 6, inputTokens: 2200, outputTokens: 500, sttMinutes: 1, ttsChars: 4500, speakingShare: 0.25 },
+  typical: { aiCalls: 12, inputTokens: 2800, outputTokens: 1200, sttMinutes: 2, ttsChars: 8850, speakingShare: 0.5 },
+  heavy: { aiCalls: 25, inputTokens: 3800, outputTokens: 2500, sttMinutes: 5, ttsChars: 13_300, speakingShare: 0.75 },
+};
+
+const SESSION_MINUTES = 30;
+
+export function estimate({ students, days, scenario, usdInr }) {
+  const usd = (amount, currency) => (currency === 'INR' ? amount / usdInr : amount);
+  const volume = {
+    aiCallsPerDay: students * scenario.aiCalls,
+    inputTokensPerDay: students * scenario.aiCalls * scenario.inputTokens,
+    outputTokensPerDay: students * scenario.aiCalls * scenario.outputTokens,
+    sttMinutesPerDay: students * scenario.sttMinutes,
+    ttsCharsPerDay: students * scenario.ttsChars,
+    // Everyone in session together, questions spread evenly through it.
+    peakAiPerMinute: (students * scenario.aiCalls) / SESSION_MINUTES,
+    peakSttPerMinute: (students * scenario.aiCalls) / SESSION_MINUTES,
+    // A server voice is asked once per sentence, less whatever is already in memory.
+    peakTtsPerMinute: students * scenario.speakingShare * MEASURED.sentencesPerMinute,
+  };
+  const costs = (table, perDayFor) => Object.fromEntries(Object.entries(table).map(([name, price]) => {
+    const perDay = usd(perDayFor(price), price.currency);
+    return [name, { perDay, perMonth: perDay * days }];
+  }));
+  return {
+    volume,
+    teaching: costs(PRICES.teaching, (p) => (volume.inputTokensPerDay * p.input + volume.outputTokensPerDay * p.output) / 1e6),
+    stt: costs(PRICES.stt, (p) => volume.sttMinutesPerDay * p.perMinute),
+    tts: costs(PRICES.tts, (p) => (volume.ttsCharsPerDay * p.perMChar) / 1e6),
+  };
+}
+
+export function report({ students = 10, days = 30, usdInr = 88 } = {}) {
+  const lines = [`${students} students, ${SESSION_MINUTES} minutes each a day, ${days} days. US dollars; rupee prices are converted at ${usdInr} to the dollar (an assumption).`, ''];
+  const names = Object.keys(SCENARIOS);
+  const all = names.map((n) => estimate({ students, days, usdInr, scenario: SCENARIOS[n] }));
+  const row = (cells) => `| ${cells.join(' | ')} |`;
+  const table = (title, rows) => lines.push(`### ${title}`, '', row(['', ...names]), row(Array(names.length + 1).fill('---')), ...rows.map(([label, pick]) => row([label, ...all.map(pick)])), '');
+  const whole = (v) => Math.round(v).toLocaleString('en-US');
+  table('Volume per day', [
+    ['AI questions', (e) => whole(e.volume.aiCallsPerDay)],
+    ['AI input tokens', (e) => whole(e.volume.inputTokensPerDay)],
+    ['AI output tokens', (e) => whole(e.volume.outputTokensPerDay)],
+    ['Minutes of speech heard', (e) => whole(e.volume.sttMinutesPerDay)],
+    ['Characters spoken', (e) => whole(e.volume.ttsCharsPerDay)],
+  ]);
+  table('Peak requests per minute, everyone at once', [
+    ['Teaching model', (e) => whole(e.volume.peakAiPerMinute)],
+    ['Speech to text', (e) => whole(e.volume.peakSttPerMinute)],
+    ['Text to speech, if a server voice is used', (e) => whole(e.volume.peakTtsPerMinute)],
+  ]);
+  for (const [role, title] of [['teaching', 'Teaching model'], ['stt', 'Speech to text'], ['tts', 'Text to speech']]) {
+    table(`${title}: cost per day / per month`, Object.keys(PRICES[role]).map((name) => [name, (e) => `$${e[role][name].perDay.toFixed(2)} / $${e[role][name].perMonth.toFixed(2)}`]));
+  }
+  return lines.join('\n');
+}
+
+if (process.argv[1]?.endsWith('cost-model.mjs')) {
+  const option = (name, fallback) => {
+    const i = process.argv.indexOf(`--${name}`);
+    return i > 0 ? Number(process.argv[i + 1]) : fallback;
+  };
+  console.log(report({ students: option('students', 10), days: option('days', 30), usdInr: option('usd-inr', 88) }));
+}

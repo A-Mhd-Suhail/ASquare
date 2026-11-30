@@ -1,0 +1,114 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import type { ServerStatus } from '@/lib/client/status';
+import type { Limits, Pricing } from '@/lib/server/config';
+import type { DayUsage, Pause, ProviderDay, UsageRecord } from '@/lib/server/ledger';
+
+interface Report {
+  today: string;
+  usage: Omit<DayUsage, 'bySession'>;
+  monthCostUsd: number;
+  history: (Omit<DayUsage, 'bySession' | 'byStudent' | 'requests'> & { date: string })[];
+  recent: UsageRecord[];
+  limits: Limits;
+  pricing: Pricing;
+  provider: ProviderDay & { day: string };
+  pause: Pick<Pause, 'until' | 'reason'> | null;
+}
+
+const FIELDS: [keyof Limits, string, string][] = [
+  ['dailyUsd', 'Spending per day (US dollars)', '0.01'], ['monthlyUsd', 'Spending per month (US dollars)', '0.01'],
+  ['dailyRequests', 'AI questions per day, everyone', '1'], ['perStudentDaily', 'AI questions per child per day', '1'],
+  ['perSessionRequests', 'AI questions per lesson', '1'], ['perMinute', 'AI questions per minute', '1'],
+  ['dailySttMinutes', 'Server voice recognition minutes per day', '1'], ['dailyTtsChars', 'Server speech characters per day', '1000'],
+];
+
+const usd = (value: number) => `$${value.toFixed(value < 1 ? 4 : 2)}`;
+
+export function Usage({ status, refreshStatus }: { status: ServerStatus; refreshStatus: () => Promise<void> }) {
+  const [passcode, setPasscode] = useState('');
+  const [report, setReport] = useState<Report | null>(null);
+  const [message, setMessage] = useState('');
+  const [draft, setDraft] = useState<Record<string, string>>({});
+
+  const load = useCallback(async () => {
+    const response = await fetch('/api/admin/usage', { cache: 'no-store' }).catch(() => null);
+    if (!response?.ok) return setMessage(response?.status === 401 ? '' : 'Usage could not be loaded.');
+    const body = (await response.json()) as Report;
+    setReport(body);
+    setDraft(Object.fromEntries(Object.entries(body.limits).map(([k, v]) => [k, String(v)])));
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the report once signed in.
+  useEffect(() => { if (status.admin.signedIn) void load(); }, [status.admin.signedIn, load]);
+
+  if (!status.admin.configured) return <div className="panel"><h2 className="text-xl font-bold">Administrator tools are not set up</h2><p className="mt-2">Add <code>ADMIN_PASSCODE</code> to the server’s environment settings and restart it. Spending limits already apply with their default values.</p></div>;
+
+  if (!report) {
+    return (
+      <form className="panel max-w-md space-y-3" onSubmit={async (e) => {
+        e.preventDefault();
+        const response = await fetch('/api/admin/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode }) }).catch(() => null);
+        if (!response?.ok) return setMessage(((await response?.json().catch(() => null)) as { error?: string } | null)?.error ?? 'The server cannot be reached.');
+        setPasscode(''); setMessage(''); await refreshStatus(); await load();
+      }}>
+        <h2 className="text-xl font-bold">Administrator sign in</h2>
+        <label htmlFor="admin-pass" className="font-bold">Administrator passcode</label>
+        <input id="admin-pass" type="password" autoComplete="current-password" className="field" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
+        {message && <p role="alert" className="text-danger">{message}</p>}
+        <button type="submit" className="btn btn-primary" disabled={!passcode}>Sign in</button>
+      </form>
+    );
+  }
+
+  const u = report.usage;
+  const firstTokens = report.recent.flatMap((r) => (r.kind === 'ai' && r.firstTokenMs !== undefined ? [r.firstTokenMs] : [])).sort((a, b) => a - b);
+  const stats = [
+    ['Spent today', `${usd(u.costUsd)} of ${usd(report.limits.dailyUsd)}`], ['Spent this month', `${usd(report.monthCostUsd)} of ${usd(report.limits.monthlyUsd)}`],
+    ['AI questions today', String(u.aiRequests)], ['Built-in lessons today', String(u.builtinRequests)],
+    ['AI tokens today', `${u.inputTokens.toLocaleString('en-IN')} in, ${u.outputTokens.toLocaleString('en-IN')} out`], ['Server voice today', `${(u.sttSeconds / 60).toFixed(1)} min heard, ${u.ttsChars.toLocaleString('en-IN')} characters spoken`],
+    ['Learners active today', String(Object.keys(u.byStudent).length)], ['Failed requests today', String(u.errors)],
+    ['AI service calls since the daily reset', String(report.provider.calls)],
+    ['AI tokens since the daily reset', `${report.provider.inputTokens.toLocaleString('en-IN')} in, ${report.provider.outputTokens.toLocaleString('en-IN')} out`],
+    ['Refused by the AI service', `${report.provider.rateLimited} too fast, ${report.provider.quotaExhausted} quota used up`],
+    ['Answers reused without a new call', String(report.provider.cacheHits)],
+    ['AI paused until', report.pause ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(report.pause.until)) : 'Not paused'],
+    ['AI first reply, typical of recent', firstTokens.length ? `${Math.round(firstTokens[Math.floor(firstTokens.length / 2)])} ms` : 'No AI requests yet'],
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-quiet" onClick={() => void load()}>Refresh</button>
+        <button type="button" className="btn btn-quiet" onClick={async () => { await fetch('/api/admin/session', { method: 'DELETE' }); setReport(null); await refreshStatus(); }}>Sign out</button>
+      </div>
+      {!report.pricing.known && <p className="rounded-xl bg-marigold-soft p-3">This AI model has no known price, so a high estimate is used. Set PRICE_INPUT_PER_MTOK and PRICE_OUTPUT_PER_MTOK.</p>}
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="usage-stats">{stats.map(([k, v]) => <div key={k} className="panel"><dt className="text-sm text-soft">{k}</dt><dd className="font-display text-lg font-bold">{v}</dd></div>)}</dl>
+      <p className="text-sm text-soft">Service counts restart at midnight Pacific time, early afternoon in India. They are this server’s own; your exact limits and remaining quota are shown by your provider.</p>
+      <p className="text-sm text-soft">Costs are estimates from token counts at {usd(report.pricing.inputPerMTok)} input and {usd(report.pricing.outputPerMTok)} output per million tokens. Your provider’s invoice is the authority.</p>
+
+      <form className="panel space-y-4" onSubmit={async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(FIELDS.map(([k]) => [k, Number(draft[k])]));
+        const response = await fetch('/api/admin/limits', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+        setMessage(response?.ok ? 'Limits saved.' : ((await response?.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Limits could not be saved.');
+        if (response?.ok) await load();
+      }}>
+        <h2 className="text-xl font-bold">Limits</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {FIELDS.map(([key, label, step]) => <label key={key} className="block">{label}<input type="number" min="0" step={step} className="field mt-1" value={draft[key] ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))} /></label>)}
+        </div>
+        <button type="submit" className="btn btn-primary">Save limits</button>
+        {message && <p role="status">{message}</p>}
+      </form>
+
+      <section className="panel overflow-x-auto">
+        <h2 className="text-xl font-bold">Last 14 days</h2>
+        <table className="mt-2 w-full min-w-[34rem] text-left text-sm">
+          <thead><tr className="text-soft"><th className="py-1 font-normal">Date</th><th className="font-normal">AI</th><th className="font-normal">Built-in</th><th className="font-normal">Tokens in</th><th className="font-normal">Tokens out</th><th className="font-normal">Failed</th><th className="font-normal">Cost</th></tr></thead>
+          <tbody>{report.history.map((d) => <tr key={d.date} className="border-t border-line"><td className="py-1">{d.date}</td><td>{d.aiRequests}</td><td>{d.builtinRequests}</td><td>{d.inputTokens}</td><td>{d.outputTokens}</td><td>{d.errors}</td><td>{usd(d.costUsd)}</td></tr>)}</tbody>
+        </table>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,576 @@
+import { describeBoard } from '../scene/reduce';
+import type { GradeId } from '../grades';
+import type { LanguageId } from '../languages';
+import type { TeachEvent, TeachRequestInput } from '../teaching/protocol';
+import { systemClock, timerHandle, type Animator, type Clock, type Narrator, type PlaybackHandle, type TeachStream } from './ports';
+import type { ClassroomState, Metric, Phase, Snapshot, Track } from './types';
+
+export interface DirectorOptions {
+  grade: GradeId;
+  language?: LanguageId;
+  studentRef: string;
+  sessionRef: string;
+  animator: Animator;
+  narrator: Narrator;
+  stream: TeachStream;
+  clock?: Clock;
+  stepGapMs?: number;
+  /** Give up on a response that stays silent this long. */
+  silenceTimeoutMs?: number;
+  onMetric?: (metric: Metric) => void;
+  onCheck?: (result: { track: Track; correct: boolean; attempts: number }) => void;
+  onTrackFinished?: (track: Track) => void;
+}
+
+interface Run {
+  trackId: string;
+  handles: PlaybackHandle[];
+  completed: boolean;
+  cancelled: boolean;
+  next: () => void;
+}
+
+const RETURN_LINE = 'Now, let us go back to our lesson.';
+const RETURN_TO_DOUBT_LINE = 'Now, back to your earlier question.';
+const PRAISE = ['Yes, that is right. Well done!', 'Correct! Good thinking.', 'Yes! You got it.'];
+
+/**
+ * Owns the lesson. It decides what plays, keeps every suspended section exactly
+ * where it stopped, and returns to it afterwards. It has no knowledge of the
+ * DOM, audio or network: those are injected, which is what makes interruption
+ * testable.
+ */
+export class Director {
+  private state: ClassroomState = { tracks: [], stack: [], phase: 'idle', caption: '', interruptions: 0 };
+  private readonly listeners = new Set<() => void>();
+  /** The live animation and speech of each section, kept while suspended. */
+  private readonly runs = new Map<string, Run>();
+  private readonly streams = new Map<string, AbortController>();
+  private readonly timing = new Map<string, { askedAt: number; seen: Set<string> }>();
+  private transition: Run | null = null;
+  private pausedFrom: Phase = 'teaching';
+  private sequence = 0;
+  private disposed = false;
+  private readonly clock: Clock;
+
+  constructor(private options: DirectorOptions) {
+    this.clock = options.clock ?? systemClock;
+  }
+
+  getState = (): ClassroomState => this.state;
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+
+  private update(patch: Partial<ClassroomState>) {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  private track(id: string): Track | undefined { return this.state.tracks.find((t) => t.id === id); }
+
+  private patchTrack(id: string, patch: Partial<Track>): Track | undefined {
+    this.update({ tracks: this.state.tracks.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+    return this.track(id);
+  }
+
+  active(): Track | undefined {
+    const id = this.state.stack[this.state.stack.length - 1];
+    return id ? this.track(id) : undefined;
+  }
+
+  private isLive(trackId: string): boolean {
+    return !this.disposed && this.state.phase !== 'paused' && this.active()?.id === trackId;
+  }
+
+  // ───────────────────────── asking ─────────────────────────
+
+  /** Whether this exact request is already on its way, so asking again would only repeat it. */
+  isPending(message: string, topicId?: string): boolean {
+    const tidy = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').replace(/[?!.\s]+$/, '').trim();
+    const track = this.active();
+    return Boolean(track) && track!.stream === 'loading' && track!.topicId === topicId && tidy(track!.request) === tidy(message);
+  }
+
+  /** Starts a new lesson on a clean board. */
+  startLesson(message: string, topicId?: string) {
+    if (this.isPending(message, topicId) && this.state.tracks.length === 1) return;
+    this.reset();
+    this.open({ kind: 'lesson', request: message, topicId });
+  }
+
+  /** A question. While a lesson exists it interrupts it and adds a new section. */
+  ask(message: string, interruptedAt?: number) {
+    if (this.state.tracks.length === 0) return this.startLesson(message);
+    // Asked twice while the first answer is still coming: keep waiting for that one.
+    if (this.isPending(message)) return this.resume();
+    this.interrupt(interruptedAt);
+    this.cancelTransition();
+    // A question that never produced anything is replaced, not stacked.
+    const current = this.active();
+    if (current && current.steps.length === 0) this.discard(current.id);
+    if (this.state.tracks.length === 0) return this.startLesson(message);
+    this.open({ kind: 'doubt', request: message, parentId: this.active()?.id });
+  }
+
+  answerClarification(option: string) {
+    const current = this.active();
+    if (!current?.clarify) return;
+    const { kind, request } = current;
+    const options = current.clarify.options;
+    this.discard(current.id);
+    const message = /^(teach|why|what|how|show)/i.test(option) || !options.includes(option) ? option : `${request} (I mean: ${option})`.slice(0, 500);
+    if (kind === 'lesson' || this.state.tracks.length === 0) this.startLesson(message);
+    else this.ask(message);
+  }
+
+  private open(input: { kind: Track['kind']; request: string; topicId?: string; parentId?: string }) {
+    const id = `s${++this.sequence}`;
+    const track: Track = {
+      id, kind: input.kind, request: input.request, topicId: input.topicId, parentId: input.parentId,
+      title: input.request, steps: [], cursor: -1, stream: 'loading', finished: false, notices: [],
+    };
+    this.update({ tracks: [...this.state.tracks, track], stack: [...this.state.stack, id], phase: 'preparing', caption: '' });
+    void this.consume(id);
+  }
+
+  private buildRequest(track: Track): TeachRequestInput {
+    const parent = (track.parentId && this.track(track.parentId))
+      || [...this.state.tracks].reverse().find((t) => t.id !== track.id && t.steps.length > 0);
+    let lesson: TeachRequestInput['lesson'];
+    if (track.kind === 'doubt' && parent) {
+      const cursor = Math.max(0, Math.min(parent.cursor, parent.steps.length - 1));
+      const shown = parent.steps.slice(0, cursor + 1);
+      lesson = {
+        title: parent.title.slice(0, 120),
+        request: parent.request.slice(0, 500),
+        recentNarration: shown.slice(-4, -1).map((s) => s.say),
+        currentNarration: parent.steps[cursor]?.say,
+        board: describeBoard(parent.steps, cursor).slice(0, 2000),
+        focus: [...shown].reverse().find((s) => s.focus)?.focus,
+      };
+    }
+    return {
+      grade: this.options.grade,
+      language: this.options.language ?? 'en',
+      mode: track.kind,
+      message: track.request.slice(0, 500),
+      topicId: track.topicId,
+      lesson,
+      history: this.state.tracks
+        .filter((t) => t.kind === 'doubt' && t.id !== track.id && t.steps.length > 0)
+        .slice(-4)
+        .map((t) => ({ question: t.request.slice(0, 500), answer: t.steps.map((s) => s.say).join(' ').slice(0, 600) })),
+      studentRef: this.options.studentRef,
+      sessionRef: this.options.sessionRef,
+    };
+  }
+
+  private async consume(id: string) {
+    const controller = new AbortController();
+    this.streams.get(id)?.abort();
+    this.streams.set(id, controller);
+    const askedAt = this.clock.now();
+    this.timing.set(id, { askedAt, seen: new Set() });
+    let silence: unknown;
+    let timedOut = false;
+    const arm = () => {
+      this.clock.clearTimeout(silence);
+      silence = this.clock.setTimeout(() => { timedOut = true; controller.abort(); fail(); }, this.options.silenceTimeoutMs ?? 60_000);
+    };
+    const current = () => !this.disposed && this.streams.get(id) === controller;
+    const fail = () => {
+      if (!current() || this.track(id)?.stream !== 'loading') return;
+      this.patchTrack(id, {
+        stream: 'failed',
+        error: timedOut
+          ? { code: 'ai_timeout', message: 'The teacher took too long to answer. Please try again.', retryable: true }
+          : { code: 'network', message: 'The connection was lost. Check the internet and try again.', retryable: true },
+      });
+      this.arrived(id);
+    };
+    try {
+      arm();
+      const track = this.track(id)!;
+      for await (const event of this.options.stream(this.buildRequest(track), controller.signal)) {
+        if (!current() || controller.signal.aborted) return;
+        arm();
+        this.receive(id, event);
+      }
+      // A stream that ends without "done" or an error was cut off.
+      fail();
+    } catch {
+      fail();
+    } finally {
+      this.clock.clearTimeout(silence);
+    }
+  }
+
+  private measure(id: string, name: Metric['name']) {
+    const timing = this.timing.get(id);
+    if (!timing || timing.seen.has(name)) return;
+    timing.seen.add(name);
+    this.options.onMetric?.({ name, ms: this.clock.now() - timing.askedAt, source: this.track(id)?.source });
+  }
+
+  private receive(id: string, event: TeachEvent) {
+    const track = this.track(id);
+    if (!track || track.stream !== 'loading') return;
+    switch (event.type) {
+      case 'meta':
+        this.patchTrack(id, { title: event.title, source: event.source });
+        this.measure(id, 'first_response');
+        return;
+      case 'step':
+        this.patchTrack(id, { steps: [...track.steps, event.step] });
+        this.measure(id, 'first_step');
+        break;
+      case 'clarify':
+        this.patchTrack(id, { clarify: { question: event.question, options: event.options } });
+        break;
+      case 'notice':
+        this.patchTrack(id, { notices: [...track.notices, event.message] });
+        return;
+      case 'error':
+        this.patchTrack(id, { stream: 'failed', error: { code: event.code, message: event.message, retryable: event.retryable } });
+        break;
+      case 'done':
+        this.patchTrack(id, { stream: 'complete' });
+        this.measure(id, 'complete');
+        break;
+    }
+    this.arrived(id);
+  }
+
+  /** Something new arrived; continue if the board was waiting for it. */
+  private arrived(id: string) {
+    if (this.active()?.id !== id || this.state.phase !== 'preparing') return;
+    this.advance(id);
+  }
+
+  // ───────────────────────── playing ─────────────────────────
+
+  private startRun(trackId: string, handles: PlaybackHandle[], next: () => void): Run {
+    const run: Run = { trackId, handles, completed: false, cancelled: false, next };
+    void Promise.all(handles.map((h) => h.done)).then(() => {
+      if (run.cancelled || this.disposed) return;
+      run.completed = true;
+      // If paused at the very moment it finished, resume() carries on from here.
+      if (this.transition === run) {
+        if (this.state.phase === 'returning') { this.transition = null; run.next(); }
+      } else if (this.runs.get(trackId) === run && this.isLive(trackId)) {
+        this.runs.delete(trackId);
+        run.next();
+      }
+    });
+    return run;
+  }
+
+  private cancelRun(trackId: string) {
+    const run = this.runs.get(trackId);
+    if (!run) return;
+    run.cancelled = true;
+    run.handles.forEach((h) => h.cancel());
+    this.runs.delete(trackId);
+  }
+
+  private cancelTransition() {
+    if (!this.transition) return;
+    this.transition.cancelled = true;
+    this.transition.handles.forEach((h) => h.cancel());
+    this.transition = null;
+  }
+
+  private playStep(trackId: string, index: number) {
+    const track = this.track(trackId);
+    const step = track?.steps[index];
+    if (!track || !step) return;
+    this.cancelRun(trackId);
+    this.patchTrack(trackId, { cursor: index, waiting: false, check: track.check?.stepIndex === index ? undefined : track.check, savedAt: undefined });
+    this.update({ phase: 'teaching', caption: step.say });
+    const animation = this.options.animator.play(trackId, index);
+    const speech = this.options.narrator.speak(step.say, { onStart: () => this.measure(trackId, 'first_audio') });
+    this.runs.set(trackId, this.startRun(trackId, [animation, speech], () => this.afterStep(trackId, index)));
+  }
+
+  private afterStep(trackId: string, index: number) {
+    const track = this.track(trackId);
+    if (!track) return;
+    const step = track.steps[index];
+    if (step?.check && !(track.check?.stepIndex === index && track.check.resolved)) {
+      this.patchTrack(trackId, { check: { stepIndex: index, attempts: 0, resolved: false } });
+      this.enterCheck(trackId);
+      return;
+    }
+    this.runs.set(trackId, this.startRun(trackId, [timerHandle(this.clock, this.options.stepGapMs ?? 450)], () => this.advance(trackId)));
+  }
+
+  private enterCheck(trackId: string) {
+    const track = this.track(trackId)!;
+    const question = track.steps[track.check!.stepIndex].check!.question;
+    this.update({ phase: 'checking', caption: question });
+    this.runs.set(trackId, this.startRun(trackId, [this.options.narrator.speak(question)], () => undefined));
+  }
+
+  private advance(trackId: string) {
+    const track = this.track(trackId);
+    if (!track || this.active()?.id !== trackId) return;
+    if (track.cursor + 1 < track.steps.length) return this.playStep(trackId, track.cursor + 1);
+    if (track.clarify && track.steps.length === 0) {
+      this.update({ phase: 'clarifying', caption: track.clarify.question });
+      this.runs.set(trackId, this.startRun(trackId, [this.options.narrator.speak(track.clarify.question)], () => undefined));
+      return;
+    }
+    if (track.stream === 'loading') {
+      this.patchTrack(trackId, { waiting: true });
+      return this.update({ phase: 'preparing' });
+    }
+    if (track.stream === 'failed') return this.update({ phase: 'error', caption: track.error?.message ?? '' });
+    this.finish(trackId);
+  }
+
+  private finish(trackId: string) {
+    this.cancelRun(trackId);
+    const track = this.patchTrack(trackId, { finished: true, savedAt: undefined })!;
+    if (track.steps.length) this.options.onTrackFinished?.(track);
+    this.returnFrom(trackId);
+  }
+
+  /** Pops a section and goes back to the one underneath, if any. */
+  private returnFrom(trackId: string) {
+    const stack = this.state.stack.filter((id) => id !== trackId);
+    this.update({ stack });
+    const parent = this.active();
+    if (!parent) return this.update({ phase: 'finished' });
+    const line = parent.kind === 'lesson' ? RETURN_LINE : RETURN_TO_DOUBT_LINE;
+    this.update({ phase: 'returning', caption: line });
+    this.transition = this.startRun(parent.id, [this.options.narrator.speak(line)], () => this.continueTrack(parent.id));
+  }
+
+  /** Picks a suspended section up exactly where it stopped. */
+  private continueTrack(trackId: string) {
+    const track = this.track(trackId);
+    if (!track) return;
+    const startedAt = this.clock.now();
+    const run = this.runs.get(trackId);
+    if (track.check && !track.check.resolved) {
+      this.cancelRun(trackId);
+      return this.enterCheck(trackId);
+    }
+    this.update({ phase: 'teaching', caption: track.steps[track.cursor]?.say ?? '' });
+    this.patchTrack(trackId, { savedAt: undefined });
+    if (run && !run.completed) {
+      if (run.handles.length && track.check?.feedback) this.update({ caption: track.check.feedback });
+      run.handles.forEach((h) => h.resume());
+    } else if (run) {
+      this.runs.delete(trackId);
+      run.next();
+    } else if (track.cursor >= 0 && !track.waiting) {
+      // Restored from history: the live animation is gone, so replay this step.
+      this.playStep(trackId, track.cursor);
+    } else {
+      this.advance(trackId);
+    }
+    this.options.onMetric?.({ name: 'resume', ms: this.clock.now() - startedAt });
+  }
+
+  // ───────────────────────── controls ─────────────────────────
+
+  /**
+   * Freezes everything at once. Safe to call at any time; `eventAt` is when the
+   * child acted, so the delay until the board stopped can be measured.
+   */
+  interrupt(eventAt?: number) {
+    const { phase } = this.state;
+    if (!['teaching', 'returning', 'preparing', 'checking', 'clarifying'].includes(phase)) return;
+    const startedAt = eventAt ?? this.clock.now();
+    const track = this.active();
+    const run = track ? this.runs.get(track.id) : undefined;
+    run?.handles.forEach((h) => h.pause());
+    this.transition?.handles.forEach((h) => h.pause());
+    this.pausedFrom = phase;
+    if (track) {
+      this.patchTrack(track.id, {
+        savedAt: { stepIndex: track.cursor, animation: run?.handles[0]?.progress() ?? 1, narration: run?.handles[1]?.progress() ?? 1 },
+      });
+    }
+    this.update({ phase: 'paused', interruptions: this.state.interruptions + (phase === 'teaching' ? 1 : 0) });
+    this.options.onMetric?.({ name: 'interrupt_pause', ms: this.clock.now() - startedAt });
+  }
+
+  resume() {
+    if (this.state.phase !== 'paused') return;
+    const track = this.active();
+    if (!track) return this.update({ phase: this.state.tracks.length ? 'finished' : 'idle' });
+    if (this.pausedFrom === 'returning' && this.transition) {
+      const run = this.transition;
+      this.update({ phase: 'returning' });
+      if (run.completed) { this.transition = null; run.next(); }
+      else run.handles.forEach((h) => h.resume());
+      return;
+    }
+    if (this.pausedFrom === 'clarifying' && track.clarify) {
+      this.update({ phase: 'clarifying' });
+      this.runs.get(track.id)?.handles.forEach((h) => h.resume());
+      return;
+    }
+    if (this.pausedFrom === 'checking' && track.check && !track.check.resolved) {
+      this.update({ phase: 'checking' });
+      this.runs.get(track.id)?.handles.forEach((h) => h.resume());
+      return;
+    }
+    this.continueTrack(track.id);
+  }
+
+  answerCheck(choice: number) {
+    const track = this.active();
+    if (!track?.check || track.check.resolved || this.state.phase !== 'checking') return;
+    const check = track.steps[track.check.stepIndex].check!;
+    const correct = choice === check.answerIndex;
+    const attempts = track.check.attempts + 1;
+    const resolved = correct || attempts >= 2;
+    const feedback = correct
+      ? PRAISE[(attempts + track.check.stepIndex) % PRAISE.length]
+      : resolved
+        ? `Good trying. The answer is ${check.choices[check.answerIndex]}. We will keep practising.`
+        : `Good try. ${check.hint ?? 'Look at the board and try once more.'}`;
+    const updated = this.patchTrack(track.id, { check: { ...track.check, attempts, resolved, chosen: choice, correct, feedback } })!;
+    // Progress records how the child did on the first try.
+    if (attempts === 1) this.options.onCheck?.({ track: updated, correct, attempts });
+    this.cancelRun(track.id);
+    this.update({ caption: feedback, phase: resolved ? 'teaching' : 'checking' });
+    this.runs.set(track.id, this.startRun(track.id, [this.options.narrator.speak(feedback)], resolved ? () => this.advance(track.id) : () => undefined));
+  }
+
+  skipCheck() {
+    const track = this.active();
+    if (!track?.check || this.state.phase !== 'checking') return;
+    this.patchTrack(track.id, { check: { ...track.check, resolved: true } });
+    this.cancelRun(track.id);
+    this.advance(track.id);
+  }
+
+  /** Moves on from the current step without waiting for it to finish. */
+  skipStep() {
+    const track = this.active();
+    if (!track || !['teaching', 'paused'].includes(this.state.phase)) return;
+    this.cancelTransition();
+    this.cancelRun(track.id);
+    this.update({ phase: 'teaching' });
+    // Skipping the explanation still leaves its practice question to be answered.
+    const asked = track.check?.stepIndex === track.cursor;
+    if (track.steps[track.cursor]?.check && !asked) return this.afterStep(track.id, track.cursor);
+    if (track.check && !track.check.resolved) return this.enterCheck(track.id);
+    this.advance(track.id);
+  }
+
+  replayStep() {
+    const track = this.active() ?? this.state.tracks[this.state.tracks.length - 1];
+    if (!track || track.cursor < 0) return;
+    this.cancelTransition();
+    if (!this.state.stack.includes(track.id)) {
+      this.patchTrack(track.id, { finished: false });
+      this.update({ stack: [track.id] });
+    }
+    this.playStep(track.id, track.cursor);
+  }
+
+  /** Teaches the main lesson again from the start. Doubt sections stay on the board. */
+  replayLesson() {
+    const lesson = this.state.tracks[0];
+    if (!lesson || lesson.steps.length === 0) return;
+    this.cancelTransition();
+    for (const id of [...this.runs.keys()]) this.cancelRun(id);
+    for (const id of this.state.stack) {
+      if (id !== lesson.id && this.track(id)?.stream === 'loading') this.streams.get(id)?.abort();
+    }
+    this.patchTrack(lesson.id, { finished: false, check: undefined, cursor: -1 });
+    this.update({ stack: [lesson.id] });
+    this.playStep(lesson.id, 0);
+  }
+
+  /** Gives up on the current doubt and returns to what was interrupted. */
+  leaveDoubt() {
+    const track = this.active();
+    if (!track || this.state.stack.length < 2) return;
+    this.cancelTransition();
+    this.cancelRun(track.id);
+    if (track.steps.length === 0) {
+      this.discardData(track.id);
+    } else {
+      this.streams.get(track.id)?.abort();
+      this.streams.delete(track.id);
+      this.patchTrack(track.id, { finished: true, stream: track.stream === 'loading' ? 'complete' : track.stream });
+    }
+    this.returnFrom(track.id);
+  }
+
+  retry() {
+    const track = this.active();
+    if (!track || this.state.phase !== 'error') return;
+    this.cancelRun(track.id);
+    this.patchTrack(track.id, { steps: [], cursor: -1, stream: 'loading', error: undefined, clarify: undefined, check: undefined, notices: [] });
+    this.update({ phase: 'preparing', caption: '' });
+    void this.consume(track.id);
+  }
+
+  setNarrator(narrator: Narrator) {
+    // Mutated in place so getters on the options object keep working.
+    this.options.narrator = narrator;
+  }
+
+  private discardData(id: string) {
+    this.cancelRun(id);
+    this.streams.get(id)?.abort();
+    this.streams.delete(id);
+    this.update({ tracks: this.state.tracks.filter((t) => t.id !== id) });
+  }
+
+  private discard(id: string) {
+    this.discardData(id);
+    this.update({ stack: this.state.stack.filter((other) => other !== id) });
+  }
+
+  // ───────────────────────── persistence ─────────────────────────
+
+  snapshot(): Snapshot {
+    const { tracks, stack, interruptions } = this.state;
+    return structuredClone({ tracks, stack, interruptions });
+  }
+
+  /** Restores saved progress, paused, ready for the child to press continue. */
+  restore(snapshot: Snapshot) {
+    this.reset();
+    const tracks = structuredClone(snapshot.tracks).map((t): Track => (t.stream === 'loading'
+      ? { ...t, stream: 'failed', error: { code: 'network', message: 'This part was not finished last time. Try again to get the rest.', retryable: true } }
+      : t));
+    const stack = snapshot.stack.filter((id) => tracks.some((t) => t.id === id));
+    this.sequence = Math.max(0, ...tracks.map((t) => Number(t.id.slice(1)) || 0));
+    const top = tracks.find((t) => t.id === stack[stack.length - 1]);
+    this.pausedFrom = 'teaching';
+    const phase: Phase = !top ? (tracks.length ? 'finished' : 'idle') : top.cursor < 0 && top.stream === 'failed' ? 'error' : 'paused';
+    this.update({ tracks, stack, interruptions: snapshot.interruptions, phase, caption: top?.steps[top.cursor]?.say ?? top?.error?.message ?? '' });
+  }
+
+  private reset() {
+    this.cancelTransition();
+    for (const id of [...this.runs.keys()]) this.cancelRun(id);
+    for (const controller of this.streams.values()) controller.abort();
+    this.streams.clear();
+    this.timing.clear();
+    this.update({ tracks: [], stack: [], phase: 'idle', caption: '', interruptions: 0 });
+  }
+
+  dispose() {
+    this.reset();
+    this.disposed = true;
+    this.listeners.clear();
+  }
+
+  /** Empties the board. */
+  clear() { this.reset(); }
+
+  /** Called by the board when a section's first picture is on screen. */
+  markVisual(trackId: string) { this.measure(trackId, 'first_visual'); }
+
+  /** Allows reuse after React re-runs effects in development. */
+  revive() { this.disposed = false; }
+}

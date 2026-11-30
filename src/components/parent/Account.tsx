@@ -1,0 +1,99 @@
+'use client';
+
+import { useState } from 'react';
+import { useLearner } from '@/lib/client/learner';
+import { supabaseBrowser } from '@/lib/client/supabase';
+import { LocalStore } from '@/lib/storage/local';
+
+export function Account() {
+  const { email, store, profiles, refresh } = useLearner();
+  const supabase = supabaseBrowser();
+  const [address, setAddress] = useState('');
+  const [password, setPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function authenticate(kind: 'in' | 'up') {
+    if (!supabase) return;
+    setBusy(true);
+    const credentials = { email: address.trim(), password };
+    const { data, error } = kind === 'in' ? await supabase.auth.signInWithPassword(credentials) : await supabase.auth.signUp(credentials);
+    setBusy(false);
+    setPassword('');
+    setMessage(error ? error.message : !data.session ? 'Check your email to confirm the account, then sign in.' : '');
+  }
+
+  /** Copies the learners saved in this browser into the signed-in account. */
+  async function upload() {
+    if (!store || store.kind !== 'cloud') return;
+    setBusy(true);
+    try {
+      const device = new LocalStore(window.localStorage);
+      let count = 0;
+      for (const p of await device.listProfiles()) {
+        await store.saveProfile(p);
+        for (const summary of await device.listSessions(p.id)) {
+          const record = await device.getSession(p.id, summary.id);
+          if (record) await store.saveSession(record);
+        }
+        for (const entry of await device.getProgress(p.id)) {
+          if (!(await store.getProgress(p.id)).some((e) => e.key === entry.key)) await store.recordProgress(p.id, entry);
+        }
+        count++;
+      }
+      await refresh();
+      setMessage(count ? `Copied ${count} learner${count === 1 ? '' : 's'} to your account.` : 'There were no learners saved on this device.');
+    } catch (error) {
+      console.error(error);
+      setMessage('Copying failed. Nothing on this device was removed.');
+    }
+    setBusy(false);
+  }
+
+  async function exportData() {
+    if (!store) return;
+    const learners = await Promise.all((await store.listProfiles()).map(async (p) => ({
+      profile: p,
+      progress: await store.getProgress(p.id),
+      lessons: await Promise.all((await store.listSessions(p.id)).map((s) => store.getSession(p.id, s.id))),
+    })));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), learners }, null, 2)], { type: 'application/json' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'ai-visual-teacher-data.json' });
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="panel space-y-3">
+        <h2 className="text-xl font-bold">Cloud account</h2>
+        {!supabase ? <p>Cloud accounts are not set up on this site. Everything is stored in this browser only.</p>
+          : email ? (
+            <>
+              <p>Signed in as <strong>{email}</strong>. Learning data is saved to your account.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void upload()}>Copy this device’s learners to my account</button>
+                <button type="button" className="btn btn-quiet" onClick={() => void supabase.auth.signOut()}>Sign out</button>
+              </div>
+            </>
+          ) : (
+            <form className="max-w-md space-y-3" onSubmit={(e) => { e.preventDefault(); void authenticate('in'); }}>
+              <p className="text-soft">For parents and guardians.</p>
+              <label className="block">Email<input type="email" autoComplete="email" required className="field mt-1" value={address} onChange={(e) => setAddress(e.target.value)} /></label>
+              <label className="block">Password<input type="password" autoComplete="current-password" required minLength={8} className="field mt-1" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+              <div className="flex gap-2">
+                <button type="submit" className="btn btn-primary" disabled={busy}>Sign in</button>
+                <button type="button" className="btn btn-quiet" disabled={busy || !address || password.length < 8} onClick={() => void authenticate('up')}>Create account</button>
+              </div>
+            </form>
+          )}
+        {message && <p role="status">{message}</p>}
+      </section>
+      <section className="panel space-y-3">
+        <h2 className="text-xl font-bold">Your data</h2>
+        <p>{profiles.length} learner{profiles.length === 1 ? '' : 's'} saved. To delete data, use the Children tab.</p>
+        <button type="button" className="btn btn-quiet" onClick={() => void exportData()}>Download all learning data</button>
+      </section>
+    </div>
+  );
+}

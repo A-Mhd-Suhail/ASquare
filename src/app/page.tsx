@@ -1,0 +1,78 @@
+import Link from 'next/link';
+import { LiveDemo } from '@/components/landing/LiveDemo';
+import { Logo } from '@/components/ui/SiteHeader';
+import { GRADE_IDS, GRADES } from '@/lib/grades';
+
+const FLOW = [
+  ['Ask', 'Type or say what you want to learn, or what is puzzling you.'],
+  ['Watch', 'Tara speaks and draws on the board, one small step at a time.'],
+  ['Interrupt', 'Stop her whenever you like. The board freezes right there and your question gets its own space.'],
+  ['Carry on', 'The first lesson continues from the exact spot where you stopped it.'],
+];
+
+export default function Home() {
+  return (
+    <>
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <Logo />
+          <div className="flex items-center gap-2">
+            <Link href="/parent" className="hidden px-3 py-2 text-soft hover:text-ink sm:block">Parent area</Link>
+            <Link href="/dashboard" className="btn btn-primary">Start learning</Link>
+          </div>
+        </div>
+      </header>
+      <main id="main">
+        <section className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-16">
+          <div className="lg:pt-8">
+            <h1 className="ruled py-2 text-4xl font-bold sm:text-5xl lg:text-[3.4rem]">A teacher who stops when you ask why</h1>
+            <p className="mt-6 max-w-xl text-xl text-soft">AI Visual Teacher teaches Pre-KG to Class 5 on a living chalkboard. It speaks, draws and answers doubts in the middle of a lesson, then picks up where it left off.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/onboarding" className="btn btn-sun !px-7 !text-lg">Start learning</Link>
+              <Link href="/curriculum" className="btn btn-quiet !text-lg">See the lessons</Link>
+            </div>
+          </div>
+          <LiveDemo />
+        </section>
+
+        <section aria-labelledby="how" className="border-y border-line bg-surface">
+          <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
+            <h2 id="how" className="text-3xl font-bold">How a lesson goes</h2>
+            <ol className="mt-8 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+              {FLOW.map(([title, body], i) => (
+                <li key={title} className="border-t-4 border-board pt-3">
+                  <h3 className="text-xl font-bold">{i + 1}. {title}</h3>
+                  <p className="mt-2 text-soft">{body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-12 sm:px-6 md:grid-cols-2">
+          <div>
+            <h2 className="text-3xl font-bold">Type it or say it</h2>
+            <p className="mt-4 max-w-lg">Children can type a question or press the microphone and speak. Every explanation is spoken and written, so the lesson still works with the sound off or when a browser cannot listen.</p>
+            <p className="mt-3 max-w-lg">Letters, counting, sums, shapes and fractions are taught by built-in lessons whose calculations are checked. Open questions, such as why ice melts, go to an AI model that a grown-up sets up.</p>
+          </div>
+          <div>
+            <h2 className="text-3xl font-bold">Classes we teach</h2>
+            <ul className="mt-4 flex flex-wrap gap-3">
+              {GRADE_IDS.map((g) => <li key={g} className="rounded-xl border border-line bg-surface px-5 py-3 font-display font-bold">{GRADES[g].label}</li>)}
+            </ul>
+            <p className="mt-4 max-w-lg text-soft">Organised around the National Curriculum Framework and NCERT learning outcomes, with CBSE as the starting point. State board syllabuses are not covered yet.</p>
+          </div>
+        </section>
+
+        <section aria-labelledby="parents" className="border-t border-line bg-marigold-soft">
+          <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
+            <h2 id="parents" className="text-3xl font-bold">Made for children, run by grown-ups</h2>
+            <p className="mt-4 max-w-2xl">We ask only for a nickname and a class. There are no advertisements and no tracking. Voice recordings are not saved. Parents decide whether the microphone is used, can delete everything, and set spending limits.</p>
+            <Link href="/privacy" className="link mt-4 inline-block">Read how information is handled</Link>
+          </div>
+        </section>
+      </main>
+      <footer className="mx-auto w-full max-w-6xl px-4 py-8 text-sm text-soft sm:px-6">AI explanations can be wrong. A grown-up should stay involved, especially with young children.</footer>
+    </>
+  );
+}

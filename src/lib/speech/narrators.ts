@@ -1,0 +1,279 @@
+import type { LanguageId } from '../languages';
+import { systemClock, timerHandle, type Clock, type Narrator, type PlaybackHandle } from '../classroom/ports';
+
+export function splitSentences(text: string): string[] {
+  const parts = text.match(/[^.!?।]+[.!?।]*\s*/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+  // Very long sentences are cut at commas: some engines stop mid way through long text.
+  return parts.flatMap((part) => {
+    if (part.length <= 180) return [part];
+    const pieces: string[] = [];
+    for (const clause of part.split(/(?<=[,;:])\s+/)) {
+      const last = pieces[pieces.length - 1];
+      if (last && last.length + clause.length < 180) pieces[pieces.length - 1] = `${last} ${clause}`;
+      else pieces.push(clause);
+    }
+    return pieces;
+  });
+}
+
+export function readingTimeMs(text: string, rate: number): number {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return Math.max(1_600, (words / (2.4 * rate)) * 1_000 + 500);
+}
+
+/** No sound: captions stay up long enough to be read aloud by a grown-up. */
+export class CaptionNarrator implements Narrator {
+  constructor(private rate = 1, private readonly clock: Clock = systemClock) {}
+  speak(text: string, options?: { onStart?: () => void }): PlaybackHandle {
+    options?.onStart?.();
+    return timerHandle(this.clock, readingTimeMs(text, this.rate));
+  }
+}
+
+/** One sentence of audio from any engine. */
+interface Utterance { pause(): void; resume(): void; stop(): void }
+interface Engine {
+  (sentence: string, events: { start: () => void; end: () => void; fail: (reason: string) => void }): Utterance;
+  /** Gets a sentence ready ahead of time, so there is no gap before it. */
+  prepare?: (sentence: string) => void;
+}
+
+/**
+ * Speaks sentence by sentence with an engine, remembering where it is. If the
+ * engine fails, the rest of the text is shown as timed captions so the lesson
+ * never gets stuck.
+ */
+class SentenceNarrator implements Narrator {
+  constructor(
+    private readonly engine: Engine,
+    private readonly fallback: Narrator,
+    private readonly onFailure: (reason: string) => void,
+  ) {}
+
+  speak(text: string, options?: { onStart?: () => void }): PlaybackHandle {
+    const sentences = splitSentences(text);
+    let index = 0;
+    let paused = false;
+    let cancelled = false;
+    let started = false;
+    let current: Utterance | null = null;
+    let backup: PlaybackHandle | null = null;
+    let generation = 0;
+    let resolve!: () => void;
+    const done = new Promise<void>((r) => { resolve = r; });
+
+    const next = () => {
+      if (paused || cancelled) return;
+      if (index >= sentences.length) return resolve();
+      const mine = ++generation;
+      // Callbacks from a stopped utterance are ignored.
+      const live = () => mine === generation && !cancelled;
+      const upcoming = sentences[index + 1];
+      current = this.engine(sentences[index], {
+        start: () => { if (live() && !started) { started = true; options?.onStart?.(); } },
+        end: () => { if (live()) { current = null; index++; next(); } },
+        fail: (reason) => {
+          if (!live()) return;
+          current?.stop();
+          current = null;
+          generation++;
+          this.onFailure(reason);
+          backup = this.fallback.speak(sentences.slice(index).join(' '), options);
+          if (paused) backup.pause();
+          void backup.done.then(() => { if (!cancelled) resolve(); });
+        },
+      });
+      if (upcoming) this.engine.prepare?.(upcoming);
+    };
+    if (sentences.length) next(); else resolve();
+
+    return {
+      done,
+      pause: () => {
+        if (paused || cancelled) return;
+        paused = true;
+        if (backup) backup.pause(); else current?.pause();
+      },
+      resume: () => {
+        if (!paused || cancelled) return;
+        paused = false;
+        if (backup) return backup.resume();
+        if (current) current.resume(); else next();
+      },
+      cancel: () => {
+        cancelled = true;
+        generation++;
+        current?.stop();
+        backup?.cancel();
+      },
+      progress: () => (sentences.length ? Math.min(1, index / sentences.length) : 1),
+    };
+  }
+}
+
+const SCRIPTS: [RegExp, string][] = [
+  [/[\u0900-\u097F]/, 'hi-IN'], [/[\u0980-\u09FF]/, 'bn-IN'], [/[\u0A00-\u0A7F]/, 'pa-IN'], [/[\u0A80-\u0AFF]/, 'gu-IN'],
+  [/[\u0B00-\u0B7F]/, 'or-IN'], [/[\u0B80-\u0BFF]/, 'ta-IN'], [/[\u0C00-\u0C7F]/, 'te-IN'], [/[\u0C80-\u0CFF]/, 'kn-IN'], [/[\u0D00-\u0D7F]/, 'ml-IN'],
+];
+
+/** The language to speak a sentence in, judged from the script it is written in. */
+export function speechLanguage(text: string, learner: LanguageId = 'en'): string {
+  const found = SCRIPTS.find(([pattern]) => pattern.test(text))?.[1] ?? 'en-IN';
+  // Hindi and Marathi share a script.
+  return found === 'hi-IN' && learner === 'mr' ? 'mr-IN' : found;
+}
+
+export function pickVoice(voices: SpeechSynthesisVoice[], preferred = 'en-IN', options: { localOnly?: boolean } = {}): SpeechSynthesisVoice | undefined {
+  const family = preferred.split('-')[0];
+  const score = (voice: SpeechSynthesisVoice) => {
+    const lang = voice.lang.replace('_', '-');
+    // Voices installed on the device start faster and send no text anywhere.
+    return (lang === preferred ? 8 : lang.startsWith('en-GB') ? 3 : lang.startsWith('en') ? 2 : -20)
+      + (voice.localService ? 2 : 0)
+      + (/veena|rishi|isha|neerja|samantha|female/i.test(voice.name) ? 1 : 0)
+      // Novelty voices bundled with some systems are unsuitable for teaching.
+      - (/albert|bad news|bahh|bells|boing|bubbles|cellos|jester|organ|superstar|trinoids|whisper|wobble|zarvox|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley|junior|ralph|fred|kathy/i.test(voice.name) ? 10 : 0);
+  };
+  return voices.filter((v) => !options.localOnly || v.localService).sort((a, b) => score(b) - score(a)).find((v) => v.lang.startsWith(family));
+}
+
+export const browserSpeechSupported = () => typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
+/**
+ * The browser's own text to speech. Pausing cancels and later restarts the
+ * current sentence, because the native pause() is unreliable in several browsers.
+ */
+export function browserNarrator(rate: number, onFailure: (reason: string) => void, options: { language?: LanguageId; allowRemote?: boolean } = {}): Narrator {
+  const fallback = new CaptionNarrator(rate);
+  if (!browserSpeechSupported()) {
+    onFailure('unsupported');
+    return fallback;
+  }
+  const synth = window.speechSynthesis;
+  const engine: Engine = (sentence, events) => {
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    let utterance: SpeechSynthesisUtterance | null = null;
+    let began = false;
+    let waiting: (() => void) | null = null;
+    const clear = () => clearTimeout(watchdog);
+    const stop = () => {
+      clear();
+      waiting?.();
+      if (!utterance) return;
+      utterance.onstart = utterance.onend = utterance.onerror = null;
+      utterance = null;
+      synth.cancel();
+    };
+    const say = (waited = false) => {
+      const language = speechLanguage(sentence, options.language);
+      const voices = synth.getVoices();
+      // Some browsers list their voices a moment after the page opens.
+      if (!voices.length && !waited && !options.allowRemote) {
+        const ready = () => { waiting?.(); say(true); };
+        const pause = setTimeout(ready, 1_000);
+        waiting = () => { waiting = null; clearTimeout(pause); synth.removeEventListener('voiceschanged', ready); };
+        synth.addEventListener('voiceschanged', ready);
+        return;
+      }
+      // A remote voice sends the words to the browser maker, so it needs approval.
+      const voice = pickVoice(voices, language, { localOnly: !options.allowRemote });
+      // An English voice reading another script is noise: show the words instead.
+      if (!voice && (!options.allowRemote || (voices.length && language !== 'en-IN'))) {
+        queueMicrotask(() => events.fail('no-voice'));
+        return;
+      }
+      utterance = new SpeechSynthesisUtterance(sentence);
+      if (voice) utterance.voice = voice;
+      utterance.lang = voice?.lang ?? language;
+      utterance.rate = rate;
+      utterance.pitch = 1.05;
+      began = false;
+      utterance.onstart = () => {
+        began = true;
+        events.start();
+        clear();
+        // Some engines never report the end; do not wait for ever.
+        watchdog = setTimeout(() => { stop(); events.end(); }, readingTimeMs(sentence, rate) * 2.5 + 3_000);
+      };
+      utterance.onend = () => { clear(); utterance = null; events.end(); };
+      utterance.onerror = (event) => {
+        clear();
+        utterance = null;
+        if (event.error === 'interrupted' || event.error === 'canceled') return;
+        events.fail(event.error);
+      };
+      watchdog = setTimeout(() => { if (!began) { stop(); events.fail('no-audio'); } }, 4_000);
+      synth.speak(utterance);
+    };
+    say();
+    return { pause: stop, resume: () => say(), stop };
+  };
+  return new SentenceNarrator(engine, fallback, onFailure);
+}
+
+/** Audio generated by the server's speech provider. Pauses exactly where it is. */
+export function serverNarrator(options: {
+  rate: number;
+  studentRef: string;
+  sessionRef: string;
+  language?: LanguageId;
+  headers?: () => Promise<Record<string, string>>;
+  fallback: Narrator;
+  onFailure: (reason: string) => void;
+}): Narrator {
+  /** Recently fetched sentences, so a replay costs nothing and the next one is ready. */
+  const clips = new Map<string, Promise<Blob>>();
+  const fetchClip = (sentence: string): Promise<Blob> => {
+    let clip = clips.get(sentence);
+    if (clip) return clip;
+    clip = (async () => {
+      const response = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(await options.headers?.()) },
+        body: JSON.stringify({
+          text: sentence, speed: options.rate, language: speechLanguage(sentence, options.language).slice(0, 2),
+          studentRef: options.studentRef, sessionRef: options.sessionRef,
+        }),
+      });
+      if (!response.ok) throw new Error(`server-${response.status}`);
+      return response.blob();
+    })();
+    clips.set(sentence, clip);
+    clip.catch(() => clips.delete(sentence));
+    if (clips.size > 30) clips.delete(clips.keys().next().value!);
+    return clip;
+  };
+
+  const engine: Engine = (sentence, events) => {
+    let audio: HTMLAudioElement | null = null;
+    let url = '';
+    let paused = false;
+    let stopped = false;
+    const release = () => { if (url) URL.revokeObjectURL(url); url = ''; };
+    const play = () => { audio?.play().catch(() => events.fail('playback-blocked')); };
+    void (async () => {
+      try {
+        const clip = await fetchClip(sentence);
+        if (stopped) return;
+        url = URL.createObjectURL(clip);
+        audio = new Audio(url);
+        audio.onplaying = events.start;
+        audio.onended = () => { release(); events.end(); };
+        audio.onerror = () => { release(); events.fail('playback-failed'); };
+        if (!paused) play();
+      } catch (error) {
+        if (!stopped) events.fail(error instanceof Error && error.message.startsWith('server-') ? error.message : 'network');
+      }
+    })();
+    return {
+      pause: () => { paused = true; audio?.pause(); },
+      resume: () => { paused = false; play(); },
+      stop: () => { stopped = true; if (audio) { audio.onended = audio.onerror = audio.onplaying = null; audio.pause(); } release(); },
+    };
+  };
+  engine.prepare = (sentence) => { fetchClip(sentence).catch(() => undefined); };
+  return new SentenceNarrator(engine, options.fallback, options.onFailure);
+}
+
+export { SentenceNarrator };
+export type { Engine };

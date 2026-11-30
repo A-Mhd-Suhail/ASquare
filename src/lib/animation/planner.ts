@@ -1,0 +1,81 @@
+/**
+ * Animation planning, kept apart from teaching. A step's drawing instructions
+ * come either from the teaching model or from this local planner, which reads
+ * the teacher's words and uses no AI. Either way they pass the same validator
+ * before the board draws them; nothing here or there runs code.
+ */
+import { ActionSchema, SHAPES, VisualSchema, type Visual } from '../scene/schema';
+import { checkStatement, wordsToDigits } from '../scene/math';
+import { ICON_NAMES, iconNoun, type IconName } from '../scene/icons';
+import { validateStep, type SectionIndex, type StepResult } from '../scene/validate';
+
+export type PlannerMode = 'model' | 'local';
+
+const NEGATED = /\b(not|never|wrong|incorrect|mistake|wrote|said|thought)\b/i;
+const SUM = /(?<![\d./])\d+(?:\/\d+)?(?:\s*[+\-−×÷]\s*\d+(?:\/\d+)?)+\s*=\s*\d+(?:\/\d+)?(?![\d/])/;
+const NOUNS = new Map<string, IconName>(ICON_NAMES.flatMap((name) => [[iconNoun(name, 1), name], [iconNoun(name, 2), name]] as [string, IconName][]));
+
+function shorten(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max / 2)).trim()}…`;
+}
+
+/** A picture of what the sentence is about, falling back to writing it on the board. */
+export function drawingFor(say: string): Visual | null {
+  const sum = SUM.exec(say)?.[0];
+  if (sum && sum.length <= 60 && !NEGATED.test(say) && checkStatement(sum) === 'true') return { kind: 'equation', expression: sum };
+
+  const fraction = /(?<![\d/])(\d{1,2})\/(\d{1,2})(?![\d/])/.exec(say);
+  if (fraction) {
+    const [numerator, denominator] = [Number(fraction[1]), Number(fraction[2])];
+    if (denominator >= 1 && denominator <= 12 && numerator <= denominator * 2) return { kind: 'fraction', numerator, denominator, model: 'circle' };
+  }
+
+  for (const [, digits, noun] of wordsToDigits(say).toLowerCase().matchAll(/\b(\d{1,2}) ([a-z]+)\b/g)) {
+    const object = NOUNS.get(noun);
+    if (object && Number(digits) >= 1 && Number(digits) <= 30) return { kind: 'objects', object, count: Number(digits) };
+  }
+
+  const shape = SHAPES.find((name) => new RegExp(`\\b${name}s?\\b`, 'i').test(say));
+  if (shape) return { kind: 'shape', shape, color: 'yellow', showSides: true, showCorners: true, label: shape };
+
+  const sentence = say.split(/(?<=[.!?।])\s+/)[0]?.trim();
+  return sentence ? { kind: 'note', text: shorten(sentence, 120), style: 'note' } : null;
+}
+
+const VERBS = new Set<string>(ActionSchema.options.map((o) => o.shape.do.value));
+const KINDS = new Set<string>(VisualSchema.options.map((o) => o.shape.kind.value));
+
+function onlyKnown(raw: Raw): boolean {
+  if (!Array.isArray(raw.actions)) return false;
+  return raw.actions.every((action: { do?: string; visual?: { kind?: string } } | null) =>
+    VERBS.has(action?.do ?? '') && (action!.do !== 'show' || KINDS.has(action!.visual?.kind ?? '')));
+}
+
+type Raw = { say: string; actions?: unknown; check?: unknown; focus?: unknown };
+const spoken = (raw: unknown): raw is Raw => Boolean(raw) && typeof (raw as Raw).say === 'string';
+
+/** A step whose picture is planned locally. */
+export function localStep(raw: Raw, section: SectionIndex): StepResult {
+  const visual = drawingFor(raw.say);
+  let n = 1;
+  while (section.has(`auto${n}`)) n++;
+  return validateStep({ say: raw.say, check: raw.check, focus: raw.focus, actions: visual ? [{ do: 'show', id: `auto${n}`, visual }] : [] }, section);
+}
+
+/** Turns one step of a reply into board instructions. `replaced` means the model's drawing could not be used. */
+export function stepFromReply(raw: unknown, section: SectionIndex, mode: PlannerMode): StepResult & { replaced?: boolean } {
+  if (mode === 'local') return spoken(raw) ? localStep(raw, section) : validateStep(raw, section);
+  const trial: SectionIndex = new Map(section);
+  const result = validateStep(raw, trial);
+  if (result.ok) {
+    for (const [id, kind] of trial) section.set(id, kind);
+    return result;
+  }
+  // Only a known drawing with a mistake in it is rescued. Wrong sums, links, wrong
+  // answer keys and anything the board never offers stay rejected.
+  if (!spoken(raw) || !result.reason.startsWith('invalid step: actions') || !onlyKnown(raw)) return result;
+  const rescued = localStep(raw, section);
+  return rescued.ok ? { ...rescued, replaced: true } : result;
+}

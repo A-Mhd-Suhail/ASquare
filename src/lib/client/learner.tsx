@@ -1,0 +1,103 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { LocalStore } from '../storage/local';
+import { SupabaseStore } from '../storage/supabase';
+import type { LearnerStore, Profile } from '../storage/types';
+import { supabaseBrowser } from './supabase';
+
+const ACTIVE = 'avt:v1:active-profile';
+
+interface LearnerContextValue {
+  /** Null until the browser has loaded saved data. */
+  store: LearnerStore | null;
+  profiles: Profile[];
+  profile: Profile | null;
+  ready: boolean;
+  /** Set when saved data could not be loaded. */
+  problem: string | null;
+  email: string | null;
+  select(profileId: string): void;
+  save(profile: Profile): Promise<void>;
+  remove(profileId: string): Promise<void>;
+  refresh(): Promise<void>;
+}
+
+const Context = createContext<LearnerContextValue | null>(null);
+
+export function LearnerProvider({ children }: { children: ReactNode }) {
+  const [store, setStore] = useState<LearnerStore | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const device = () => new LocalStore(window.localStorage);
+    const supabase = supabaseBrowser();
+    if (!supabase) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage only exists after mounting.
+      setStore(device());
+      return;
+    }
+    let userId: string | null | undefined;
+    const apply = (user: { id: string; email?: string } | null) => {
+      if (userId === (user?.id ?? null)) return;
+      userId = user?.id ?? null;
+      setReady(false);
+      setEmail(user?.email ?? null);
+      setStore(user ? new SupabaseStore(supabase) : device());
+    };
+    void supabase.auth.getSession().then(({ data }) => apply(data.session?.user ?? null));
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => apply(session?.user ?? null));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (!store) return;
+    try {
+      setProfiles(await store.listProfiles());
+      setProblem(null);
+    } catch (error) {
+      console.error(error);
+      setProfiles([]);
+      setProblem('Saved learning data could not be loaded. Check the internet connection and reload.');
+    }
+    // Each tab remembers its own child, so two children can learn side by side.
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem(ACTIVE) ?? localStorage.getItem(ACTIVE); } catch { /* private mode */ }
+    setActiveId(saved);
+    setReady(true);
+  }, [store]);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from storage when the store changes.
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const select = useCallback((id: string) => {
+    setActiveId(id);
+    try { sessionStorage.setItem(ACTIVE, id); localStorage.setItem(ACTIVE, id); } catch { /* private mode */ }
+  }, []);
+
+  const profile = profiles.find((p) => p.id === activeId) ?? profiles[0] ?? null;
+
+  // Pin this tab to the child it is showing, even if another tab switches.
+  useEffect(() => {
+    if (!ready || !profile) return;
+    try { sessionStorage.setItem(ACTIVE, profile.id); } catch { /* private mode */ }
+  }, [ready, profile]);
+
+  const value = useMemo<LearnerContextValue>(() => ({
+    store, profiles, profile, ready, problem, email, select, refresh,
+    async save(p) { await store!.saveProfile(p); await refresh(); },
+    async remove(id) { await store!.deleteProfile(id); await refresh(); },
+  }), [store, profiles, profile, ready, problem, email, select, refresh]);
+
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+
+export function useLearner() {
+  const value = useContext(Context);
+  if (!value) throw new Error('useLearner must be used inside LearnerProvider');
+  return value;
+}
