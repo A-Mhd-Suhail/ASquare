@@ -36,7 +36,7 @@ describe('cost estimate', () => {
 });
 
 describe('the planned Gemini setup', () => {
-  const approved = { GEMINI_API_KEY: 'k', GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'test permission reference', PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini' };
+  const approved = { AI_PRIMARY_PROVIDER: 'gemini', STT_PROVIDER: 'gemini', TTS_PROVIDER: 'gemini', GEMINI_API_KEY: 'k', GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'test permission reference', PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini' };
 
   it('uses the same prices as the app', () => {
     const lite = readConfig(approved).pricing;
@@ -48,9 +48,40 @@ describe('the planned Gemini setup', () => {
 
   it('adds teaching, listening and speaking into one total for each setup', () => {
     const e = estimate(one);
-    const [lite, flash, device] = e.setups.map((s) => s.perDay);
+    const [lite, flash, device] = ['Gemini, lite voice', 'Gemini, higher quality voice', 'Gemini, device voices'].map((name) => e.setups.find((s) => s.name === name)!.perDay);
     expect(lite).toBeCloseTo(e.teaching['gemini-3.8-flash'].perDay + e.stt['gemini-3.5-transcribe'].perDay + e.tts['gemini-3.8-flash-lite-tts'].perDay, 6);
     expect(flash).toBeGreaterThan(lite);
     expect(device).toBeLessThan(lite);
+  });
+});
+
+describe('the planned Groq setup', () => {
+  const approved = { GROQ_API_KEY: 'k', GROQ_CHILD_APP_APPROVED: 'true', GROQ_CHILD_USE_REVIEW: 'test review reference', PRIVACY_APPROVED_PROVIDERS: 'groq', PAID_APPROVED_PROVIDERS: 'groq', GROQ_TTS_ENABLED: 'true', GROQ_STT_ACCURACY_LANGUAGES: 'ta' };
+
+  it('uses the same prices as the app', () => {
+    for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'] as const) {
+      const { pricing } = readConfig({ ...approved, GROQ_CHAT_MODEL: model });
+      expect(PRICES.teaching[model]).toEqual({ currency: 'USD', input: pricing.inputPerMTok, output: pricing.outputPerMTok });
+    }
+    const config = readConfig(approved);
+    expect(PRICES.stt['whisper-large-v3-turbo'].perMinute).toBe(config.pricing.sttPerMinute);
+    expect(PRICES.stt['whisper-large-v3'].perMinute).toBe(config.stt!.accuracy!.perMinute);
+    expect(PRICES.stt['whisper-large-v3-turbo'].minSeconds).toBe(config.pricing.sttMinSeconds);
+    expect(PRICES.tts['groq orpheus (English only, preview)'].perMChar).toBe(config.pricing.ttsPerMChar);
+  });
+
+  it('bills every Groq recording as at least ten seconds', () => {
+    const short = estimate({ ...one, scenario: { ...one.scenario, sttMinutes: 2, sttRequests: 30 } });
+    // Ten students, thirty short recordings each: 50 billed minutes a student-day set, not 20.
+    expect(short.stt['whisper-large-v3-turbo'].perDay).toBeCloseTo(((10 * 30 * 10) / 60) * (0.04 / 60), 8);
+    expect(short.stt.azure.perDay).toBeCloseTo(20 / 60, 6);
+  });
+
+  it('shows device voices as free and totals each setup', () => {
+    const e = estimate({ ...one, scenario: SCENARIOS.typical });
+    const setup = e.setups.find((s) => s.name === 'Groq, device voices (planned)')!;
+    expect(setup.perDay).toBeCloseTo(e.teaching['openai/gpt-oss-120b'].perDay + e.stt['whisper-large-v3-turbo'].perDay, 8);
+    // The planned setup for ten children fits inside the shipped limit of one dollar a day.
+    expect(setup.perDay).toBeLessThan(1);
   });
 });

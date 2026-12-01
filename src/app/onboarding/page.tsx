@@ -6,7 +6,7 @@ import { ParentGate } from '@/components/ui/ParentGate';
 import { SiteHeader } from '@/components/ui/SiteHeader';
 import { useLearner } from '@/lib/client/learner';
 import { CURRICULUM, SUBJECT_TITLES, type SubjectId } from '@/lib/curriculum';
-import { GRADE_IDS, GRADES, type GradeId } from '@/lib/grades';
+import { CLASS_IDS, GRADES, type GradeId } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
 import type { Profile } from '@/lib/storage/types';
 
@@ -71,7 +71,7 @@ function Form({ existing }: { existing?: Profile }) {
       <fieldset>
         <legend className="font-bold">Class</legend>
         <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {GRADE_IDS.map((id) => (
+          {CLASS_IDS.map((id) => (
             <label key={id} className="flex min-h-14 cursor-pointer items-center justify-center rounded-xl border-2 border-line bg-surface font-display font-bold has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen">
               <input type="radio" name="grade" className="sr-only" value={id} checked={grade === id} onChange={() => setGrade(id)} />
               {GRADES[id].label}

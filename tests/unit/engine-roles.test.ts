@@ -49,14 +49,14 @@ describe('language of the answer', () => {
   it('asks for the learner’s chosen language', async () => {
     const ai = fake(GOOD);
     await ask(world(ai.provider).deps, 'Why does ice melt?', { language: 'ta' });
-    expect(ai.seen.prompts[0]).toContain('Reply in Tamil');
+    expect(ai.seen.prompts[0]).toContain('Reply only in Tamil');
   });
 
   it('does not reuse an answer given in another language', async () => {
     const ai = fake(GOOD);
     const { deps } = world(ai.provider);
     await ask(deps, 'Why does ice melt?', { language: 'ta' });
-    await ask(deps, 'Why does ice melt?', { language: 'hi' });
+    await ask(deps, 'Why does ice melt?', { language: 'te' });
     expect(ai.seen.prompts).toHaveLength(2);
   });
 

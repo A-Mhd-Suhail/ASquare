@@ -17,7 +17,7 @@ describe('configuration', () => {
   it('has no AI provider without credentials and says what is missing', () => {
     const config = readConfig({});
     expect(config.ai.provider).toBeNull();
-    expect(config.ai.missing).toEqual(['GEMINI_API_KEY']);
+    expect(config.ai.missing).toEqual(['GROQ_API_KEY']);
     expect(createProvider(config)).toBeNull();
   });
   it('prices Claude when it is chosen on purpose', () => {

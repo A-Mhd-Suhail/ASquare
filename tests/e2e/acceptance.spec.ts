@@ -139,9 +139,9 @@ test('7. Three interruptions of one lesson, including one inside a doubt', async
   await expect(sections(page)).toHaveCount(4);
 });
 
-test('8. The same questions adapt to LKG, Class 2 and Class 5', async ({ browser }) => {
+test('8. The same questions adapt to Class 1, Class 2 and Class 5', async ({ browser }) => {
   const results: Record<string, { sum: string[]; plant: string; air: number }> = {};
-  for (const grade of ['lkg', 'c2', 'c5'] as const) {
+  for (const grade of ['c1', 'c2', 'c5'] as const) {
     const page = await browser.newPage();
     await withLearners(page, [{ grade }]);
     await open(page, 'Why is 8 + 7 equal to 15?');
@@ -153,14 +153,14 @@ test('8. The same questions adapt to LKG, Class 2 and Class 5', async ({ browser
     results[grade] = { sum, plant: await spoken(page), air: await page.getByText('air', { exact: true }).count() };
     await page.close();
   }
-  expect(results.lkg.sum).toEqual(['equation', 'objects', 'equation']);
+  // Pre-KG to UKG are no longer offered: Class 1 is the youngest class, so it gets the number line too.
+  expect(results.c1.sum).toEqual(['equation', 'objects', 'number_line', 'equation']);
   expect(results.c2.sum).toEqual(['equation', 'objects', 'number_line', 'equation']);
   expect(results.c5.sum).toEqual(['equation', 'objects', 'number_line', 'equation']);
-  expect(results.lkg.plant).toContain('eight plus seven');
   expect(results.c5.plant).toContain('8 plus 7');
-  expect(results.lkg.plant).toContain('Test teacher for LKG.');
+  expect(results.c1.plant).toContain('Test teacher for Class 1.');
   expect(results.c5.plant).toContain('Test teacher for Class 5.');
-  expect([results.lkg.air, results.c5.air]).toEqual([0, 1]);
+  expect([results.c1.air, results.c5.air]).toEqual([1, 1]);
 });
 
 test('9. Two students stay completely separate, even in two tabs of one browser', async ({ context }) => {
@@ -190,7 +190,8 @@ test('9. Two students stay completely separate, even in two tabs of one browser'
   await expect(second.locator('[data-kind="shape"]')).toHaveCount(0);
 
   const mine = (id: string) => requests.filter((r) => r.studentRef === id);
-  expect(mine(asha.id).map((r) => r.grade)).toEqual(['lkg', 'lkg']);
+  // A Pre-KG to UKG profile is sent as Class 1.
+  expect(mine(asha.id).map((r) => r.grade)).toEqual(['c1', 'c1']);
   expect(mine(ravi.id).map((r) => r.grade)).toEqual(['c4']);
   expect(mine(ravi.id)[0].history).toEqual([]);
 

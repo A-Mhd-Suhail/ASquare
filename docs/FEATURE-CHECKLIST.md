@@ -6,11 +6,11 @@
 
 | Workflow | State | Evidence |
 |---|---|---|
-| Choose class (Pre-KG, LKG, UKG, 1–5) and subjects | Verified | e2e, unit across all classes |
+| Choose class (Classes 1 to 5; older Pre-KG, LKG and UKG learners taught as Class 1) and subjects | Verified | e2e, unit across all classes |
 | Start a lesson from a topic or a question | Verified | e2e |
 | Animated explanation (SVG and GSAP) | Verified | e2e, screenshots |
 | Text question during a lesson | Verified | e2e |
-| Voice question during a lesson | Verified with imitation or stand-in speech | e2e |
+| Voice question during a lesson | Verified with imitation or stand-in speech (Groq flow included) | e2e |
 | Age-appropriate language | Verified for built-in lessons; AI: only the instructions checked | unit |
 | Drawing the answer on the same board | Verified | e2e |
 | Correct mathematics | Verified for built-in lessons and checked sums; science and language facts are not checked | unit |
@@ -34,6 +34,10 @@
 | Feature | State |
 |---|---|
 | Microphone permission and recording controls | Verified (real Chromium, generated sound) |
+| Groq Whisper speech to text: language, silence and damaged audio handling | Live with Mac voices (final check: Tamil answered, Telugu misheard; automatic detection since removed); silence check tested locally |
+| Groq English voice (preview, off by default); device voice for other languages | Imitation and stand-ins only |
+| "Send it again" after a failed recording; spoken language detect option (since removed) | Verified with imitation |
+| Lesson and microphone stop when the tab is hidden | Verified (simulated event) |
 | Gemini speech to text and text to speech adapters | Imitation only |
 | Azure, Sarvam, OpenAI compatible speech | Imitation only; switched off |
 | Playback controls: pause, continue, replay, next, mute, speed | Verified (speed: state only, not listened to) |
@@ -56,19 +60,20 @@
 | AI and personal details notice in the classroom | Verified |
 | Safety screen, redaction | Verified, English patterns |
 | Keys server only | Verified: scan of browser files and replies |
-| Provider status and Gemini approval shown | Verified |
+| Provider status and approval panels shown | Verified |
 | Verifiable parental consent, age check, breach process, named contact | **Missing** |
 
 ## Providers and cost
 
 | Feature | State |
 |---|---|
-| Gemini planned for three tasks with separate models | Built; **blocked** |
-| Gemini off without switch, written record, both approvals and parent permission | Verified: no request sent |
-| Azure and Claude kept, switched off | Verified |
-| Live transcription (`gemini-3.5-transcribe-live`) | Evaluated, not built |
+| Groq teaching (streaming, cancellation, retries, limits, errors, usage) | Built; first live test done, not yet through the app's screens |
+| Groq off without key, review, both approvals and parent permission | Verified: no request sent |
+| Opt-in live Groq test | Final six-request check: English and Tamil passed, Telugu failed. Earlier full run (before detection was removed): 38 passed, 2 failed, 1 skipped |
+| Gemini, Azure, Claude, Sarvam, OpenAI compatible adapters kept | Verified against imitations; off |
+| Other vendor's address cannot skip that vendor's rules | Verified |
 | Duplicate request protection, retry limits, quota pause, friendly messages | Verified |
-| Latency, tokens, refusals recorded and shown | Verified |
+| Latency, tokens, cost by service, refusals recorded and shown | Verified |
 | Ten sessions at once | Imitation: browser run and timed load run |
 | Cost estimate | Estimate only |
 
@@ -79,7 +84,7 @@
 | Landing page, onboarding, dashboard, curriculum, progress | Verified |
 | Access control, rate and spending limits, security headers | Verified |
 | Database schema, seed, Row Level Security | Verified on local PostgreSQL |
-| Production settings check | Verified |
+| Production settings check, health check, start-up and error logging | Verified |
 | Parent sign-in and cloud sync | Never run |
 | Docker, deployment | Never built or deployed |
 

@@ -16,9 +16,9 @@ describe('the fixed reply', () => {
     expect(offTopicReply('en')).toBe(EXACT);
   });
 
-  it('is given in Tamil, Telugu and Hindi, and in English where there is no translation', () => {
-    for (const language of ['ta', 'te', 'hi'] as const) expect(offTopicReply(language)).not.toBe(EXACT);
-    expect(offTopicReply('or')).toBe(EXACT);
+  it('is given in Tamil and Telugu, and in English where there is no translation', () => {
+    for (const language of ['ta', 'te'] as const) expect(offTopicReply(language)).not.toBe(EXACT);
+    expect(offTopicReply('en')).toBe(EXACT);
   });
 });
 

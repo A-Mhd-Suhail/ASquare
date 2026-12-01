@@ -1,4 +1,6 @@
 import { asLanguage } from '@/lib/languages';
+import { inspectRecording } from '@/lib/voice/audio';
+import { sttModel } from '@/lib/voice/groq';
 import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
 import { json, runtime } from '@/lib/server/runtime';
 import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
@@ -8,6 +10,8 @@ import { transcribe, VoiceError } from '@/lib/voice/server';
 
 export const dynamic = 'force-dynamic';
 const MAX_BYTES = 6 * 1024 * 1024;
+/** The browser records at most twenty seconds, which compresses to far less than this. */
+const MAX_COMPRESSED_BYTES = 2 * 1024 * 1024;
 /** Thirty seconds of the 16 kHz recording the browser sends: the shortest limit among the providers. */
 const MAX_WAV_BYTES = 30 * 32_000 + 44;
 const REF = /^[A-Za-z0-9_-]{8,64}$/;
@@ -28,10 +32,21 @@ export async function POST(request: Request) {
   const seconds = Number(form?.get('seconds') ?? 0);
   if (!(audio instanceof Blob) || audio.size === 0 || !REF.test(studentRef) || !REF.test(sessionRef)) return json({ error: 'No recording was received.' }, 400);
   if (!/^audio\/|^video\/(webm|mp4)/.test(audio.type)) return json({ error: 'That is not an audio recording.' }, 415);
-  if (audio.size > (audio.type.includes('wav') ? MAX_WAV_BYTES : MAX_BYTES)) return json({ error: 'The recording is too long.' }, 413);
+  if (audio.size > (audio.type.includes('wav') ? MAX_WAV_BYTES : stt.checkRecording ? MAX_COMPRESSED_BYTES : MAX_BYTES)) return json({ error: 'The recording is too long.' }, 413);
+  if (stt.checkRecording) {
+    const found = inspectRecording(new Uint8Array(await audio.arrayBuffer()), audio.type);
+    if (found === 'unreadable') return json({ error: 'That recording could not be read. Please try again or type your question.', code: 'bad_audio' }, 415);
+    // Nothing to hear: nothing is sent or charged.
+    if (found === 'silent') return json({ text: '', ms: 0 });
+  }
 
   const permitted = permission(request, studentRef);
   if (!(await permitted('speech_to_text', stt.provider, stt.baseURL))) return json({ error: CONSENT_NEEDED.speech_to_text, code: 'consent_required' }, 403);
+
+  // Always the learner's chosen language: automatic detection misread Tamil and Telugu.
+  const language = asLanguage(form?.get('language'));
+  const model = stt.provider === 'groq' ? sttModel(stt, language) : stt.model;
+  const sttPerMinute = model === stt.accuracy?.model ? stt.accuracy.perMinute : undefined;
 
   const resting = await paused('stt', stt.provider);
   if (resting) return resting;
@@ -43,19 +58,22 @@ export async function POST(request: Request) {
   try {
     // The client's duration is only a hint: never bill less than the size implies.
     const billed = Math.min(120, Math.max(Number.isFinite(seconds) ? seconds : 0, audio.size / 32_000, 1));
-    const verdict = await ledger.reserve({ kind: 'stt', studentRef, sessionRef, clientKey: clientKey(config, request), sttSeconds: billed });
+    const verdict = await ledger.reserve({ kind: 'stt', studentRef, sessionRef, clientKey: clientKey(config, request), sttSeconds: billed, sttPerMinute });
     if (!verdict.ok) return json({ error: verdict.message, code: verdict.code }, 429);
     const started = Date.now();
     let used: { inputTokens: number; outputTokens: number } | undefined;
-    const settle = (ok: boolean) => ledger.settle(verdict.reservation, { model: stt.model, sttSeconds: billed, ...used, ok, totalMs: Date.now() - started });
+    let sent = false;
+    const settle = (ok: boolean, billable = false) => ledger.settle(verdict.reservation, { model, sttSeconds: billed, ...used, ok, billable, totalMs: Date.now() - started });
     try {
       // Checked again as it leaves: permission may have been withdrawn while this waited.
       if (!(await permitted('speech_to_text', stt.provider, stt.baseURL, true))) { await settle(false); return json({ error: CONSENT_NEEDED.speech_to_text, code: 'consent_required' }, 403); }
-      const text = await transcribe(stt, audio, asLanguage(form?.get('language')), request.signal, (usage) => { used = usage; });
+      sent = !request.signal.aborted;
+      const text = await transcribe(stt, audio, language, request.signal, (usage) => { used = usage; });
       await settle(true);
       return json({ text: redactPersonal(text), ms: Date.now() - started });
     } catch (error) {
-      await settle(false);
+      // Cancelled or timed out after it was sent: the service may bill it all the same.
+      await settle(false, sent && (request.signal.aborted || (error instanceof VoiceError && error.mayBeBilled)));
       const handled = error instanceof VoiceError ? await voiceFailure('stt', stt.provider, error) : (console.error('Speech to text failed:', error), null);
       return handled ?? json({ error: 'I could not understand the recording. Please try again or type your question.', code: 'unavailable' }, 502);
     }

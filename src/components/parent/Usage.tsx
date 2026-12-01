@@ -67,6 +67,7 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
   const u = report.usage;
   const stats = [
     ['Spent today', `${usd(u.costUsd)} of ${usd(report.limits.dailyUsd)}`], ['Spent this month', `${usd(report.monthCostUsd)} of ${usd(report.limits.monthlyUsd)}`],
+    ['Cost today by service', SERVICES.map(([kind, name]) => `${name} ${usd(u.costs?.[kind] ?? 0)}`).join(', ')],
     ['AI questions today', String(u.aiRequests)], ['Built-in lessons today', String(u.builtinRequests)],
     ['AI tokens today', `${u.inputTokens.toLocaleString('en-IN')} in, ${u.outputTokens.toLocaleString('en-IN')} out`], ['Server voice today', `${(u.sttSeconds / 60).toFixed(1)} min heard, ${u.ttsChars.toLocaleString('en-IN')} characters spoken`],
     ['Learners active today', String(Object.keys(u.byStudent).length)], ['Failed requests today', String(u.errors)],
@@ -89,6 +90,7 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="usage-stats">{stats.map(([k, v]) => <div key={k} className="panel"><dt className="text-sm text-soft">{k}</dt><dd className="font-display text-lg font-bold">{v}</dd></div>)}</dl>
       <p className="text-sm text-soft">Service counts restart at midnight Pacific time, early afternoon in India. They are this server’s own; your exact limits and remaining quota are shown by your provider.</p>
       <p className="text-sm text-soft">Costs are estimates from token counts at {usd(report.pricing.inputPerMTok)} input and {usd(report.pricing.outputPerMTok)} output per million tokens. Your provider’s invoice is the authority.</p>
+      <p className="text-sm text-soft">Speech is estimated at {usd(report.pricing.sttPerMinute * 60)} per hour heard and {usd(report.pricing.ttsPerMChar)} per million characters spoken.{(report.pricing.sttMinSeconds ?? 0) > 0 && ` Each recording is counted as at least ${report.pricing.sttMinSeconds} seconds.`}</p>
 
       <form className="panel space-y-4" onSubmit={async (e) => {
         e.preventDefault();
@@ -116,9 +118,9 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
 
       <section className="panel overflow-x-auto">
         <h2 className="text-xl font-bold">Last 14 days</h2>
-        <table className="mt-2 w-full min-w-[34rem] text-left text-sm">
-          <thead><tr className="text-soft"><th className="py-1 font-normal">Date</th><th className="font-normal">AI</th><th className="font-normal">Built-in</th><th className="font-normal">Tokens in</th><th className="font-normal">Tokens out</th><th className="font-normal">Failed</th><th className="font-normal">Cost</th></tr></thead>
-          <tbody>{report.history.map((d) => <tr key={d.date} className="border-t border-line"><td className="py-1">{d.date}</td><td>{d.aiRequests}</td><td>{d.builtinRequests}</td><td>{d.inputTokens}</td><td>{d.outputTokens}</td><td>{d.errors}</td><td>{usd(d.costUsd)}</td></tr>)}</tbody>
+        <table className="mt-2 w-full min-w-[46rem] text-left text-sm">
+          <thead><tr className="text-soft"><th className="py-1 font-normal">Date</th><th className="font-normal">AI</th><th className="font-normal">Built-in</th><th className="font-normal">Tokens in</th><th className="font-normal">Tokens out</th><th className="font-normal">Failed</th><th className="font-normal">AI cost</th><th className="font-normal">Listening cost</th><th className="font-normal">Speaking cost</th><th className="font-normal">Cost</th></tr></thead>
+          <tbody>{report.history.map((d) => <tr key={d.date} className="border-t border-line"><td className="py-1">{d.date}</td><td>{d.aiRequests}</td><td>{d.builtinRequests}</td><td>{d.inputTokens}</td><td>{d.outputTokens}</td><td>{d.errors}</td><td>{usd(d.costs?.ai ?? 0)}</td><td>{usd(d.costs?.stt ?? 0)}</td><td>{usd(d.costs?.tts ?? 0)}</td><td>{usd(d.costUsd)}</td></tr>)}</tbody>
         </table>
       </section>
     </div>

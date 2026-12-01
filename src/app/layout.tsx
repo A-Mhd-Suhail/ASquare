@@ -8,7 +8,7 @@ import { LearnerProvider } from '@/lib/client/learner';
 
 export const metadata: Metadata = {
   title: { default: 'AI Visual Teacher', template: '%s | AI Visual Teacher' },
-  description: 'A teacher that draws, speaks and stops when your child asks why. Pre-KG to Class 5.',
+  description: 'A teacher that draws, speaks and stops when your child asks why. Classes 1 to 5.',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#14453b' };
 

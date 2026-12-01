@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import type { AIProvider, ProviderId } from '../ai/types';
 import { AnthropicProvider, type Effort } from '../ai/anthropic';
 import { GeminiProvider } from '../ai/gemini';
+import { GroqProvider } from '../ai/groq';
 import { OpenAICompatibleProvider } from '../ai/openai-compatible';
 import { MockProvider } from '../ai/mock';
-import { blockers, geminiChildUseApproved, hostOf, isPrivateHost, type Vendor } from '../providers/policy';
+import { blockers, geminiChildUseApproved, groqChildUseApproved, hostOf, isPrivateHost, type Vendor } from '../providers/policy';
+import { LANGUAGE_IDS, type LanguageId } from '../languages';
 import type { SttProvider, TtsProvider } from '../voice/types';
 
 export type Env = Record<string, string | undefined>;
@@ -20,7 +22,11 @@ export interface Limits {
   dailyTtsChars: number;
 }
 
-export interface Pricing { inputPerMTok: number; outputPerMTok: number; sttPerMinute: number; ttsPerMChar: number; known: boolean }
+export interface Pricing {
+  inputPerMTok: number; outputPerMTok: number; sttPerMinute: number; ttsPerMChar: number; known: boolean;
+  /** The shortest recording the speech service bills for, in seconds. */
+  sttMinSeconds?: number;
+}
 
 /**
  * USD per million tokens (checked November and December 2026). Gemini uses the
@@ -28,6 +34,9 @@ export interface Pricing { inputPerMTok: number; outputPerMTok: number; sttPerMi
  * spending limit is never underestimated. A free tier project is not billed.
  */
 const PRICES: Record<string, [number, number]> = {
+  // Groq's list prices, checked 1 December 2026. Cached input is cheaper; that discount is not counted.
+  'openai/gpt-oss-120b': [0.15, 0.6],
+  'openai/gpt-oss-20b': [0.075, 0.3],
   'gemini-3.8-flash': [1.5, 7.5],
   'claude-opus-5-5': [4, 20],
   'claude-sonnet-5-5': [2, 10],
@@ -43,12 +52,18 @@ const UNKNOWN_PRICE: [number, number] = [10, 50];
 export interface AppConfig {
   production: boolean;
   teachingMode: 'hybrid' | 'ai-first';
+  /** Groq: whether use for children has been reviewed, and the model for each task. */
+  groq: {
+    childUseApproved: boolean; ttsEnabled: boolean;
+    models: { chat: string; fallback: string; stt: string; sttAccuracy: string; tts: string };
+    sttAccuracyLanguages: LanguageId[];
+  };
   /** Google Gemini: whether use for children is recorded as permitted, and the model for each task. */
   gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
   /** Who plans the drawings for AI answers: the teaching model, or the local planner. */
   animationPlanner: 'model' | 'local';
   ai: {
-    /** What AI_PRIMARY_PROVIDER asks for. "gemini" unless set; it stays off until approved. */
+    /** What AI_PRIMARY_PROVIDER asks for. "groq" unless set; it stays off until approved. */
     requested: string;
     /** Null while anything is missing or not yet approved. */
     provider: ProviderId | null;
@@ -57,6 +72,8 @@ export interface AppConfig {
     apiKey?: string;
     baseURL?: string;
     timeoutMs: number;
+    /** The most Groq may write in one answer. */
+    maxOutputTokens: number;
     /** Human readable list of what is missing before the AI teacher can work. */
     missing: string[];
     /** Approvals still needed before the chosen service may be used. */
@@ -89,8 +106,22 @@ export interface AppConfig {
   pricing: Pricing;
 }
 
-export interface SttConfig { provider: SttProvider; baseURL: string; apiKey: string; model: string }
-export interface TtsConfig { provider: TtsProvider; baseURL: string; apiKey: string; model: string; voice: string }
+export interface SttConfig {
+  provider: SttProvider; baseURL: string; apiKey: string; model: string;
+  /** A more accurate, dearer model for the languages named. */
+  accuracy?: { model: string; languages: LanguageId[]; perMinute: number };
+  /** The service can work out which language was spoken. */
+  canDetect?: boolean;
+  /** Look at each recording first, so silence and damaged files are never sent or charged. */
+  checkRecording?: boolean;
+}
+export interface TtsConfig {
+  provider: TtsProvider; baseURL: string; apiKey: string; model: string; voice: string;
+  /** The only languages the service can speak. All of this app's, when absent. */
+  languages?: LanguageId[];
+  /** False when the service cannot change pace, so the browser does. */
+  appliesSpeed?: boolean;
+}
 export interface VoiceSetup { requested: string; missing: string[]; blocked: string[] }
 
 const value = (env: Env, key: string) => env[key]?.trim() || undefined;
@@ -102,6 +133,28 @@ function numberValue(env: Env, key: string, fallback: number): number {
 }
 
 const enabled = (env: Env, key: string) => /^(1|true|yes)$/i.test(value(env, key) ?? '');
+
+export const GROQ_URL = 'https://api.groq.com/openai/v1';
+/** The voices Groq lists for its English speech model. */
+const GROQ_VOICES = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
+
+/** Groq's model IDs, as listed in its documentation on 1 December 2026. */
+function groqModels(env: Env): AppConfig['groq']['models'] {
+  return {
+    chat: value(env, 'GROQ_CHAT_MODEL') ?? 'openai/gpt-oss-120b',
+    // Stands in when the main model cannot answer. "none" switches it off.
+    fallback: value(env, 'GROQ_FALLBACK_MODEL') ?? 'openai/gpt-oss-20b',
+    stt: value(env, 'GROQ_STT_MODEL') ?? 'whisper-large-v3-turbo',
+    sttAccuracy: value(env, 'GROQ_STT_ACCURACY_MODEL') ?? 'whisper-large-v3',
+    // A preview model, used only when GROQ_TTS_ENABLED is on.
+    tts: value(env, 'GROQ_TTS_MODEL') ?? 'canopylabs/orpheus-v1-english',
+  };
+}
+
+function groqAccuracyLanguages(env: Env): LanguageId[] {
+  const named = (value(env, 'GROQ_STT_ACCURACY_LANGUAGES') ?? '').toLowerCase().split(/[\s,]+/);
+  return named.includes('all') ? [...LANGUAGE_IDS] : LANGUAGE_IDS.filter((id) => named.includes(id));
+}
 
 /** Google's model IDs, as listed in its documentation on 1 December 2026. */
 function geminiModels(env: Env): AppConfig['gemini']['models'] {
@@ -117,11 +170,30 @@ function geminiModels(env: Env): AppConfig['gemini']['models'] {
 /** Reads one speech role. The service is only returned once nothing is missing and it is approved. */
 function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: Env, role: 'STT' | 'TTS'): { service: T | null; setup: VoiceSetup } {
   // Settings from before STT_PROVIDER existed meant an OpenAI compatible server.
-  const requested = value(env, `${role}_PROVIDER`) ?? (value(env, `${role}_BASE_URL`) ? 'openai-compatible' : 'gemini');
+  // Unset, listening goes to Groq, and speaking stays on the device unless Groq's English voice is switched on.
+  const planned = role === 'STT' || enabled(env, 'GROQ_TTS_ENABLED') ? 'groq' : 'none';
+  const requested = value(env, `${role}_PROVIDER`) ?? (value(env, `${role}_BASE_URL`) ? 'openai-compatible' : planned);
   const missing: string[] = [];
   const need = (key: string) => { const found = value(env, key); if (!found) missing.push(key); return found ?? ''; };
-  let service: Record<string, string> | null = null;
-  if (requested === 'gemini') {
+  let service: Record<string, unknown> | null = null;
+  const off: string[] = [];
+  if (requested === 'groq') {
+    const models = groqModels(env);
+    const base = { apiKey: need('GROQ_API_KEY'), baseURL: value(env, 'GROQ_BASE_URL') ?? GROQ_URL };
+    if (role === 'STT') {
+      const languages = groqAccuracyLanguages(env);
+      service = {
+        ...base, model: models.stt, checkRecording: true,
+        ...(languages.length ? { accuracy: { model: models.sttAccuracy, languages, perMinute: numberValue(env, 'PRICE_STT_PER_MINUTE', speechPrice(env, 'groq', base.baseURL, models.sttAccuracy).perMinute) } } : {}),
+      };
+    } else {
+      const voice = value(env, 'GROQ_TTS_VOICE') ?? 'diana';
+      if (!enabled(env, 'GROQ_TTS_ENABLED')) off.push('Groq speech is experimental and switched off. Set GROQ_TTS_ENABLED=true to try it.');
+      if (!GROQ_VOICES.includes(voice)) missing.push(`GROQ_TTS_VOICE must be one of ${GROQ_VOICES.join(', ')}.`);
+      if (!models.tts.includes('english')) missing.push('GROQ_TTS_MODEL must be an English speech model: this app does not offer another.');
+      service = { ...base, model: models.tts, voice, languages: ['en'], appliesSpeed: false };
+    }
+  } else if (requested === 'gemini') {
     const models = geminiModels(env);
     service = {
       apiKey: need('GEMINI_API_KEY'), baseURL: value(env, 'GEMINI_BASE_URL') ?? '',
@@ -146,9 +218,9 @@ function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: E
       service = { apiKey, baseURL: url ?? `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, model: 'azure-neural-voice', voice: '' };
     }
   } else if (requested !== 'none') {
-    missing.push(`${role}_PROVIDER "${requested}" is not supported. Use gemini, azure, sarvam, openai-compatible or none.`);
+    missing.push(`${role}_PROVIDER "${requested}" is not supported. Use groq, gemini, azure, sarvam, openai-compatible or none.`);
   }
-  const blocked = service ? blockers(requested as Vendor, env, service.baseURL || undefined) : [];
+  const blocked = service ? [...off, ...blockers(requested as Vendor, env, (service.baseURL as string) || undefined)] : [];
   const ready = service !== null && !missing.length && !blocked.length;
   return { service: ready ? ({ provider: requested, ...service } as unknown as T) : null, setup: { requested, missing, blocked } };
 }
@@ -160,6 +232,8 @@ function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: E
  */
 function speechPrice(env: Env, provider: SttProvider | undefined, baseURL: string | undefined, model?: string): { perMinute: number; perMChar: number } {
   const rupees = numberValue(env, 'USD_INR', 88) || 88;
+  // Whisper is priced per hour of audio. An unknown model is priced as the dearer one.
+  if (provider === 'groq') return { perMinute: (model === 'whisper-large-v3-turbo' ? 0.04 : 0.111) / 60, perMChar: model?.includes('arabic') ? 40 : 22 };
   if (provider === 'gemini') return { perMinute: 0.005, perMChar: model?.includes('lite') === false ? 47 : 31 };
   if (provider === 'azure') return { perMinute: 1 / 60, perMChar: 15 };
   if (provider === 'sarvam') return { perMinute: 0.49 / rupees, perMChar: 3000 / rupees };
@@ -169,8 +243,8 @@ function speechPrice(env: Env, provider: SttProvider | undefined, baseURL: strin
 
 export function readConfig(env: Env = process.env): AppConfig {
   const production = env.NODE_ENV === 'production';
-  // Gemini is the planned teacher. Choosing it, or holding a key, sends nothing: approvals do that.
-  const requested = value(env, 'AI_PRIMARY_PROVIDER') ?? value(env, 'AI_PROVIDER') ?? 'gemini';
+  // Groq is the planned teacher. Choosing it, or holding a key, sends nothing: approvals do that.
+  const requested = value(env, 'AI_PRIMARY_PROVIDER') ?? value(env, 'AI_PROVIDER') ?? 'groq';
   const missing: string[] = [];
   let provider: AppConfig['ai']['provider'] = null;
   let apiKey: string | undefined;
@@ -180,6 +254,12 @@ export function readConfig(env: Env = process.env): AppConfig {
   if (requested === 'mock') {
     if (!production || env.AVT_ALLOW_MOCK === '1') { provider = 'mock'; model = 'mock-teacher'; }
     else missing.push('AI_PRIMARY_PROVIDER=mock is only allowed in tests. Choose a real provider.');
+  } else if (requested === 'groq') {
+    apiKey = value(env, 'GROQ_API_KEY');
+    baseURL = value(env, 'GROQ_BASE_URL') ?? GROQ_URL;
+    model = groqModels(env).chat;
+    if (apiKey) provider = 'groq';
+    else missing.push('GROQ_API_KEY');
   } else if (requested === 'gemini') {
     apiKey = value(env, 'GEMINI_API_KEY');
     baseURL = value(env, 'GEMINI_BASE_URL');
@@ -202,9 +282,9 @@ export function readConfig(env: Env = process.env): AppConfig {
   } else if (requested === 'none') {
     missing.push('AI_PRIMARY_PROVIDER');
   } else {
-    missing.push(`AI_PRIMARY_PROVIDER "${requested}" is not supported. Use anthropic, openai-compatible, gemini or none.`);
+    missing.push(`AI_PRIMARY_PROVIDER "${requested}" is not supported. Use groq, gemini, anthropic, openai-compatible or none.`);
   }
-  const vendor = requested === 'gemini' || requested === 'anthropic' || requested === 'openai-compatible' ? requested : null;
+  const vendor = requested === 'groq' || requested === 'gemini' || requested === 'anthropic' || requested === 'openai-compatible' ? requested : null;
   const blocked = vendor ? blockers(vendor, env, baseURL) : [];
   if (blocked.length) provider = null;
 
@@ -246,10 +326,12 @@ export function readConfig(env: Env = process.env): AppConfig {
   return {
     production,
     teachingMode: value(env, 'TEACHING_MODE') === 'ai-first' ? 'ai-first' : 'hybrid',
+    groq: { childUseApproved: groqChildUseApproved(env), ttsEnabled: enabled(env, 'GROQ_TTS_ENABLED'), models: groqModels(env), sttAccuracyLanguages: groqAccuracyLanguages(env) },
     gemini: { childUseApproved: geminiChildUseApproved(env), models: geminiModels(env) },
     animationPlanner: value(env, 'ANIMATION_PLANNER') === 'local' ? 'local' : 'model',
     ai: {
       requested, provider, model, effort, apiKey, baseURL, timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', 45_000), missing, blocked,
+      maxOutputTokens: numberValue(env, 'GROQ_MAX_COMPLETION_TOKENS', 4_096) || 4_096,
       identity: `${provider ?? 'none'}:${model}:${createHash('sha256').update(apiKey ?? '').digest('hex').slice(0, 10)}`,
     },
     backup,
@@ -286,12 +368,15 @@ export function readConfig(env: Env = process.env): AppConfig {
       sttPerMinute: numberValue(env, 'PRICE_STT_PER_MINUTE', speechPrice(env, stt.service?.provider, stt.service?.baseURL, stt.service?.model).perMinute),
       ttsPerMChar: numberValue(env, 'PRICE_TTS_PER_MCHAR', speechPrice(env, tts.service?.provider, tts.service?.baseURL, tts.service?.model).perMChar),
       known: free || listed !== undefined || priceOverridden,
+      // Groq bills at least ten seconds for each recording.
+      sttMinSeconds: stt.service?.provider === 'groq' ? 10 : 0,
     },
   };
 }
 
 export function createProvider(config: AppConfig): AIProvider | null {
   const { ai } = config;
+  if (ai.provider === 'groq') return new GroqProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL!, reasoningEffort: ai.effort, maxCompletionTokens: ai.maxOutputTokens });
   if (ai.provider === 'gemini') return new GeminiProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL, thinkingLevel: ai.effort });
   if (ai.provider === 'anthropic') return new AnthropicProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL, effort: ai.effort });
   if (ai.provider === 'openai-compatible') return new OpenAICompatibleProvider(ai.model, { baseURL: ai.baseURL!, apiKey: ai.apiKey });
@@ -299,9 +384,16 @@ export function createProvider(config: AppConfig): AIProvider | null {
   return null;
 }
 
-/** Null unless a parent or operator has switched the backup on and given it a key. */
+/**
+ * Claude, only if a parent or operator switched it on and gave it a key. Otherwise
+ * Groq's own smaller model, which exists only where Groq itself passed every approval.
+ */
 export function createBackupProvider(config: AppConfig): AIProvider | null {
-  const { backup, ai } = config;
-  if (!backup.enabled || backup.provider !== 'anthropic') return null;
+  const { backup, ai, groq } = config;
+  if (!backup.enabled || backup.provider !== 'anthropic') {
+    const { fallback } = groq.models;
+    if (ai.provider !== 'groq' || fallback === 'none' || fallback === ai.model) return null;
+    return new GroqProvider(fallback, { apiKey: ai.apiKey!, baseURL: ai.baseURL!, reasoningEffort: ai.effort, maxCompletionTokens: ai.maxOutputTokens });
+  }
   return new AnthropicProvider(backup.model, { apiKey: backup.apiKey!, baseURL: backup.baseURL, effort: ai.effort });
 }

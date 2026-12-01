@@ -43,11 +43,13 @@ class LessonSession {
 }
 
 /** Connects the director to this browser: sound, drawing, saving and timing. */
-export function useClassroom(profile: Profile, store: LearnerStore, voice: { serverTts: boolean; browserCloud: boolean }) {
+export function useClassroom(profile: Profile, store: LearnerStore, voice: { serverTts: boolean; browserCloud: boolean; ttsLanguages: string[] | null }) {
   const { serverTts, browserCloud } = voice;
+  // As text, so a re-read of the server's status does not change the voice part way through a sentence.
+  const ttsLanguages = voice.ttsLanguages?.join(',');
   const [settings] = useState<DeviceSettings>(readSettings);
   const [muted, setMuted] = useState(settings.narrator === 'captions');
-  const [soundProblem, setSoundProblem] = useState<string | null>(null);
+  const [soundProblem, setSoundProblem] = useState<{ reason: string; language?: string } | null>(null);
   const [saveProblem, setSaveProblem] = useState(false);
   const [pace, setPace] = useState<Pace>(settings.pace);
   const changePace = useCallback(() => setPace((current) => { const next = nextPace(current); writeSettings({ ...readSettings(), pace: next }); return next; }), []);
@@ -83,19 +85,20 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
   // Choose how the teacher is heard.
   useEffect(() => {
     const rate = Math.round(GRADES[profile.grade].speechRate * PACES[pace] * 100) / 100;
-    const failed = (reason: string) => setSoundProblem(reason);
+    const failed = (reason: string, missing?: string) => setSoundProblem({ reason, language: missing?.slice(0, 2) });
     const language = asLanguage(profile.language);
+    director.setLanguage(language);
     const device = () => browserNarrator(rate, failed, { language, allowRemote: browserCloud });
     let narrator: Narrator;
     if (muted) narrator = new CaptionNarrator(rate);
     else if (settings.narrator === 'server' && serverTts) {
       narrator = serverNarrator({
-        rate, language, studentRef: profile.id, headers: authHeaders, onFailure: failed, fallback: device(),
+        rate, language, studentRef: profile.id, headers: authHeaders, onFailure: failed, fallback: device(), languages: ttsLanguages?.split(','),
         get sessionRef() { return session.id || 'session-pending'; },
       });
     } else narrator = device();
     director.setNarrator(narrator);
-  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, serverTts, browserCloud, settings.narrator]);
+  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, serverTts, browserCloud, ttsLanguages, settings.narrator]);
 
   const save = useCallback(async () => {
     const snapshot: Snapshot = director.snapshot();

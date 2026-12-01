@@ -2,17 +2,16 @@
 
 Type keys only into `.env.local` on your computer or server. **Never paste a key into a chat, an issue, a screenshot or a file that git tracks.**
 
-**Read first:** a key does not switch anything on for children. Google's terms do not currently allow Gemini in an app for under-18s, so the app keeps it off (see [AI-PROVIDERS.md](AI-PROVIDERS.md)). Nothing in this app needs a key to run built-in lessons.
+**Read first:** a key does not switch anything on. Groq stays off until you also record your review of use by children and approve privacy and spending, and a parent agrees for each child (see [AI-PROVIDERS.md](AI-PROVIDERS.md)). Nothing needs a key to run built-in lessons.
 
 ## 1. Which keys
 
-| Key | Needed now? | Where to get it |
+| Key | Needed? | Where to get it |
 |---|---|---|
-| `GEMINI_API_KEY` | Only once Gemini's use is permitted | [Google AI Studio, API keys](https://aistudio.google.com/apikey). Turn on billing for that project: on the free tier Google may use what is sent to improve its products, and people may read it ([terms](https://ai.google.dev/gemini-api/terms)) |
-| `AZURE_SPEECH_KEY` | No. For later | Azure portal, an AI Speech resource (Central India, pay as you go), "Keys and Endpoint" |
-| `ANTHROPIC_API_KEY` | No. Claude is off | [Claude Console](https://platform.claude.com) |
+| `GROQ_API_KEY` | For the AI teacher and server speech recognition | [Groq console, API keys](https://console.groq.com/keys). The account holder must be 18 or older. Check the plan and [limits](https://console.groq.com/settings/limits) |
+| `GEMINI_API_KEY`, `AZURE_SPEECH_KEY`, `ANTHROPIC_API_KEY` | No. Optional providers, off | Their consoles, only if you later choose them |
 
-Two secrets you make yourself are needed on any server other people can reach: `APP_ACCESS_CODE` (the family code) and `ADMIN_PASSCODE`, plus `APP_SECRET` to sign cookies. Run this once for each and paste the result into the file:
+Three secrets you make yourself are needed on any server other people can reach: `APP_ACCESS_CODE` (the family code), `ADMIN_PASSCODE`, and `APP_SECRET` to sign cookies. Run this once for each and paste the result into the file:
 
 ```bash
 openssl rand -base64 32
@@ -36,43 +35,48 @@ cd "/Users/suhail/Desktop/AI TEACHER" && chmod 600 .env.local && open -e .env.lo
 
 ## 3. What to fill in
 
-### Gemini, once its use for children is permitted in writing
+### Step A: add the key (nothing is sent yet)
 
 ```
-GEMINI_API_KEY=
-GEMINI_CHILD_APP_APPROVED=true
-GEMINI_CHILD_USE_PERMISSION=reference and date of Google's permission or changed terms
-PRIVACY_APPROVED_PROVIDERS=gemini
-PAID_APPROVED_PROVIDERS=gemini
-AI_PRIMARY_PROVIDER=gemini
-STT_PROVIDER=gemini
-TTS_PROVIDER=gemini
-GEMINI_TEACHING_MODEL=gemini-3.8-flash
-GEMINI_STT_MODEL=gemini-3.5-transcribe
-GEMINI_TTS_MODEL=gemini-3.8-flash-lite-tts
+GROQ_API_KEY=
+```
+
+With only the key you can already run the live test in section 7, which uses made-up questions and no child's data.
+
+### Step B: switch Groq on, only after your review
+
+First: read [Groq's Services Agreement](https://console.groq.com/docs/legal/services-agreement), the [Data Processing Addendum](https://console.groq.com/docs/legal/customer-data-processing-addendum) and [Your Data](https://console.groq.com/docs/your-data); decide on Zero Data Retention; and settle your duties under India's data protection law with someone qualified. Then:
+
+```
+GROQ_CHILD_APP_APPROVED=true
+GROQ_CHILD_USE_REVIEW=who reviewed what, and the date
+PRIVACY_APPROVED_PROVIDERS=groq
+PAID_APPROVED_PROVIDERS=groq
 APP_ACCESS_CODE=
 ADMIN_PASSCODE=
 APP_SECRET=
 ```
 
-**Do not set `GEMINI_CHILD_APP_APPROVED=true` or write a permission reference you do not have.** The app cannot check it. You would be breaking Google's terms and sending children's words to a service that forbids it. A parent account, a developer label or a hidden page does not change this.
+**Do not record a review you have not done.** The app cannot check it.
 
-Spending limits stay at `LIMIT_DAILY_USD=1` and `LIMIT_MONTHLY_USD=15` until you raise them. [COSTS.md](COSTS.md) estimates about US$4.40 a day for ten children with Gemini voices.
-
-### Azure, if you choose it later for speech
+Already filled in, change only if you want to:
 
 ```
-STT_PROVIDER=azure
-TTS_PROVIDER=azure
-AZURE_SPEECH_KEY=
-AZURE_SPEECH_ENDPOINT=https://YOUR-RESOURCE.cognitiveservices.azure.com
-AZURE_SPEECH_REGION=centralindia
-AZURE_SPEECH_ENABLED=true
-PRIVACY_APPROVED_PROVIDERS=azure
-PAID_APPROVED_PROVIDERS=azure
+AI_PRIMARY_PROVIDER=groq
+STT_PROVIDER=groq
+TTS_PROVIDER=
+GROQ_CHAT_MODEL=openai/gpt-oss-120b
+GROQ_STT_MODEL=whisper-large-v3-turbo
+GROQ_STT_ACCURACY_MODEL=whisper-large-v3
+GROQ_STT_ACCURACY_LANGUAGES=
+GROQ_TTS_ENABLED=false
+GROQ_TTS_MODEL=canopylabs/orpheus-v1-english
 ```
 
-Several approved providers are listed together, for example `PRIVACY_APPROVED_PROVIDERS=gemini,azure`.
+- `GROQ_STT_ACCURACY_LANGUAGES=ta,te` (or `all`) hears those languages with the accuracy model, at about 2.8 times the price.
+- `GROQ_TTS_ENABLED=true` adds the experimental English voice. Then choose **Server speech** under Parent area, Sound and voice. Other languages still use the device.
+
+Spending limits stay at `LIMIT_DAILY_USD=1` and `LIMIT_MONTHLY_USD=15` until you change them. [COSTS.md](COSTS.md) estimates about US$0.15 a day for ten children with device voices.
 
 ## 4. Check what is configured
 
@@ -84,7 +88,7 @@ curl -s http://localhost:3000/api/status
 
 Or open the Parent area, **Setup and status**. It names every missing setting and approval.
 
-For Gemini, this says whether each setting is filled in. Only when Gemini is fully approved does it ask Google whether the three models are available to your key. It generates nothing:
+This says whether each setting is filled in. Only when Groq is fully approved does it ask Groq whether the chosen models are listed for your key. It generates nothing:
 
 ```bash
 cd "/Users/suhail/Desktop/AI TEACHER" && npm run ai:check
@@ -142,7 +146,19 @@ cd "/Users/suhail/Desktop/AI TEACHER" && npm run test:db
 cd "/Users/suhail/Desktop/AI TEACHER" && npm run load:test
 ```
 
-**Real providers. These send made-up questions, are charged, and run only for providers that are switched on and approved.** Anything else is skipped:
+### The live Groq test
+
+**Real requests, charged to your Groq account.** It needs a key and the explicit flag, sends only made-up school questions and speech made by this Mac, never runs by itself, and without a key reports `BLOCKED BY MISSING KEY`:
+
+```bash
+cd "/Users/suhail/Desktop/AI TEACHER" && GROQ_LIVE_TEST=1 npm run test:live:groq
+```
+
+It teaches English lessons and doubts in Tamil, Hindi and Telugu, turns away unrelated questions, interrupts and times out answers, provokes errors, and transcribes short sentences in four languages (and speaks one English sentence if `GROQ_TTS_ENABLED=true`). About US$0.01 a run. The results of 1 December 2026 are in [LIVE-GROQ-TEST.md](LIVE-GROQ-TEST.md). Read `test-results/live-groq/report.md`: a pass means the service answered in the right form, not that answers are correct or that children are understood.
+
+### Other providers
+
+**These send made-up questions, are charged, and run only for providers that are switched on and approved.** Anything else is skipped:
 
 ```bash
 cd "/Users/suhail/Desktop/AI TEACHER" && npm run test:live:providers
@@ -158,7 +174,7 @@ cd "/Users/suhail/Desktop/AI TEACHER" && npm run test:live
 
 - In the app: Parent area, **Usage and limits** (administrator passcode). Requests, tokens, response times, refusals and estimated cost.
 - Before spending: `npm run cost:estimate`.
-- At the provider, which is the authority: Google AI Studio [usage](https://aistudio.google.com/usage) and [rate limits](https://aistudio.google.com/rate-limit). Set a budget alert there as well.
+- At the provider, which is the authority: the Groq console's [limits](https://console.groq.com/settings/limits) and billing pages. Set a spending alert or limit there as well.
 
 ## 9. Keep keys out of GitHub
 

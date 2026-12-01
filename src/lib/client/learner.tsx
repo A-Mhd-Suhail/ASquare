@@ -6,6 +6,8 @@ import { SupabaseStore } from '../storage/supabase';
 import type { LearnerStore, Profile } from '../storage/types';
 import { authHeaders, supabaseBrowser } from './supabase';
 import { readSettings } from './settings';
+import { asClass } from '../grades';
+import { asLanguage } from '../languages';
 import { historyCutoff } from '../storage/retention';
 import { removeReport } from '../storage/reports';
 
@@ -63,7 +65,8 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
       const found = await store.listProfiles();
       const cutoff = historyCutoff(readSettings().historyDays);
       if (cutoff) await Promise.all(found.map((p) => store.pruneHistory(p.id, cutoff))).catch((error) => console.error('Old lessons could not be removed:', error));
-      setProfiles(found);
+      // Learners saved before the app was limited are shown the nearest choice it offers.
+      setProfiles(found.map((p) => ({ ...p, grade: asClass(p.grade), language: asLanguage(p.language) })));
       setProblem(null);
     } catch (error) {
       console.error(error);

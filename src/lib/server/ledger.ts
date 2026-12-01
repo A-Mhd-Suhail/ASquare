@@ -15,6 +15,8 @@ export interface DayUsage {
   sttSeconds: number;
   ttsChars: number;
   costUsd: number;
+  /** Estimated cost of each kind of service. Absent for days recorded by earlier versions. */
+  costs?: Partial<Record<ServiceKind, number>>;
   errors: number;
   /** Requests refused because every turn for a service was taken. */
   turnedAway?: Partial<Record<ServiceKind, number>>;
@@ -145,7 +147,7 @@ export type LimitVerdict =
   | { ok: true; reservation: Reservation }
   | { ok: false; code: 'rate_limited' | 'budget_reached'; message: string };
 
-export interface Reservation { id: number; kind: UsageKind; studentRef: string; estimateUsd: number }
+export interface Reservation { id: number; kind: ServiceKind; studentRef: string; estimateUsd: number }
 
 export interface ReserveInput {
   kind: Exclude<UsageKind, 'builtin'>;
@@ -154,6 +156,8 @@ export interface ReserveInput {
   clientKey: string;
   sttSeconds?: number;
   ttsChars?: number;
+  /** The price of the speech model chosen for this recording, when it is not the usual one. */
+  sttPerMinute?: number;
 }
 
 export class UsageLedger {
@@ -190,7 +194,7 @@ export class UsageLedger {
 
   private estimate(input: ReserveInput): number {
     if (input.kind === 'ai') return (4_000 * this.pricing.inputPerMTok + 2_500 * this.pricing.outputPerMTok) / 1e6;
-    if (input.kind === 'stt') return ((input.sttSeconds ?? 0) / 60) * this.pricing.sttPerMinute;
+    if (input.kind === 'stt') return (Math.max(input.sttSeconds ?? 0, this.pricing.sttMinSeconds ?? 0) / 60) * (input.sttPerMinute ?? this.pricing.sttPerMinute);
     return ((input.ttsChars ?? 0) / 1e6) * this.pricing.ttsPerMChar;
   }
 
@@ -237,10 +241,13 @@ export class UsageLedger {
   }
 
   /** Replaces the estimate with what was actually used. */
-  async settle(reservation: Reservation, actual: Omit<UsageRecord, 'at' | 'kind' | 'studentRef' | 'costUsd'>): Promise<number> {
+  async settle(reservation: Reservation, { billable, ...actual }: Omit<UsageRecord, 'at' | 'kind' | 'studentRef' | 'costUsd'> & {
+    /** A voice request that gave nothing back but may still be charged for. */
+    billable?: boolean;
+  }): Promise<number> {
     const costUsd = reservation.kind === 'ai'
       ? ((actual.inputTokens ?? 0) * this.pricing.inputPerMTok + (actual.outputTokens ?? 0) * this.pricing.outputPerMTok) / 1e6
-      : actual.ok ? reservation.estimateUsd : 0;
+      : actual.ok || billable ? reservation.estimateUsd : 0;
     const record: UsageRecord = { at: this.now().toISOString(), kind: reservation.kind, studentRef: reservation.studentRef, costUsd, ...actual };
     await this.locked((data) => {
       const day = (data.days[dayKey(this.now())] ??= emptyDay());
@@ -253,8 +260,10 @@ export class UsageLedger {
         day.voiceOutputTokens = (day.voiceOutputTokens ?? 0) + (actual.outputTokens ?? 0);
       }
       day.costUsd += costUsd;
+      const costs = (day.costs ??= {});
+      costs[reservation.kind] = (costs[reservation.kind] ?? 0) + costUsd;
       if (!actual.ok) day.errors++;
-      else if (actual.totalMs !== undefined && reservation.kind !== 'builtin') {
+      else if (actual.totalMs !== undefined) {
         const times = ((data.times ??= {})[reservation.kind] ??= []);
         times.unshift({ total: actual.totalMs, first: actual.firstTokenMs });
         times.length = Math.min(times.length, SAMPLES);
@@ -362,7 +371,7 @@ export class UsageLedger {
         history: Object.entries(data.days).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, 14).map(([date, d]) => ({
           date, aiRequests: d.aiRequests, builtinRequests: d.builtinRequests, inputTokens: d.inputTokens,
           outputTokens: d.outputTokens, voiceInputTokens: d.voiceInputTokens ?? 0, voiceOutputTokens: d.voiceOutputTokens ?? 0,
-          sttSeconds: d.sttSeconds, ttsChars: d.ttsChars, costUsd: d.costUsd, errors: d.errors,
+          sttSeconds: d.sttSeconds, ttsChars: d.ttsChars, costUsd: d.costUsd, costs: d.costs, errors: d.errors,
         })),
         recent: data.recent.slice(0, 30),
         latency: { ai: summariseTimes(data.times?.ai), stt: summariseTimes(data.times?.stt), tts: summariseTimes(data.times?.tts) },

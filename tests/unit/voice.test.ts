@@ -42,8 +42,8 @@ const sarvamStt = (): SttConfig => ({ provider: 'sarvam', apiKey: 'sarvam-key', 
 const sarvamTts = (model = 'bulbul:v3', voice = ''): TtsConfig => ({ provider: 'sarvam', apiKey: 'sarvam-key', baseURL: base, model, voice });
 
 describe('languages', () => {
-  it('offers English and ten Indian languages, each with a voice', () => {
-    expect(LANGUAGE_IDS).toEqual(['en', 'hi', 'ta', 'te', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa', 'or']);
+  it('offers English, Tamil and Telugu, each with a voice', () => {
+    expect(LANGUAGE_IDS).toEqual(['en', 'ta', 'te']);
     expect(languageTag('en')).toBe('en-IN');
     expect(languageTag('ta')).toBe('ta-IN');
     for (const id of LANGUAGE_IDS) expect(LANGUAGES[id].azureVoice.startsWith(`${id}-IN-`)).toBe(true);

@@ -8,7 +8,7 @@ import { useLearner } from '@/lib/client/learner';
 import { findTopic } from '@/lib/curriculum';
 import { matchChoice } from '@/lib/scene/math';
 import { GRADES, isEarlyYears, type GradeId } from '@/lib/grades';
-import { asLanguage } from '@/lib/languages';
+import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
 import type { LearnerStore, Profile } from '@/lib/storage/types';
 import { Teacher, type TeacherMood } from './Teacher';
 import { useClassroom } from './useClassroom';
@@ -18,6 +18,13 @@ import { addReport } from '@/lib/storage/reports';
 export const suggestions = (grade: GradeId) => (isEarlyYears(grade)
   ? ['Teach me A, B, C', 'Teach me numbers from 1 to 10', 'Teach me shapes']
   : ['Teach me addition', 'Teach me fractions', 'Why do plants need sunlight?']);
+
+/** Shown when the device cannot speak the language of the answer. */
+const NO_VOICE: Record<string, string> = {
+  en: 'This device has no English voice, so the words are shown instead.',
+  ta: 'இந்தக் கருவியில் தமிழ் குரல் இல்லை, அதனால் சொற்கள் காட்டப்படுகின்றன. (This device has no Tamil voice, so the words are shown instead.)',
+  te: 'ఈ పరికరంలో తెలుగు గొంతు లేదు, అందుకే మాటలు చూపిస్తున్నాం. (This device has no Telugu voice, so the words are shown instead.)',
+};
 
 export interface Start { sessionId?: string; topicId?: string; question?: string }
 
@@ -38,6 +45,7 @@ function SourceTag({ source, status }: { source?: string; status: ServerStatus |
 }
 
 function Session({ profile, store, start, status }: { profile: Profile; store: LearnerStore; start: Start; status: ServerStatus }) {
+  const { save } = useLearner();
   const room = useClassroom(profile, store, status.voice);
   const { state, director, startLesson, restore } = room;
   const [text, setText] = useState('');
@@ -97,6 +105,15 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     return () => { clearTimeout(timer); begun.current = false; };
   }, [start, store, profile.id, startLesson, restore]);
 
+  // A child who looks away misses nothing: the lesson and the microphone stop until they come back.
+  const hide = useRef(() => {});
+  useEffect(() => { hide.current = () => { mic.cancel(); director.interrupt(); }; }, [mic, director]);
+  useEffect(() => {
+    const away = () => { if (document.visibilityState === 'hidden') hide.current(); };
+    document.addEventListener('visibilitychange', away);
+    return () => document.removeEventListener('visibilitychange', away);
+  }, []);
+
   const toggle = useCallback((eventAt?: number) => {
     const current = director.getState().phase;
     if (current === 'paused') director.resume();
@@ -127,16 +144,22 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
 
   return (
     <div className="flex h-dvh flex-col gap-2 p-2 sm:gap-3 sm:p-3" data-testid="classroom" data-phase={phase}>
-      <header className="flex items-center gap-3">
+      <header className="flex items-center gap-2 sm:gap-3">
         <Link href="/dashboard" className="btn btn-quiet !px-3" aria-label="Back to my learning">{icon(ICON.back)}</Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-bold sm:text-xl" data-testid="lesson-title">{state.tracks[0]?.title ?? 'Classroom'}</h1>
-          <p className="flex flex-wrap items-center gap-2 text-sm text-soft">
+          <p className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-sm text-soft sm:flex-wrap">
             <span><span aria-hidden="true">{profile.avatar} </span>{profile.nickname}, {GRADES[profile.grade].label}</span>
             <SourceTag source={latest?.source} status={status} />
             {status.mock && <span className="tag !bg-red-100 !text-danger" data-testid="mock-banner">TEST MODE: mock AI, not a real teacher</span>}
           </p>
         </div>
+        <select
+          className="field !w-auto shrink-0 !px-1 text-sm sm:!px-3 sm:text-base" aria-label="Language" data-testid="lesson-language" value={asLanguage(profile.language)} disabled={mic.listening}
+          onChange={(e) => { room.retrySound(); void save({ ...profile, language: asLanguage(e.target.value) }).catch(() => setLoadProblem('The language could not be saved.')); }}
+        >
+          {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{LANGUAGES[id].own}</option>)}
+        </select>
         {state.tracks.length > 0 && <button type="button" className="btn btn-quiet !px-3" onClick={() => { mic.cancel(); room.clear(); setTimeout(() => input.current?.focus(), 0); }}>{icon(ICON.new)}<span className="hidden sm:inline">New lesson</span></button>}
         <button type="button" className="btn btn-quiet !px-3" aria-expanded={notes} aria-controls="lesson-notes" onClick={() => setNotes((v) => !v)}>{icon(ICON.notes)}<span className="hidden sm:inline">Lesson notes</span></button>
       </header>
@@ -183,8 +206,8 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
       <section aria-label="Teacher and your questions" className="panel flex flex-col gap-3 !p-3">
         {(room.soundProblem || mic.message || room.saveProblem || (active?.notices.length ?? 0) > 0) && (
           <div className="flex flex-col gap-2" aria-live="polite">
-            {room.soundProblem && <p className="flex flex-wrap items-center gap-3 rounded-xl bg-marigold-soft px-3 py-2" data-testid="sound-problem">Sound is not playing, so the words are shown instead.<button type="button" className="btn btn-quiet !min-h-9" onClick={() => { room.retrySound(); director.replayStep(); }}>Try sound again</button></p>}
-            {mic.message && <p className="flex flex-wrap items-center gap-3 rounded-xl bg-marigold-soft px-3 py-2" data-testid="mic-message">{mic.message}<button type="button" className="link" onClick={mic.clearMessage}>OK</button></p>}
+            {room.soundProblem && <p className="flex flex-wrap items-center gap-3 rounded-xl bg-marigold-soft px-3 py-2" data-testid="sound-problem">{NO_VOICE[room.soundProblem.language ?? ''] ?? 'Sound is not playing, so the words are shown instead.'}<button type="button" className="btn btn-quiet !min-h-9" onClick={() => { room.retrySound(); director.replayStep(); }}>Try sound again</button></p>}
+            {mic.message && <p className="flex flex-wrap items-center gap-3 rounded-xl bg-marigold-soft px-3 py-2" data-testid="mic-message">{mic.message}{mic.resend && <button type="button" className="btn btn-quiet !min-h-9" onClick={mic.resend}>Send it again</button>}<button type="button" className="link" onClick={mic.clearMessage}>OK</button></p>}
             {room.saveProblem && <p className="rounded-xl bg-red-50 px-3 py-2 text-danger">Progress could not be saved on this device.</p>}
             {active?.notices.map((n) => <p key={n} className="rounded-xl bg-paper px-3 py-2 text-sm">{n}</p>)}
           </div>
@@ -194,7 +217,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           <Teacher mood={mood} />
           <div className="min-w-0 flex-1">
             <p className={`min-h-12 text-lg sm:text-xl ${isEarlyYears(profile.grade) ? '!text-2xl' : ''}`} aria-live="polite" data-testid="caption">
-              {mic.listening ? (mic.transcript || 'I am listening. Ask your question.') : caption}
+              {mic.listening ? (mic.transcript || 'Getting the microphone ready…') : caption}
             </p>
 
             {phase === 'error' && active?.error && (active.error.retryable || inDoubt || needsSetup) && (

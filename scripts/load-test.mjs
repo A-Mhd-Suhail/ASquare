@@ -1,18 +1,21 @@
 /**
  * Ten children learning at once, against the production build of this app and a
- * local IMITATION of Google's API. Nothing outside this computer is contacted.
+ * local IMITATION of Groq's API (or Google's, with --provider gemini). Nothing
+ * outside this computer is contacted.
  *
  * What it shows: how the app queues, counts, refuses and records under load, and
  * how much time the app itself adds. What it cannot show: the speed, quality,
  * rate limits or cost of the real service. The imitation's delays are made up.
  *
- * Run: npm run load:test  (optionally: -- --minutes 10 --students 10)
+ * Run: npm run load:test  (optionally: -- --minutes 10 --students 10 --provider gemini)
+ * With Groq the planned setup is tested: the teacher is heard through device voices.
  */
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createFakeGemini } from '../tests/fakes/gemini-fake.mjs';
+import { createFakeGroq } from '../tests/fakes/groq-fake.mjs';
 import { MEASURED, SCENARIOS } from './cost-model.mjs';
 
 const option = (name, fallback) => {
@@ -21,7 +24,9 @@ const option = (name, fallback) => {
 };
 const STUDENTS = option('students', 10);
 const MINUTES = option('minutes', 5);
-const PORT = option('port', 3207);
+const PORT = option('port', 3208);
+const PROVIDER = process.argv.includes('--provider') ? process.argv[process.argv.indexOf('--provider') + 1] : 'groq';
+if (!['groq', 'gemini'].includes(PROVIDER)) throw new Error('--provider is groq or gemini.');
 const BASE = `http://127.0.0.1:${PORT}`;
 const CODE = 'load-test-family-code';
 /** Made-up response times of the imitation, in milliseconds. */
@@ -36,9 +41,10 @@ const every = {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 
-/** A two second 16 kHz recording, the shape the browser sends. */
+/** A two second 16 kHz recording of a tone, the shape the browser sends. */
 function recording() {
   const data = Buffer.alloc(64_000);
+  for (let i = 0; i < 32_000; i++) data.writeInt16LE(Math.round(6_000 * Math.sin(i / 7)), i * 2);
   const header = Buffer.alloc(44);
   header.write('RIFF', 0); header.writeUInt32LE(36 + data.length, 4); header.write('WAVEfmt ', 8); header.writeUInt32LE(16, 16);
   header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22); header.writeUInt32LE(16000, 24); header.writeUInt32LE(32000, 28);
@@ -115,8 +121,9 @@ function student(n) {
 }
 
 /** One child's session at the real pace of a typical lesson, started at a staggered moment. */
-async function session(child, n, until) {
+async function session(child, n, until, serverVoice) {
   const speaking = (async () => {
+    if (!serverVoice) return;
     await wait((n / STUDENTS) * every.sentence);
     const pending = [];
     while (Date.now() < until) { pending.push(child.speak('steady')); await wait(every.sentence); }
@@ -150,17 +157,25 @@ function summarise(phase, kind) {
 }
 
 async function main() {
-  const fake = createFakeGemini({ delays: DELAYS });
+  const fake = (PROVIDER === 'groq' ? createFakeGroq : createFakeGemini)({ delays: DELAYS });
   await new Promise((r) => fake.server.listen(0, '127.0.0.1', r));
   const fakeURL = `http://127.0.0.1:${fake.server.address().port}`;
   const data = await mkdtemp(path.join(os.tmpdir(), 'avt-load-'));
 
-  // Every service is pointed at the imitation or switched off. These override .env.local.
-  const env = {
-    ...process.env, NODE_ENV: 'production', AVT_DIST_DIR: process.env.AVT_DIST_DIR || '.next-load', AVT_DATA_DIR: data,
+  const provider = PROVIDER === 'groq' ? {
+    AI_PRIMARY_PROVIDER: 'groq', STT_PROVIDER: 'groq', TTS_PROVIDER: 'none', GROQ_BASE_URL: `${fakeURL}/openai/v1`, GROQ_API_KEY: 'load-test-not-a-key',
+    GROQ_CHILD_APP_APPROVED: 'true', GROQ_CHILD_USE_REVIEW: 'load run against a local imitation, not Groq', GROQ_TTS_ENABLED: 'false',
+    PRIVACY_APPROVED_PROVIDERS: 'groq', PAID_APPROVED_PROVIDERS: 'groq',
+  } : {
     AI_PRIMARY_PROVIDER: 'gemini', STT_PROVIDER: 'gemini', TTS_PROVIDER: 'gemini', GEMINI_BASE_URL: fakeURL, GEMINI_API_KEY: 'load-test-not-a-key',
     GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'load run against a local imitation, not Google',
     PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini',
+  };
+
+  // Every service is pointed at the imitation or switched off. These override .env.local.
+  const env = {
+    ...process.env, NODE_ENV: 'production', AVT_DIST_DIR: process.env.AVT_DIST_DIR || '.next-load', AVT_DATA_DIR: data,
+    ...provider,
     AI_BACKUP_ENABLED: 'false', ANTHROPIC_ENABLED: 'false', AZURE_SPEECH_ENABLED: 'false', TEACHING_MODE: '',
     APP_ACCESS_CODE: CODE, ADMIN_PASSCODE: 'load-test-admin', APP_SECRET: 'load-test-secret', NEXT_PUBLIC_SUPABASE_URL: '',
     // The shipped counting limits are kept. The money limits are raised, as pretend money is being spent.
@@ -174,27 +189,28 @@ async function main() {
       await wait(500);
     }
     const status = await (await fetch(`${BASE}/api/status`)).json();
-    if (!status.voice.serverStt || !status.voice.serverTts || status.ai.provider !== 'gemini') throw new Error('The app did not take the test settings.');
+    const serverVoice = status.voice.serverTts;
+    if (!status.voice.serverStt || serverVoice !== (PROVIDER === 'gemini') || status.ai.provider !== PROVIDER) throw new Error('The app did not take the test settings.');
 
     const children = Array.from({ length: STUDENTS }, (_, i) => student(i + 1));
     await Promise.all(children.map((c) => c.join()));
 
-    console.log(`Burst: ${STUDENTS} children record, ask and listen at the same moment…`);
-    await Promise.all(children.map(async (c) => { await c.hear('burst'); await Promise.all([c.ask('burst'), c.speak('burst')]); }));
+    console.log(`Burst: ${STUDENTS} children record and ask at the same moment, against an imitation of ${PROVIDER}…`);
+    await Promise.all(children.map(async (c) => { await c.hear('burst'); await Promise.all([c.ask('burst'), serverVoice ? c.speak('burst') : null]); }));
 
     console.log(`Steady: ${STUDENTS} children for ${MINUTES} minutes at the pace of a typical lesson…`);
     // A new minute starts the per-child counts afresh.
     await wait(1_000);
     const until = Date.now() + MINUTES * 60_000;
-    await Promise.all(children.map((c, i) => session(c, i, until)));
+    await Promise.all(children.map((c, i) => session(c, i, until, serverVoice)));
 
     const login = await fetch(`${BASE}/api/admin/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'load-test-admin' }) });
     const usage = await (await fetch(`${BASE}/api/admin/usage`, { headers: { cookie: login.headers.get('set-cookie').split(';')[0] } })).json();
 
     const report = {
       measured: new Date().toISOString(),
-      note: 'Simulated: the production build against a local imitation of Google. Delays, tokens and costs from it are not real.',
-      students: STUDENTS, minutes: MINUTES, imitationDelaysMs: DELAYS,
+      note: `Simulated: the production build against a local imitation of ${PROVIDER === 'groq' ? 'Groq' : 'Google'}. Delays, tokens and costs from it are not real.`,
+      provider: PROVIDER, students: STUDENTS, minutes: MINUTES, imitationDelaysMs: DELAYS,
       pace: { secondsBetweenSentences: +(every.sentence / 1000).toFixed(1), secondsBetweenQuestions: every.question / 1000 },
       burst: { stt: summarise('burst', 'stt'), ai: summarise('burst', 'ai'), tts: summarise('burst', 'tts') },
       steady: { stt: summarise('steady', 'stt'), ai: summarise('steady', 'ai'), tts: summarise('steady', 'tts') },

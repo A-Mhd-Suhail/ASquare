@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { ServerStatus, SpeechSetup } from '@/lib/client/status';
+import { asLanguage, LANGUAGES } from '@/lib/languages';
 import { VENDORS, type Vendor } from '@/lib/providers/policy';
 
 function Row({ name, ok, children }: { name: string; ok: boolean; children: React.ReactNode }) {
@@ -67,7 +68,32 @@ function Speech({ setup, off, on }: { setup: SpeechSetup; off: string; on: strin
   );
 }
 
-/** The one provider that needs a record of permission before any child may use it. */
+const LANGUAGE_NAMES = (ids: string[]) => ids.map((id) => LANGUAGES[asLanguage(id)].name).join(', ');
+
+/** The planned provider: what has been reviewed, which model does what, and what is not known. */
+function Groq({ status }: { status: ServerStatus }) {
+  const { childUseApproved, ttsEnabled, models, sttAccuracyLanguages } = status.groq;
+  const rows: [string, string][] = [
+    ['Teaching', models.chat], ['Speech to text', models.stt],
+    ['Accurate speech to text', sttAccuracyLanguages.length ? `${models.sttAccuracy} for ${LANGUAGE_NAMES(sttAccuracyLanguages)}` : `${models.sttAccuracy} (no language chosen)`],
+    ['Text to speech', ttsEnabled ? `${models.tts}, English only, experimental` : 'Voices on the device'],
+  ];
+  return (
+    <section role="note" aria-labelledby="groq-approval" className={`panel ${childUseApproved ? '' : '!border-danger bg-red-50'}`} data-testid="groq-terms">
+      <h2 id="groq-approval" className="text-xl font-bold">Groq approval</h2>
+      <p className="mt-2 font-bold" data-testid="groq-approval">{childUseApproved ? 'Your review of use by children is recorded. The app cannot check it: make sure it is true.' : 'Not reviewed for children. No request is sent to Groq.'}</p>
+      <p className="mt-2">Groq’s Services Agreement (22 June 2026) requires the account holder to be 18 or older and makes you solely responsible for every law that applies to an app children use, including parents’ consent. This app records a parent’s statement; it does not verify who they are.</p>
+      <p className="mt-2">Groq processes data in the United States. Switch on Zero Data Retention in the Groq console if requests should not be logged.</p>
+      <p className="mt-2">Groq publishes no accuracy figure for Tamil, Hindi or Telugu speech. Test each with real speakers before relying on it.</p>
+      <dl className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-[14rem_1fr]">
+        {rows.map(([task, model]) => <div key={task} className="contents"><dt className="font-bold">{task}</dt><dd className="break-words"><code>{model}</code></dd></div>)}
+      </dl>
+      <a className="link mt-2 inline-block" href="https://console.groq.com/docs/legal/services-agreement" target="_blank" rel="noreferrer">Read Groq’s agreement</a>
+    </section>
+  );
+}
+
+/** A provider that needs a record of Google’s permission before any child may use it. */
 function Gemini({ status }: { status: ServerStatus }) {
   const { childUseApproved, models } = status.gemini;
   const rows: [string, string][] = [
@@ -110,7 +136,8 @@ export function Setup({ status, refresh }: { status: ServerStatus; refresh: () =
       )}
       {status.access.codeAccepted && <p className="panel">The AI teacher is unlocked on this device. <button type="button" className="link" onClick={async () => { await fetch('/api/access', { method: 'DELETE' }); await refresh(); }}>Lock it again</button></p>}
 
-      <Gemini status={status} />
+      {[status.ai.requested, status.voice.stt.requested, status.voice.tts.requested].includes('groq') && <Groq status={status} />}
+      {[status.ai.requested, status.voice.stt.requested, status.voice.tts.requested].includes('gemini') && <Gemini status={status} />}
 
       <section className="panel" data-testid="system-status">
         <h2 className="text-xl font-bold">System status</h2>
@@ -136,7 +163,7 @@ export function Setup({ status, refresh }: { status: ServerStatus; refresh: () =
             <Speech setup={status.voice.stt} on="Used where the device cannot listen by itself." off="Off. Voice questions work only if this device can recognise speech by itself, which is set up under Sound and voice. Set STT_PROVIDER to add a service." />
           </Row>
           <Row name="Server speech" ok={status.voice.serverTts}>
-            <Speech setup={status.voice.tts} on="Can be selected under Sound and voice." off="Off. Voices installed on this device are used. Set TTS_PROVIDER to add a service." />
+            <Speech setup={status.voice.tts} on={status.voice.ttsLanguages ? `Can be selected under Sound and voice. Speaks ${LANGUAGE_NAMES(status.voice.ttsLanguages)} only; device voices speak other languages.` : 'Can be selected under Sound and voice.'} off="Off. Voices installed on this device are used. This is the planned setup." />
           </Row>
           <Row name="Browser maker speech" ok={status.voice.browserCloud}>
             {status.voice.browserCloud ? 'Approved. A browser may send a child’s voice or the teacher’s words to its maker’s service.' : 'Off. Only recognition and voices that stay on the device are used. BROWSER_CLOUD_SPEECH_APPROVED=true changes this.'}

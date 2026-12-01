@@ -27,6 +27,8 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
   const [transcript, setTranscript] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [handsFree, setHandsFree] = useState(false);
+  /** Sends a recording that did not get through once more. */
+  const [unsent, setUnsent] = useState<{ again: (events: ListenEvents) => Listening } | null>(null);
   const current = useRef<Listening | null>(null);
   const broken = useRef(new Set<RecognizerKind>());
   const question = useRef(onQuestion);
@@ -41,14 +43,10 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
     return preferred !== 'auto' && options.includes(preferred) ? preferred : options[0];
   }, [serverStt, browserCloud, language]);
 
-  const start = useCallback((trigger: 'button' | 'voice', eventAt?: number) => {
-    if (current.current) return;
-    // Silence the teacher first, so the child can speak straight away.
-    director.interrupt(eventAt);
-    if (!allowed) return setMessage('A grown-up can turn on the microphone in the Parent area. You can type your question now.');
-    const kind = choose();
-    if (!kind) return setMessage(MIC_MESSAGES[browserRecognitionSupported() && !browserCloud ? 'not-allowed' : 'unsupported']);
+  /** Runs one attempt to get a question, however it is heard. */
+  const run = useCallback((kind: RecognizerKind, trigger: 'button' | 'voice', begin: (events: ListenEvents) => Listening) => {
     setMessage(null);
+    setUnsent(null);
     setTranscript('');
     setListening(true);
     let failure: MicErrorKind | null = null;
@@ -61,6 +59,7 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
         question.current(text);
       },
       onError: (error, message) => { failure = error; explanation = message; },
+      onUnsent: (again) => { if (current.current === handle) setUnsent({ again }); },
       onEnd: () => {
         if (current.current !== handle) return;
         current.current = null;
@@ -71,19 +70,38 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
         if (trigger === 'voice' && failure === 'no-speech') { director.resume(); return; }
         if ((failure === 'network' || failure === 'unsupported') && kind === 'browser') broken.current.add('browser');
         if (failure === 'permission') setHandsFree(false);
-        const another = failure === 'network' || failure === 'unsupported' ? choose() : undefined;
+        // Only mention another way of listening when there really is one.
+        const next = failure === 'network' || failure === 'unsupported' ? choose() : undefined;
+        const another = next && next !== kind;
         setMessage(another ? 'That way of listening did not work. Tap the microphone to try another.' : explanation ?? MIC_MESSAGES[failure]);
       },
     };
-    handle = kind === 'browser'
+    handle = begin(events);
+    current.current = handle;
+  }, [choose, director]);
+
+  const start = useCallback((trigger: 'button' | 'voice', eventAt?: number) => {
+    if (current.current) return;
+    // Silence the teacher first, so the child can speak straight away.
+    director.interrupt(eventAt);
+    if (!allowed) return setMessage('A grown-up can turn on the microphone in the Parent area. You can type your question now.');
+    const kind = choose();
+    if (!kind) return setMessage(MIC_MESSAGES[browserRecognitionSupported() && !browserCloud ? 'not-allowed' : 'unsupported']);
+    run(kind, trigger, (events) => (kind === 'browser'
       ? listenWithBrowser(events, { language: languageTag(language), onDevice: readSettings().onDevice.includes(languageTag(language)) })
       : listenWithServer(events, {
-        studentRef, sessionRef: sessionRef || 'session-pending', language, headers: authHeaders,
+        studentRef, sessionRef: sessionRef || 'session-pending', headers: authHeaders,
+        language,
         // Speech that interrupted the lesson has already begun: record it from its first word.
         capture: trigger === 'voice' ? () => watcher.current?.capture() ?? null : undefined,
-      });
-    current.current = handle;
-  }, [allowed, browserCloud, choose, director, language, studentRef, sessionRef]);
+      })));
+  }, [allowed, browserCloud, choose, director, language, run, studentRef, sessionRef]);
+
+  const resend = useCallback(() => {
+    if (current.current || !unsent) return;
+    director.interrupt();
+    run('server', 'button', unsent.again);
+  }, [director, run, unsent]);
 
   const stop = useCallback(() => current.current?.stop(), []);
   const cancel = useCallback(() => {
@@ -91,6 +109,7 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
     current.current = null;
     setListening(false);
     setTranscript('');
+    setUnsent(null);
   }, []);
   useEffect(() => () => { current.current?.cancel(); current.current = null; }, []);
 
@@ -138,6 +157,7 @@ export function useListening({ director, allowed, serverStt, browserCloud, langu
   return {
     listening, transcript, message, handsFree, setHandsFree,
     start: (eventAt?: number) => start('button', eventAt), stop, cancel,
-    clearMessage: () => setMessage(null),
+    resend: unsent ? resend : null,
+    clearMessage: () => { setMessage(null); setUnsent(null); },
   };
 }

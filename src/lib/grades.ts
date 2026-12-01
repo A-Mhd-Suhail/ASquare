@@ -72,6 +72,15 @@ export const GRADES: Record<GradeId, GradeProfile> = {
   },
 };
 
+/**
+ * The classes the app offers. The earlier years are still described above, for
+ * lessons and records made before the app was limited to Classes 1 to 5.
+ */
+export const CLASS_IDS = ['c1', 'c2', 'c3', 'c4', 'c5'] as const satisfies readonly GradeId[];
+
+/** Anything outside the offered classes is taught as Class 1. */
+export const asClass = (value: unknown): GradeId => CLASS_IDS.find((id) => id === value) ?? 'c1';
+
 export function isGradeId(value: unknown): value is GradeId {
   return typeof value === 'string' && (GRADE_IDS as readonly string[]).includes(value);
 }

@@ -7,16 +7,24 @@
 
 export type Env = Record<string, string | undefined>;
 
-export type Vendor = 'gemini' | 'anthropic' | 'sarvam' | 'azure' | 'openai-compatible';
+export type Vendor = 'groq' | 'gemini' | 'anthropic' | 'sarvam' | 'azure' | 'openai-compatible';
 
 export interface VendorPolicy {
   name: string;
   terms: string;
   /** What the terms say about children, shown to the person setting the app up. */
   children: string;
+  /** Where the data goes, added to the notice a parent reads before agreeing. */
+  data?: string;
 }
 
 export const VENDORS: Record<Vendor, VendorPolicy> = {
+  groq: {
+    name: 'Groq',
+    terms: 'https://console.groq.com/docs/legal/services-agreement',
+    children: 'The Services Agreement (last modified 22 June 2026) requires the account holder to be 18 or older, and makes the operator solely responsible for every law that applies to an app directed at, or likely to be used by, minors.',
+    data: 'Groq processes it in the United States. Groq says it does not keep requests by default, but may log them for up to 30 days to look into faults or misuse unless Zero Data Retention is switched on.',
+  },
   gemini: {
     name: 'Google Gemini',
     terms: 'https://ai.google.dev/gemini-api/terms',
@@ -63,6 +71,14 @@ export function isPrivateHost(host: string): boolean {
 
 const isOn = (env: Env, key: string) => /^(1|true|yes)$/i.test(value(env, key) ?? '');
 
+/**
+ * Google and Groq each need a decision about use by children that only the
+ * operator can record: a switch, and a written note of what the decision rests on.
+ */
+function recordedForChildren(env: Env, onKey: string, recordKey: string): boolean {
+  return isOn(env, onKey) && (value(env, recordKey)?.length ?? 0) >= 12;
+}
+
 /** Providers kept for later use. Each needs its own switch as well as the approvals. */
 const SWITCHES: Partial<Record<Vendor, string>> = { azure: 'AZURE_SPEECH_ENABLED', anthropic: 'ANTHROPIC_ENABLED' };
 
@@ -71,8 +87,16 @@ const SWITCHES: Partial<Record<Vendor, string>> = { azure: 'AZURE_SPEECH_ENABLED
  * A key, or a bare "true", never opens Gemini by itself.
  */
 export function geminiChildUseApproved(env: Env): boolean {
-  return isOn(env, 'GEMINI_CHILD_APP_APPROVED') && (value(env, 'GEMINI_CHILD_USE_PERMISSION')?.length ?? 0) >= 12;
+  return recordedForChildren(env, 'GEMINI_CHILD_APP_APPROVED', 'GEMINI_CHILD_USE_PERMISSION');
 }
+
+/** Groq does not forbid it, but leaves the legal duties to the operator, who records having reviewed them. */
+export function groqChildUseApproved(env: Env): boolean {
+  return recordedForChildren(env, 'GROQ_CHILD_APP_APPROVED', 'GROQ_CHILD_USE_REVIEW');
+}
+
+/** Vendors reachable through an OpenAI compatible address, which must not escape their own rules that way. */
+const VENDOR_HOSTS: [RegExp, Vendor][] = [[/(^|\.)groq\.com$/, 'groq'], [/(^|\.)googleapis\.com$/, 'gemini'], [/(^|\.)anthropic\.com$/, 'anthropic']];
 
 /**
  * Why a vendor may not be used yet. Empty means it may.
@@ -83,11 +107,15 @@ export function blockers(vendor: Vendor, env: Env, baseURL?: string): string[] {
   const own = vendor === 'openai-compatible';
   const token = own ? hostOf(baseURL) : vendor;
   const name = own ? token || 'this server' : VENDORS[vendor].name;
-  if (vendor === 'gemini' && !geminiChildUseApproved(env)) {
+  const actual = own ? VENDOR_HOSTS.find(([host]) => host.test(token))?.[1] ?? vendor : vendor;
+  if (actual === 'gemini' && !geminiChildUseApproved(env)) {
     reasons.push('Google’s Gemini API terms do not allow use by or for under-18s. It stays off until GEMINI_CHILD_APP_APPROVED=true and GEMINI_CHILD_USE_PERMISSION records Google’s written permission or the updated terms (a reference and date, not just “yes”).');
   }
-  const needed = vendor === 'gemini' ? undefined : SWITCHES[vendor];
-  if (needed && !isOn(env, needed)) reasons.push(`${name} is switched off. Set ${needed}=true to use it.`);
+  if (actual === 'groq' && !groqChildUseApproved(env)) {
+    reasons.push('No child’s words are sent to Groq until you have reviewed its terms and your legal duties towards children. Then set GROQ_CHILD_APP_APPROVED=true and record the review in GROQ_CHILD_USE_REVIEW (who reviewed what, and when, not just “yes”).');
+  }
+  const needed = SWITCHES[actual];
+  if (needed && !isOn(env, needed)) reasons.push(`${VENDORS[actual].name} is switched off. Set ${needed}=true to use it.`);
   if (!list(env, 'PRIVACY_APPROVED_PROVIDERS').has(token)) {
     reasons.push(`Add ${token || 'the server’s host name'} to PRIVACY_APPROVED_PROVIDERS after approving how ${name} handles children’s data.`);
   }

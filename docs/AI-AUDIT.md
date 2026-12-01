@@ -1,4 +1,22 @@
-# Code audit, 1 December 2026 (final implementation pass)
+# Code audit
+
+## Groq pass, 1 December 2026
+
+State found: clean working copy at commit `4c1ca16`; Gemini was the planned provider; no Groq code.
+
+| # | Problem found | Effect | Now |
+|---|---|---|---|
+| 1 | An "OpenAI compatible" address pointing at a vendor was approved by host name only | Google's age rule, or the Claude switch, could be passed by | The vendor's own rules apply to its address |
+| 2 | An answer cut off by an interruption counted no input tokens | Spending was under-counted | Estimated and counted |
+| 3 | A question that failed to send was lost | The child had to say it again | Kept in memory: "Send it again" |
+| 4 | "I am listening" showed before the microphone was recording | First word could be lost | Shown only once recording |
+| 5 | The lesson went on in a hidden tab | Speech and board drifted apart | Pauses and waits |
+| 6 | After a network failure the app said to try another way of listening when there was none | Confusing message | The real reason is shown |
+| 7 | No health check or error logging hook | Hard to run on a server | `/api/health`, start-up and request error logging |
+| 8 | Silence or a damaged file would be sent to a speech service | Cost, and invented words | Checked first for Groq |
+| 9 | Usage showed one total cost | Services could not be compared | Cost by service |
+
+## Final implementation pass, 1 December 2026 (before Groq)
 
 "Real" means tested with the actual service or device engine. "Imitation" means tested against a stand-in written for this project.
 
@@ -58,4 +76,4 @@
 
 ## Still incomplete or unproven
 
-See [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md). In short: no real provider has been called; Gemini is not permitted for this app; verifiable consent, age verification and breach handling are missing; nothing is deployed; real children, microphones and devices are untested.
+See [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md). In short: only Groq has had a live test, with made-up content ([LIVE-GROQ-TEST.md](LIVE-GROQ-TEST.md)); Gemini is not permitted for this app; verifiable consent, age verification and breach handling are missing; nothing is deployed; real children, microphones and devices are untested.

@@ -274,12 +274,12 @@ describe('the classroom', () => {
   it('asks the teacher in the learner’s language', async () => {
     const asked: string[] = [];
     const director = new Director({
-      grade: 'c2', language: 'kn', studentRef: 'student-1', sessionRef: 'session-1', animator: { play: () => { throw new Error('unused'); } }, narrator: new CaptionNarrator(),
+      grade: 'c2', language: 'ta', studentRef: 'student-1', sessionRef: 'session-1', animator: { play: () => { throw new Error('unused'); } }, narrator: new CaptionNarrator(),
       stream: async function* (request) { asked.push(request.language!); },
     });
     director.startLesson('Why is the sky blue?');
     await flush();
-    expect(asked).toEqual(['kn']);
+    expect(asked).toEqual(['ta']);
     director.dispose();
   });
 });

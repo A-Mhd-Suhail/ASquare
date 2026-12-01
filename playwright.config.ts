@@ -11,6 +11,8 @@ import { defineConfig, devices } from '@playwright/test';
  *  - "unapproved": keys present but approvals missing, to prove nothing is sent.
  *  - "gemini voice": teaching, listening and speaking all through the Gemini
  *    adapters against the imitation, with a parent giving permission first.
+ *  - "groq": the planned setup through the real Groq adapters against a local
+ *    imitation, with the experimental English voice switched on.
  * No real AI or voice provider is ever contacted. Every provider setting is
  * overridden here, so keys in .env.local are not used.
  */
@@ -23,10 +25,12 @@ export const UNAPPROVED_URL = 'http://localhost:3206';
 export const FAKE_PROVIDERS_URL = 'http://127.0.0.1:3298';
 export const GEMINI_VOICE_URL = 'http://localhost:3204';
 export const FAKE_GEMINI_VOICE_URL = 'http://127.0.0.1:3297';
-/** The family code of the "gemini voice" server. */
+export const GROQ_URL = 'http://localhost:3207';
+export const FAKE_GROQ_URL = 'http://127.0.0.1:3296';
+/** The family code of the "gemini voice" and "groq" servers. */
 export const FAMILY_CODE = 'e2e-family-code';
 /** Recognisable stand-ins for keys, so a test can prove they never reach the browser. */
-export const CANARY = { gemini: 'avt-canary-gemini', claude: 'avt-canary-claude' };
+export const CANARY = { gemini: 'avt-canary-gemini', claude: 'avt-canary-claude', groq: 'avt-canary-groq' };
 /** Calls allowed to run at once on the "providers" server. */
 export const AT_ONCE = { chat: 3, stt: 2, tts: 3 };
 
@@ -41,6 +45,8 @@ const NO_PROVIDERS = {
   AI_MAX_CONCURRENT: '', STT_MAX_CONCURRENT: '', TTS_MAX_CONCURRENT: '', QUEUE_WAIT_MS: '', ANIMATION_PLANNER: '',
   GEMINI_CHILD_APP_APPROVED: '', GEMINI_TEACHING_MODEL: '', GEMINI_STT_MODEL: '', GEMINI_STT_LIVE_MODEL: '', GEMINI_TTS_MODEL: '', GEMINI_TTS_VOICE: '',
   AZURE_SPEECH_ENABLED: '', ANTHROPIC_ENABLED: '', DATA_RETENTION_DAYS: '',
+  GROQ_API_KEY: '', GROQ_BASE_URL: '', GROQ_CHILD_APP_APPROVED: '', GROQ_CHILD_USE_REVIEW: '', GROQ_CHAT_MODEL: '', GROQ_FALLBACK_MODEL: '', GROQ_STT_MODEL: '', GROQ_STT_ACCURACY_MODEL: '',
+  GROQ_STT_ACCURACY_LANGUAGES: '', GROQ_TTS_ENABLED: '', GROQ_TTS_MODEL: '', GROQ_TTS_VOICE: '', GROQ_MAX_COMPLETION_TOKENS: '',
 };
 
 export default defineConfig({
@@ -52,7 +58,8 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: 'test-results/e2e.json' }]],
   use: { baseURL: MOCK_URL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }, testIgnore: /cross-browser|voice-activity|gemini|providers/ },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }, testIgnore: /cross-browser|voice-activity|gemini|providers|groq/ },
+    { name: 'groq', testMatch: /groq\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: GROQ_URL } },
     { name: 'gemini-voice', testMatch: /gemini-voice\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: GEMINI_VOICE_URL } },
     // One server whose request log is part of what is tested, so these run in order.
     { name: 'providers', testMatch: /providers\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: PROVIDERS_URL } },
@@ -114,6 +121,20 @@ export default defineConfig({
         ALLOW_ANONYMOUS_AI: '1', ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-unapproved',
       },
     },
+    { command: 'node tests/fakes/groq-fake.mjs 3296', url: `${FAKE_GROQ_URL}/__log`, reuseExistingServer: false },
+    {
+      command: 'npx next start -p 3207',
+      url: `${GROQ_URL}/api/status`,
+      reuseExistingServer: false,
+      env: {
+        // No provider is named: Groq is what the app chooses by itself.
+        ...NO_PROVIDERS, AVT_DIST_DIR: '.next-e2e', GROQ_API_KEY: CANARY.groq, GROQ_BASE_URL: `${FAKE_GROQ_URL}/openai/v1`, GROQ_TTS_ENABLED: 'true',
+        // Approvals for the local imitation only. Nothing reaches Groq.
+        GROQ_CHILD_APP_APPROVED: 'true', GROQ_CHILD_USE_REVIEW: 'local imitation only, no Groq calls', PRIVACY_APPROVED_PROVIDERS: 'groq', PAID_APPROVED_PROVIDERS: 'groq',
+        APP_ACCESS_CODE: FAMILY_CODE, ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-groq',
+        LIMIT_PER_MINUTE: '10000', LIMIT_PER_STUDENT_DAILY: '10000', LIMIT_PER_SESSION: '10000', LIMIT_DAILY_USD: '100', LIMIT_MONTHLY_USD: '1000',
+      },
+    },
     { command: 'node tests/fakes/gemini-fake.mjs 3297', url: `${FAKE_GEMINI_VOICE_URL}/__log`, reuseExistingServer: false },
     {
       command: 'npx next start -p 3204',
@@ -121,6 +142,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         ...NO_PROVIDERS, AVT_DIST_DIR: '.next-e2e', GEMINI_API_KEY: CANARY.gemini, GEMINI_BASE_URL: FAKE_GEMINI_VOICE_URL,
+        AI_PRIMARY_PROVIDER: 'gemini', STT_PROVIDER: 'gemini', TTS_PROVIDER: 'gemini',
         // Approvals for the local imitation only. Nothing reaches Google.
         GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'local imitation only, no Google calls', PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini',
         APP_ACCESS_CODE: FAMILY_CODE, ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-gemini-voice', LIMIT_DAILY_USD: '100', LIMIT_MONTHLY_USD: '1000',

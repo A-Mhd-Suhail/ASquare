@@ -9,7 +9,7 @@ import { findTopic } from '../curriculum';
 import { isUnrelated, offTopicReply, outputProblem, stepProblem, topicApproved } from './guard';
 import { isVagueDoubt, understand } from './intent';
 import { JsonObjectStream } from './json-stream';
-import { buildUserPrompt, SYSTEM_PROMPT } from './prompt';
+import { buildUserPrompt, systemPrompt } from './prompt';
 import type { ErrorCode, TeachEvent, TeachRequest } from './protocol';
 import type { ReplyCache, Settled } from './replies';
 import { redactPersonal, screenQuestion } from './safety';
@@ -39,6 +39,13 @@ const MAX_STEPS = { lesson: 14, doubt: 8 };
 const MAX_OUTPUT_TOKENS = 8_000;
 /** Calls one question may make to the primary provider, retries included. */
 const MAX_CALLS = 3;
+/**
+ * What is counted for an answer whose usage never arrived. Real lessons measured on
+ * Groq (1 December 2026) wrote up to 659 tokens, reasoning included, and a
+ * request held about 3.7 characters to the token. Both are rounded to count more.
+ */
+const CUT_OFF_OUTPUT_TOKENS = 700;
+const CHARS_PER_TOKEN = 3.5;
 /** A longer requested wait is not sat through: the child is told to come back. */
 const LONGEST_WAIT_MS = 8_000;
 
@@ -107,16 +114,18 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
     yield done();
     return;
   }
-  // A vague "why?" is better answered by the AI, which sees the whole lesson.
-  const preferAI = deps.provider !== null && (deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
+  // A vague "why?" is better answered by the AI, which sees the whole lesson. Built-in
+  // lessons and questions are English, so other languages go to the AI as well.
+  const english = request.language === 'en';
+  const preferAI = deps.provider !== null && (!english || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
 
   if (intent.kind === 'builtin' && !preferAI) {
-    yield* builtin(intent.lesson);
+    yield* builtin(intent.lesson, request.language);
     await note(deps.ledger.recordBuiltin(request.studentRef, Date.now() - started));
     yield done({ firstStepMs: Date.now() - started });
     return;
   }
-  if (intent.kind === 'clarify') {
+  if (intent.kind === 'clarify' && (english || !preferAI)) {
     yield { type: 'clarify', question: intent.question, options: intent.options };
     yield done();
     return;
@@ -125,13 +134,17 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
   // From here on the AI teacher is needed. A built-in lesson stands in if it cannot be used.
   const fallback = intent.kind === 'builtin' ? intent.lesson : null;
   function* instead(error: TeachEvent): Generator<TeachEvent> {
-    if (fallback) yield* builtin(fallback);
+    if (fallback) yield* builtin(fallback, request.language);
     else yield error;
     yield done();
   }
   const primary = deps.provider;
   if (!primary) {
-    yield* instead(fail('ai_not_configured', 'This question needs the AI teacher, which is not set up yet. Letters, counting, sums, shapes and fractions work without it. A grown-up can finish the setup in the Parent area.', false));
+    // With the key in place, only a grown-up's approval is what is left: say so.
+    const why = deps.config.ai.blocked.length && !deps.config.ai.missing.length
+      ? 'The AI teacher is switched off until a grown-up approves it. The Parent area shows what is still needed.'
+      : 'This question needs the AI teacher, which is not set up yet. A grown-up can finish the setup in the Parent area.';
+    yield* instead(fail('ai_not_configured', `${why} Letters, counting, sums, shapes and fractions work without it.`, false));
     return;
   }
   if (!(await deps.authorise())) {
@@ -222,8 +235,10 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
     try {
       while (!replied) {
         const usingPrimary = provider === primary;
-        if (usingPrimary) {
-          if (primaryCalls >= MAX_CALLS) break;
+        // A second model of the same service counts against the same caps.
+        const sameService = provider.id === primary.id;
+        if (usingPrimary && primaryCalls >= MAX_CALLS) break;
+        if (sameService) {
           const counted = await deps.ledger.countCall(deps.config.callCaps);
           if (counted !== 'ok') throw new AIError(counted === 'daily' ? 'quota_exhausted' : 'rate_limited', `The ${counted} call cap set for this server is reached.`, { local: true });
           primaryCalls++;
@@ -236,6 +251,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
           localDrawing: deps.config.animationPlanner === 'local',
         });
         rejected = [];
+        const system = systemPrompt(provider.replyRules);
         let attemptInput = 0;
         let attemptOutput = 0;
         let attemptChars = 0;
@@ -250,7 +266,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
         if (deps.consent && !(await deps.consent(provider.id, true))) throw new AIError('unavailable', 'Permission to use this provider was withdrawn.', { local: true });
         try {
           arm();
-          for await (const chunk of provider.stream({ system: SYSTEM_PROMPT, prompt, maxTokens: MAX_OUTPUT_TOKENS, signal: AbortSignal.any([deps.signal, timeout.signal]) })) {
+          for await (const chunk of provider.stream({ system, prompt, maxTokens: MAX_OUTPUT_TOKENS, signal: AbortSignal.any([deps.signal, timeout.signal]) })) {
             arm();
             if (chunk.type === 'usage') {
               attemptInput = chunk.inputTokens;
@@ -260,6 +276,8 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
             firstTokenMs ??= Date.now() - started;
             attemptChars += chunk.text.length;
             for (const object of parser.push(chunk.text)) {
+              // A whole answer can arrive at once: nothing more is shown after an interruption.
+              if (deps.signal.aborted) break;
               const value = object as Record<string, unknown>;
               // The words of this reply are the app's own, whatever else the model wrote.
               if (value.offTopic === true && steps === 0 && !replied) {
@@ -307,17 +325,26 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
           else throw error;
         } finally {
           clearTimeout(timer);
-          // A cut-off stream never reports final usage, so estimate it.
-          const output = attemptOutput || Math.ceil(attemptChars / 4);
+          // A cut-off stream never reports final usage, so estimate it. Once the answer
+          // starts, or the request is dropped by us (an interruption or a time limit),
+          // the service may have read it all and written an answer, reasoning included.
+          const cutOff = attemptChars > 0 || deps.signal.aborted || timeout.signal.aborted;
+          const output = attemptOutput || (cutOff ? Math.max(CUT_OFF_OUTPUT_TOKENS, Math.ceil(attemptChars / CHARS_PER_TOKEN)) : 0);
+          const input = attemptInput || (cutOff ? Math.ceil((system.length + prompt.length) / CHARS_PER_TOKEN) : 0);
           outputChars += attemptChars;
-          inputTokens += attemptInput;
+          inputTokens += input;
           outputTokens += output;
-          if (usingPrimary) await note(deps.ledger.recordProvider({ inputTokens: attemptInput, outputTokens: output }));
+          if (sameService) await note(deps.ledger.recordProvider({ inputTokens: input, outputTokens: output }));
         }
         if (deps.signal.aborted) return;
         if (!failure) {
-          // One more try, only if nothing at all could be shown.
-          if (!replied && ++unreadable >= 2) break;
+          // One more try, only if nothing at all could be shown, then the second model of the same service.
+          if (!replied && ++unreadable >= 2) {
+            if (!usingPrimary || deps.backup?.id !== primary.id) break;
+            if (deps.consent && !(await deps.consent(deps.backup.id, false))) break;
+            provider = deps.backup;
+            unreadable = 1;
+          }
           continue;
         }
 
@@ -334,8 +361,10 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
           if (deps.signal.aborted) return;
           continue;
         }
-        // The backup covers outages only. It never gets around a quota, a limit or a refusal.
-        if (!replied && usingPrimary && deps.backup && (failure.kind === 'unavailable' || failure.kind === 'timeout') && (!deps.consent || await deps.consent(deps.backup.id, false))) {
+        // The backup covers outages, and a missing model of the same service. It never gets around a quota, a limit or a refusal.
+        const outage = failure.kind === 'unavailable' || failure.kind === 'timeout' || (failure.kind === 'model_unavailable' && deps.backup?.id === primary.id);
+        if (!replied && usingPrimary && deps.backup && outage && !failure.local && (!deps.consent || await deps.consent(deps.backup.id, false))) {
+          if (failure.kind === 'model_unavailable') deps.onProblem?.(failure.message);
           console.error(`Primary AI unavailable, using the backup: ${failure.message}`);
           provider = deps.backup;
           continue;
@@ -409,8 +438,16 @@ function* offTopic(language: TeachRequest['language'], titled = false): Generato
   yield { type: 'step', step: { say: offTopicReply(language), actions: [{ do: 'show', id: 'safety', visual: { kind: 'note', text: 'Back to our lesson', style: 'heading' } }] } };
 }
 
+/** Said before an English lesson shown to someone who chose another language. */
+const ENGLISH_ONLY: Partial<Record<TeachRequest['language'], string>> = {
+  ta: 'இந்தப் பாடம் ஆங்கிலத்தில் மட்டுமே உள்ளது. (This lesson is in English only.)',
+  te: 'ఈ పాఠం ఇంగ్లీష్‌లో మాత్రమే ఉంది. (This lesson is in English only.)',
+};
+
 /** Built-in lessons pass through the same validation as AI output. */
-function* builtin(lesson: { title: string; steps: unknown[] }): Generator<TeachEvent> {
+function* builtin(lesson: { title: string; steps: unknown[] }, language: TeachRequest['language']): Generator<TeachEvent> {
+  const warning = ENGLISH_ONLY[language];
+  if (warning) yield { type: 'notice', message: warning };
   yield { type: 'meta', source: 'builtin', title: lesson.title };
   const section: SectionIndex = new Map();
   for (const raw of lesson.steps) {

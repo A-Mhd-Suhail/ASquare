@@ -6,7 +6,7 @@ import { Suspense, useState } from 'react';
 import { SiteHeader } from '@/components/ui/SiteHeader';
 import { useLearner } from '@/lib/client/learner';
 import { CURRICULUM, SOURCES, type SubjectId } from '@/lib/curriculum';
-import { GRADE_IDS, GRADES, isGradeId, type GradeId } from '@/lib/grades';
+import { CLASS_IDS, GRADES, isGradeId, type GradeId } from '@/lib/grades';
 import { understand } from '@/lib/teaching/intent';
 
 function Explorer() {
@@ -15,7 +15,7 @@ function Explorer() {
   const [chosenGrade, setGrade] = useState<GradeId | null>(() => { const g = params.get('grade'); return isGradeId(g) ? g : null; });
   const [chosenSubject, setSubject] = useState<SubjectId | null>(() => params.get('subject') as SubjectId | null);
   if (!ready) return <p role="status">Loading…</p>;
-  const grade = chosenGrade ?? profile?.grade ?? 'prek';
+  const grade = chosenGrade ?? profile?.grade ?? 'c1';
   const curriculum = CURRICULUM[grade];
   const subject = curriculum.subjects.find((s) => s.id === chosenSubject) ?? curriculum.subjects[0];
   const otherClass = profile && profile.grade !== grade;
@@ -24,7 +24,7 @@ function Explorer() {
     <div className="space-y-6">
       <h1 className="text-3xl font-bold">Lessons by class</h1>
       <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
-        {GRADE_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} className={`btn ${g === grade ? 'btn-primary' : 'btn-quiet'}`} onClick={() => setGrade(g)}>{GRADES[g].label}</button>)}
+        {CLASS_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} className={`btn ${g === grade ? 'btn-primary' : 'btn-quiet'}`} onClick={() => setGrade(g)}>{GRADES[g].label}</button>)}
       </div>
       <div role="group" aria-label="Subject" className="flex flex-wrap gap-2 border-b border-line pb-3">
         {curriculum.subjects.map((s) => <button key={s.id} type="button" aria-pressed={s.id === subject.id} className="rounded-lg px-4 py-2 font-bold aria-pressed:bg-marigold-soft" onClick={() => setSubject(s.id)}>{s.title}</button>)}

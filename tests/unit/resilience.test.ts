@@ -274,10 +274,10 @@ describe('the backup provider', () => {
 });
 
 describe('other languages', () => {
-  it('lets the teacher reply in the language the child uses, and protects distressed children in any language', async () => {
+  it('lets the teacher reply only in the learner’s chosen language, and protects distressed children in any language', async () => {
     const ai = scripted('gemini', GOOD);
-    await ask(world().deps(ai.provider), 'ஏன் மழை பெய்கிறது?');
-    expect(ai.calls[0]).toContain('unless the child writes in another Indian language or asks for one');
+    await ask(world().deps(ai.provider), 'ஏன் மழை பெய்கிறது?', { language: 'ta' });
+    expect(ai.calls[0]).toContain('Reply only in Tamil');
     const { SYSTEM_PROMPT } = await import('@/lib/teaching/prompt');
     expect(SYSTEM_PROMPT).toContain('Childline on 1098');
     expect(SYSTEM_PROMPT).toContain('in any language');

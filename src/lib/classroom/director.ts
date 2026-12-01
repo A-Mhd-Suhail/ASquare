@@ -1,6 +1,6 @@
 import { describeBoard } from '../scene/reduce';
 import type { GradeId } from '../grades';
-import type { LanguageId } from '../languages';
+import { asLanguage, type LanguageId } from '../languages';
 import type { SubjectId } from '../curriculum/types';
 import type { TeachEvent, TeachRequestInput } from '../teaching/protocol';
 import { systemClock, timerHandle, type Animator, type Clock, type Narrator, type PlaybackHandle, type TeachStream } from './ports';
@@ -33,9 +33,30 @@ interface Run {
   next: () => void;
 }
 
-const RETURN_LINE = 'Now, let us go back to our lesson.';
-const RETURN_TO_DOUBT_LINE = 'Now, back to your earlier question.';
-const PRAISE = ['Yes, that is right. Well done!', 'Correct! Good thinking.', 'Yes! You got it.'];
+/** What the teacher says between the AI's own sentences. Tamil and Telugu await a native speaker's check. */
+const ENGLISH_WORDS = {
+  back: 'Now, let us go back to our lesson.',
+  backToQuestion: 'Now, back to your earlier question.',
+  praise: ['Yes, that is right. Well done!', 'Correct! Good thinking.', 'Yes! You got it.'],
+  answerIs: (answer: string) => `Good trying. The answer is ${answer}. We will keep practising.`,
+  tryAgain: (hint?: string) => `Good try. ${hint ?? 'Look at the board and try once more.'}`,
+};
+const WORDS: Partial<Record<LanguageId, typeof ENGLISH_WORDS>> = {
+  ta: {
+    back: 'இப்போது, நம் பாடத்துக்குத் திரும்புவோம்.',
+    backToQuestion: 'இப்போது, உன் முந்தைய கேள்விக்குத் திரும்புவோம்.',
+    praise: ['ஆமாம், சரியான பதில். நன்று!', 'சரி! நன்றாக யோசித்தாய்.', 'ஆமாம்! சரியாகச் சொன்னாய்.'],
+    answerIs: (answer) => `நல்ல முயற்சி. சரியான பதில் ${answer}. நாம் தொடர்ந்து பயிற்சி செய்வோம்.`,
+    tryAgain: (hint) => `நல்ல முயற்சி. ${hint ?? 'பலகையைப் பார்த்து மீண்டும் முயற்சி செய்.'}`,
+  },
+  te: {
+    back: 'ఇప్పుడు, మన పాఠానికి తిరిగి వెళ్దాం.',
+    backToQuestion: 'ఇప్పుడు, నీ ముందటి ప్రశ్నకు తిరిగి వెళ్దాం.',
+    praise: ['అవును, సరైన సమాధానం. శభాష్!', 'సరిగ్గా చెప్పావు! బాగా ఆలోచించావు.', 'అవును! నీకు అర్థమైంది.'],
+    answerIs: (answer) => `మంచి ప్రయత్నం. సరైన సమాధానం ${answer}. మనం సాధన చేద్దాం.`,
+    tryAgain: (hint) => `మంచి ప్రయత్నం. ${hint ?? 'బోర్డు చూసి మళ్ళీ ప్రయత్నించు.'}`,
+  },
+};
 
 /**
  * Owns the lesson. It decides what plays, keeps every suspended section exactly
@@ -153,7 +174,7 @@ export class Director {
     }
     return {
       grade: this.options.grade,
-      language: this.options.language ?? 'en',
+      language: asLanguage(this.options.language),
       subjects: this.options.subjects,
       mode: track.kind,
       message: track.request.slice(0, 500),
@@ -344,7 +365,7 @@ export class Director {
     this.update({ stack });
     const parent = this.active();
     if (!parent) return this.update({ phase: 'finished' });
-    const line = parent.kind === 'lesson' ? RETURN_LINE : RETURN_TO_DOUBT_LINE;
+    const line = parent.kind === 'lesson' ? this.words.back : this.words.backToQuestion;
     this.update({ phase: 'returning', caption: line });
     this.transition = this.startRun(parent.id, [this.options.narrator.speak(line)], () => this.continueTrack(parent.id));
   }
@@ -432,10 +453,10 @@ export class Director {
     const attempts = track.check.attempts + 1;
     const resolved = correct || attempts >= 2;
     const feedback = correct
-      ? PRAISE[(attempts + track.check.stepIndex) % PRAISE.length]
+      ? this.words.praise[(attempts + track.check.stepIndex) % this.words.praise.length]
       : resolved
-        ? `Good trying. The answer is ${check.choices[check.answerIndex]}. We will keep practising.`
-        : `Good try. ${check.hint ?? 'Look at the board and try once more.'}`;
+        ? this.words.answerIs(check.choices[check.answerIndex])
+        : this.words.tryAgain(check.hint);
     const updated = this.patchTrack(track.id, { check: { ...track.check, attempts, resolved, chosen: choice, correct, feedback } })!;
     // Progress records how the child did on the first try.
     if (attempts === 1) this.options.onCheck?.({ track: updated, correct, attempts });
@@ -515,6 +536,11 @@ export class Director {
     this.update({ phase: 'preparing', caption: '' });
     void this.consume(track.id);
   }
+
+  /** Questions asked from now on are answered in this language. */
+  setLanguage(language: LanguageId) { this.options.language = language; }
+
+  private get words() { return WORDS[this.options.language ?? 'en'] ?? ENGLISH_WORDS; }
 
   setNarrator(narrator: Narrator) {
     // Mutated in place so getters on the options object keep working.

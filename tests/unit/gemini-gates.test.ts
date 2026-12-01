@@ -1,17 +1,19 @@
 /**
- * Gemini is the planned primary provider for all three AI tasks, and stays off
- * until children's use is permitted. Azure and Claude stay off until switched on.
+ * Gemini can be chosen for all three AI tasks, and stays off until children's use
+ * is permitted. Azure and Claude stay off until switched on. (Groq, the planned
+ * provider, is covered by groq-gates.test.ts.)
  */
 import { describe, expect, it } from 'vitest';
 import { createBackupProvider, createProvider, readConfig } from '@/lib/server/config';
 
 const approve = (vendor: string) => ({ PRIVACY_APPROVED_PROVIDERS: vendor, PAID_APPROVED_PROVIDERS: vendor });
 const PERMISSION = 'Google letter ref ABC-123 dated 2027-01-12';
-const permitted = { GEMINI_API_KEY: 'g', GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: PERMISSION, ...approve('gemini') };
+const chosen = { AI_PRIMARY_PROVIDER: 'gemini', STT_PROVIDER: 'gemini', TTS_PROVIDER: 'gemini' };
+const permitted = { ...chosen, GEMINI_API_KEY: 'g', GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: PERMISSION, ...approve('gemini') };
 
-describe('Gemini is the planned provider', () => {
-  it('is chosen for teaching, listening and speaking, with the documented model IDs, and is off', () => {
-    const config = readConfig({});
+describe('Gemini, when chosen', () => {
+  it('serves teaching, listening and speaking, with the documented model IDs, and is off', () => {
+    const config = readConfig(chosen);
     expect(config.ai).toMatchObject({ requested: 'gemini', provider: null });
     expect(config.voice.stt.requested).toBe('gemini');
     expect(config.voice.tts.requested).toBe('gemini');
@@ -28,7 +30,7 @@ describe('Gemini is the planned provider', () => {
   });
 
   it('stays off for every task when only a key is present', () => {
-    const config = readConfig({ GEMINI_API_KEY: 'g' });
+    const config = readConfig({ ...chosen, GEMINI_API_KEY: 'g' });
     expect([config.ai.provider, config.stt, config.tts]).toEqual([null, null, null]);
     for (const reasons of [config.ai.blocked, config.voice.stt.blocked, config.voice.tts.blocked]) {
       expect(reasons.join(' ')).toContain('GEMINI_CHILD_APP_APPROVED');
@@ -41,7 +43,7 @@ describe('Gemini is the planned provider', () => {
     ['the written record alone', { GEMINI_CHILD_USE_PERMISSION: PERMISSION }],
     ['a switch with a bare yes as the record', { GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'yes' }],
   ])('is not opened by %s, even with privacy and spending approval', (_, settings) => {
-    const config = readConfig({ GEMINI_API_KEY: 'g', ...approve('gemini'), ...settings });
+    const config = readConfig({ ...chosen, GEMINI_API_KEY: 'g', ...approve('gemini'), ...settings });
     expect([config.ai.provider, config.stt, config.tts]).toEqual([null, null, null]);
   });
 

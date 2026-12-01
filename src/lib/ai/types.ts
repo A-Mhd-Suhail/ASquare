@@ -30,12 +30,14 @@ export class AIError extends Error {
   }
 }
 
-export type ProviderId = 'gemini' | 'anthropic' | 'openai-compatible' | 'mock';
+export type ProviderId = 'groq' | 'gemini' | 'anthropic' | 'openai-compatible' | 'mock';
 
 /** Replaceable AI vendor adapter. The rest of the app only knows this interface. */
 export interface AIProvider {
   readonly id: ProviderId;
   readonly model: string;
+  /** Instructions this model needs beyond the app's own for its replies to arrive. */
+  readonly replyRules?: string;
   /** Makes at most one request to the service per call. Retrying is the engine's decision. */
   stream(request: AIRequest): AsyncIterable<AIChunk>;
   /** Confirms the key and model without generating anything, where the service allows it. */

@@ -7,8 +7,8 @@ const readConfig = (env: Env) => read({ ...APPROVED, ...env });
 const gemini = (env: Env) => readConfig({ AI_PRIMARY_PROVIDER: 'gemini', ...env });
 
 describe('choosing the AI provider', () => {
-  it('plans on Gemini unless told otherwise, and says what is missing', () => {
-    expect(readConfig({}).ai).toMatchObject({ requested: 'gemini', provider: null, missing: ['GEMINI_API_KEY'] });
+  it('plans on Groq unless told otherwise, and says what is missing', () => {
+    expect(readConfig({}).ai).toMatchObject({ requested: 'groq', provider: null, missing: ['GROQ_API_KEY'] });
     expect(readConfig({ AI_PRIMARY_PROVIDER: 'none' }).ai).toMatchObject({ provider: null, missing: ['AI_PRIMARY_PROVIDER'] });
     const config = gemini({});
     expect(config.ai).toMatchObject({ provider: null, model: 'gemini-3.8-flash', missing: ['GEMINI_API_KEY'] });

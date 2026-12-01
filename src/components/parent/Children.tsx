@@ -6,7 +6,7 @@ import { ProgressSummary } from '@/components/ui/ProgressSummary';
 import { SessionList } from '@/components/ui/SessionList';
 import { useLearner } from '@/lib/client/learner';
 import { useLearningData } from '@/lib/client/useLearningData';
-import { GRADE_IDS, GRADES, type GradeId } from '@/lib/grades';
+import { CLASS_IDS, GRADES, type GradeId } from '@/lib/grades';
 import { CURRICULUM } from '@/lib/curriculum';
 
 type Pending = { id: string; action: 'delete' | 'history' } | null;
@@ -33,7 +33,7 @@ export function Children() {
               <div className="min-w-0 flex-1"><h2 className="text-lg font-bold">{p.nickname}</h2><p className="text-sm text-soft">Voice questions {p.voiceInput ? 'allowed' : 'off'}</p></div>
               <label className="flex items-center gap-2">Class
                 <select className="field w-auto" value={p.grade} onChange={(e) => void guard(() => { const grade = e.target.value as GradeId; return save({ ...p, grade, subjects: CURRICULUM[grade].subjects.map((s) => s.id) }); })}>
-                  {GRADE_IDS.map((g) => <option key={g} value={g}>{GRADES[g].label}</option>)}
+                  {CLASS_IDS.map((g) => <option key={g} value={g}>{GRADES[g].label}</option>)}
                 </select>
               </label>
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={p.voiceInput} onChange={(e) => void guard(() => save({ ...p, voiceInput: e.target.checked }))} /> Voice</label>

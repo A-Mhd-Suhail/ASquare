@@ -9,7 +9,7 @@ const claude = { AI_PRIMARY_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'a', ANTHR
 describe('external AI is off until approved', () => {
   it('uses no AI service by default, even when keys are present', () => {
     const config = readConfig({ GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a', SARVAM_API_KEY: 's', AZURE_SPEECH_KEY: 'z' });
-    expect(config.ai).toMatchObject({ requested: 'gemini', provider: null });
+    expect(config.ai).toMatchObject({ requested: 'groq', provider: null });
     expect(createProvider(config)).toBeNull();
     expect(createBackupProvider(config)).toBeNull();
     expect(config.stt).toBeNull();

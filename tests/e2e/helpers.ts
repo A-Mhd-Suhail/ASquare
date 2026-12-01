@@ -37,6 +37,7 @@ export function speechDoubles() {
   w.__speech = log;
 
   class Recognition {
+    onstart: (() => void) | null = null;
     onresult: ((e: unknown) => void) | null = null;
     onerror: ((e: { error: string }) => void) | null = null;
     onend: (() => void) | null = null;
@@ -45,6 +46,7 @@ export function speechDoubles() {
     start() {
       const heard = (w.__heard as string | undefined) ?? '';
       const failure = w.__micError as string | undefined;
+      setTimeout(() => this.onstart?.(), 20);
       this.timer = setTimeout(() => {
         if (failure) this.onerror?.({ error: failure });
         else if (!heard) this.onerror?.({ error: 'no-speech' });

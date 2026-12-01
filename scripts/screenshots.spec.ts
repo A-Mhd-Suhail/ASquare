@@ -1,6 +1,6 @@
 /** Captures screens for visual review. Not part of the test suite. */
 import { test } from '@playwright/test';
-import { GEMINI_VOICE_URL } from '../playwright.config';
+import { GROQ_URL } from '../playwright.config';
 import { ask, open, withLearners } from '../tests/e2e/helpers';
 
 const dir = 'docs/screenshots';
@@ -36,8 +36,8 @@ test('screens', async ({ page, browser }) => {
   await open(phone, 'Teach me numbers from 1 to 10'); await skipTo(phone, 4); await shot(phone, '11-phone-classroom');
   await phone.goto('/dashboard'); await phone.waitForTimeout(500); await shot(phone, '12-phone-dashboard');
 
-  // The parent's screens, on the server where Gemini is set up against a local imitation.
-  const parent = await browser.newPage({ viewport: { width: 1280, height: 800 }, baseURL: GEMINI_VOICE_URL });
+  // The parent's screens, on the server where Groq is set up against a local imitation.
+  const parent = await browser.newPage({ viewport: { width: 1280, height: 800 }, baseURL: GROQ_URL });
   await withLearners(parent, [{ grade: 'c3', nickname: 'Meena' }]);
   await parent.goto('/parent?tab=privacy');
   await parent.getByLabel('PIN', { exact: true }).fill('2468');

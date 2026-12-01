@@ -7,8 +7,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-const SECRETS = ['GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'AZURE_SPEECH_KEY', 'SARVAM_API_KEY', 'AI_API_KEY', 'STT_API_KEY', 'TTS_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_ACCESS_CODE', 'ADMIN_PASSCODE', 'APP_SECRET'];
-const REDIRECTS = ['GEMINI_BASE_URL', 'ANTHROPIC_BASE_URL', 'SARVAM_BASE_URL', 'AZURE_SPEECH_TTS_URL'];
+const SECRETS = ['GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'AZURE_SPEECH_KEY', 'SARVAM_API_KEY', 'AI_API_KEY', 'STT_API_KEY', 'TTS_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_ACCESS_CODE', 'ADMIN_PASSCODE', 'APP_SECRET', 'GROQ_API_KEY'];
+const REDIRECTS = ['GEMINI_BASE_URL', 'ANTHROPIC_BASE_URL', 'GROQ_BASE_URL', 'SARVAM_BASE_URL', 'AZURE_SPEECH_TTS_URL'];
+const LIMITS = ['LIMIT_DAILY_USD', 'LIMIT_MONTHLY_USD', 'LIMIT_DAILY_REQUESTS', 'LIMIT_PER_STUDENT_DAILY', 'LIMIT_PER_SESSION', 'LIMIT_PER_MINUTE', 'LIMIT_DAILY_STT_MINUTES', 'LIMIT_DAILY_TTS_CHARS', 'GROQ_MAX_COMPLETION_TOKENS'];
+const AI_PROVIDERS = ['groq', 'gemini', 'anthropic', 'openai-compatible', 'none', 'mock'];
+const SPEECH_PROVIDERS = ['groq', 'gemini', 'azure', 'sarvam', 'openai-compatible', 'none'];
 
 export function checkSettings(env) {
   const results = [];
@@ -26,6 +29,13 @@ export function checkSettings(env) {
   check(!on('ALLOW_ANONYMOUS_AI'), 'ALLOW_ANONYMOUS_AI is off, so strangers cannot spend money.');
   const redirected = REDIRECTS.filter((k) => value(k));
   check(!redirected.length, redirected.length ? `Remove ${redirected.join(', ')}: provider addresses are redirected.` : 'No provider address is redirected.');
+  check(!on('GROQ_CHILD_APP_APPROVED') || value('GROQ_CHILD_USE_REVIEW').length >= 12, 'GROQ_CHILD_APP_APPROVED is only on with a written review in GROQ_CHILD_USE_REVIEW of at least 12 characters.');
+  if (on('GROQ_TTS_ENABLED')) results.push({ level: 'warn', message: 'Groq speech is a preview model and English only: check that children hear what the app says before use.' });
+  const badLimits = LIMITS.filter((k) => value(k) && !(Number.isFinite(Number(value(k))) && Number(value(k)) >= 0));
+  check(!badLimits.length, badLimits.length ? `These limits must be numbers of 0 or more: ${badLimits.join(', ')}.` : 'Every limit is a number of 0 or more.');
+  const badProviders = [['AI_PRIMARY_PROVIDER', AI_PROVIDERS], ['STT_PROVIDER', SPEECH_PROVIDERS], ['TTS_PROVIDER', SPEECH_PROVIDERS]]
+    .filter(([k, allowed]) => value(k) && !allowed.includes(value(k))).map(([k]) => k);
+  check(!badProviders.length, badProviders.length ? `These providers are not supported: ${badProviders.join(', ')}.` : 'Every provider setting names a supported provider.');
   check(!on('GEMINI_CHILD_APP_APPROVED') || value('GEMINI_CHILD_USE_PERMISSION').length >= 12, 'GEMINI_CHILD_APP_APPROVED is only on with a written record in GEMINI_CHILD_USE_PERMISSION.');
   const data = value('AVT_DATA_DIR');
   check(Boolean(data) && !data.startsWith('/tmp'), 'AVT_DATA_DIR names a folder that survives restarts (usage and permission records).');

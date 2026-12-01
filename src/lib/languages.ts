@@ -1,10 +1,11 @@
+/** Every language the speech adapters know about. */
+export type LanguageId = 'en' | 'hi' | 'ta' | 'te' | 'kn' | 'ml' | 'mr' | 'bn' | 'gu' | 'pa' | 'or';
+
 /**
- * The languages a learner can choose. These are the ones both Azure and Sarvam
- * list for listening and speaking (checked 1 December 2026). Built-in lessons
- * and the app's own screens are in English only.
+ * The languages a learner can choose. Built-in lessons and the app's own screens
+ * are in English only.
  */
-export const LANGUAGE_IDS = ['en', 'hi', 'ta', 'te', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa', 'or'] as const;
-export type LanguageId = (typeof LANGUAGE_IDS)[number];
+export const LANGUAGE_IDS = ['en', 'ta', 'te'] as const satisfies readonly LanguageId[];
 
 export const LANGUAGES: Record<LanguageId, { name: string; own: string; azureVoice: string }> = {
   en: { name: 'English', own: 'English', azureVoice: 'en-IN-NeerjaNeural' },
@@ -20,7 +21,7 @@ export const LANGUAGES: Record<LanguageId, { name: string; own: string; azureVoi
   or: { name: 'Odia', own: 'ଓଡ଼ିଆ', azureVoice: 'or-IN-SubhasiniNeural' },
 };
 
-/** Anything unknown, including data saved before languages could be chosen, is English. */
-export const asLanguage = (value: unknown): LanguageId => (LANGUAGE_IDS.includes(value as LanguageId) ? (value as LanguageId) : 'en');
+/** Anything not offered, including data saved before languages could be chosen, is English. */
+export const asLanguage = (value: unknown) => LANGUAGE_IDS.find((id) => id === value) ?? 'en';
 
 export const languageTag = (id: LanguageId) => `${id}-IN`;

@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { SUBJECT_IDS } from '../curriculum/types';
-import { GRADE_IDS } from '../grades';
+import { asClass, GRADE_IDS } from '../grades';
 import { LANGUAGE_IDS } from '../languages';
 import { FocusSchema, StepSchema } from '../scene/schema';
 
 /** What the browser sends. The server keeps no lesson state between requests. */
 export const TeachRequestSchema = z.object({
-  grade: z.enum(GRADE_IDS),
+  grade: z.enum(GRADE_IDS).transform(asClass),
   language: z.enum(LANGUAGE_IDS).default('en'),
   mode: z.enum(['lesson', 'doubt']),
   message: z.string().trim().min(1).max(500),

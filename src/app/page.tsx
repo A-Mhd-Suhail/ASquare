@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { LiveDemo } from '@/components/landing/LiveDemo';
 import { Logo } from '@/components/ui/SiteHeader';
-import { GRADE_IDS, GRADES } from '@/lib/grades';
+import { CLASS_IDS, GRADES } from '@/lib/grades';
 
 const FLOW = [
   ['Ask', 'Type or say what you want to learn, or what is puzzling you.'],
@@ -26,7 +26,7 @@ export default function Home() {
         <section className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-16">
           <div className="lg:pt-8">
             <h1 className="ruled py-2 text-4xl font-bold sm:text-5xl lg:text-[3.4rem]">A teacher who stops when you ask why</h1>
-            <p className="mt-6 max-w-xl text-xl text-soft">AI Visual Teacher teaches Pre-KG to Class 5 on a living chalkboard. It speaks, draws and answers doubts in the middle of a lesson, then picks up where it left off.</p>
+            <p className="mt-6 max-w-xl text-xl text-soft">AI Visual Teacher teaches Classes 1 to 5 on a living chalkboard. It speaks, draws and answers doubts in the middle of a lesson, then picks up where it left off.</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/onboarding" className="btn btn-sun !px-7 !text-lg">Start learning</Link>
               <Link href="/curriculum" className="btn btn-quiet !text-lg">See the lessons</Link>
@@ -58,7 +58,7 @@ export default function Home() {
           <div>
             <h2 className="text-3xl font-bold">Classes we teach</h2>
             <ul className="mt-4 flex flex-wrap gap-3">
-              {GRADE_IDS.map((g) => <li key={g} className="rounded-xl border border-line bg-surface px-5 py-3 font-display font-bold">{GRADES[g].label}</li>)}
+              {CLASS_IDS.map((g) => <li key={g} className="rounded-xl border border-line bg-surface px-5 py-3 font-display font-bold">{GRADES[g].label}</li>)}
             </ul>
             <p className="mt-4 max-w-lg text-soft">Organised around the National Curriculum Framework and NCERT learning outcomes, with CBSE as the starting point. State board syllabuses are not covered yet.</p>
           </div>

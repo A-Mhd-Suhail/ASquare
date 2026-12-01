@@ -2,25 +2,89 @@
 
 Checked against official pages on **1 December 2026** unless marked otherwise. Terms and prices change: read the linked pages again before relying on them. This is engineering research, not legal advice.
 
-**Status: no outside AI or speech service is switched on, and none has been tested with a real account.** Every cloud adapter has been tested only against a local imitation of its documented interface.
+**Status: no outside AI or speech service is switched on.** Groq teaching and transcription had a first live test on 1 December 2026 ([LIVE-GROQ-TEST.md](LIVE-GROQ-TEST.md)); every other cloud adapter, and Groq speech, has been tested only against a local imitation of its documented interface.
 
 ## The planned setup
 
-| Task | Planned (Gemini) | Setting | Kept for later | Tested with the real service? |
+| Task | Planned | Setting | Kept for later | Tested with the real service? |
 |---|---|---|---|---|
-| Teaching: explanations, doubts, lesson plans, drawing instructions | `gemini-3.8-flash` | `GEMINI_TEACHING_MODEL` | Claude, a server you host | No |
-| Speech to text | `gemini-3.5-transcribe` | `GEMINI_STT_MODEL` | Azure, Sarvam, a server you host | No |
-| Text to speech | `gemini-3.8-flash-lite-tts`; `gemini-3.8-flash-tts` for higher quality | `GEMINI_TTS_MODEL` | Voices on the device (free), Azure, Sarvam | No (device voices: yes, on one Mac) |
+| Teaching: explanations, doubts, drawing instructions | Groq, `openai/gpt-oss-120b` (lower cost: `openai/gpt-oss-20b`) | `AI_PRIMARY_PROVIDER`, `GROQ_CHAT_MODEL` | Gemini, Claude, a server you host | No |
+| Speech to text | Groq, `whisper-large-v3-turbo`; `whisper-large-v3` for chosen languages | `STT_PROVIDER`, `GROQ_STT_MODEL`, `GROQ_STT_ACCURACY_MODEL`, `GROQ_STT_ACCURACY_LANGUAGES` | Gemini, Azure, Sarvam, a server you host | No |
+| Text to speech | **Voices on the device** (free), in English, Tamil, Hindi, Telugu and others the device has | `TTS_PROVIDER` empty | Gemini, Azure, Sarvam; Groq English voice (experimental) | Device voices: yes, on one Mac |
 | Animation | The app's own validator and board; the model only suggests drawings | `ANIMATION_PLANNER` | local drawing planner | Local code, tested |
 | Interruption: pause, save, answer, resume | The app's own code, no model | none | | Local code, tested |
 
-No video or image generation is used. Drawing instructions are data checked against a fixed list; nothing from a model is run as code.
+No video or image generation is used. Drawing instructions are data checked against a fixed list; nothing from a model is run as code. Teaching, lesson and animation code do not know which provider is in use.
+
+## Groq
+
+### What the app requires before any request reaches Groq
+
+All of these, or nothing is sent:
+
+1. `GROQ_API_KEY`
+2. `GROQ_CHILD_APP_APPROVED=true`
+3. `GROQ_CHILD_USE_REVIEW`: who reviewed Groq's terms and your duties towards children, and when (a bare "yes" is refused)
+4. `groq` in `PRIVACY_APPROVED_PROVIDERS`
+5. `groq` in `PAID_APPROVED_PROVIDERS`
+6. a parent's permission for that child, in the app
+
+Points 2 and 3 are a record you make. **The app cannot verify it.** Pointing the "OpenAI compatible" setting at a Groq, Google or Anthropic address applies that vendor's own rules, so they cannot be passed by under another name.
+
+### What Groq's terms say
+
+| Topic | What was read | Source |
+|---|---|---|
+| Account holder | Must be 18 or older. The services are "not for consumer use" | [Services Agreement](https://console.groq.com/docs/legal/services-agreement), last modified 22 June 2026, section 2 and preamble |
+| Apps for children | **No outright ban.** For an application directed at, or likely accessed by, minors, you are solely responsible for complying with all applicable law, including on collecting their data (section 6.3(d)) | same |
+| Notices and consent | You represent that you obtained all consents and gave all notices (section 6.2) | same |
+| Training | Groq may not train on inputs or outputs without your permission or instruction (section 4.2) | same |
+| Retention | Inference data is not kept by default; logs for reliability or misuse up to 30 days; Zero Data Retention can be switched on in Data Controls. The data page says all customers may, the agreement says eligible customers | [Your Data](https://console.groq.com/docs/your-data) |
+| Location | Retained data is in the United States | same, and the [DPA](https://console.groq.com/docs/legal/customer-data-processing-addendum) (15 October 2025) |
+| Children in the DPA | Not mentioned | DPA |
+| Preview models | Provided "as is", may be withdrawn at any time, and the DPA may not apply to them (section 3.6). The English voice is a preview model | Services Agreement |
+| Acceptable use | [AI policy](https://console.groq.com/docs/legal/ai-policy), 15 October 2025 | |
+
+So Groq, unlike Gemini, does not rule this app out, but it puts the whole legal duty on the operator. **Do that review before setting the switch**, including India's rules below, which apply whichever provider is used.
+
+### Models and interfaces
+
+| Model | Documented | Used for |
+|---|---|---|
+| `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | Production | Teaching: `POST /openai/v1/chat/completions`, streamed, `max_completion_tokens`, `reasoning_effort` low/medium/high, `include_reasoning: false` |
+| `whisper-large-v3-turbo`, `whisper-large-v3` | Production, multilingual | `POST /openai/v1/audio/transcriptions`, `response_format: verbose_json`, the learner's language. Never the translation endpoint |
+| `canopylabs/orpheus-v1-english` | **Preview** | `POST /openai/v1/audio/speech`, up to 200 characters, WAV. Off by default |
+
+None is listed as deprecated ([models](https://console.groq.com/docs/models), [deprecations](https://console.groq.com/docs/deprecations)). The interface is called directly over HTTPS, so no new software package was added. For gpt-oss the request also says `tool_choice: "none"` and asks for each reply to open with the word `LESSON`: without this, real Groq discarded many replies. Groq's documentation does not describe `stream_options`, so it is not sent; token counts are read from the stream where Groq puts them. Word timings are not requested: nothing in the app uses them.
+
+Choice of default: 120b for teaching quality, at $0.15 / $0.60 per million tokens; 20b costs half. **The app never moves to a dearer model by itself.**
+
+### Languages
+
+- **Listening:** Groq describes Whisper as multilingual (99+ languages). Its official code library lists `en`, `ta`, `hi`, `te`, `kn`, `ml`, `mr`, `bn`, `gu` and `pa`; **Odia (`or`) is not listed**, so no hint is sent for it. Published error rates (turbo 12%, large-v3 10.3%) are overall. **No figure for Tamil, Hindi or Telugu, and none for young children.** Test each before relying on it.
+- **Speaking:** Groq's speech models are **English and Arabic only**. Tamil, Hindi and Telugu are always spoken by the device, even when the Groq voice is on.
+
+### Safety
+
+No configurable safety filter was found in the chat interface documentation. The app relies on its local screens, the teaching instructions, a check of every reply before display, and whatever the model itself refuses. The model's behaviour with children's questions is **untested**.
+
+### Rate limits: the documentation disagrees with itself
+
+| Model, developer plan | [Rate limits page](https://console.groq.com/docs/rate-limits) | [Models page](https://console.groq.com/docs/models) |
+|---|---|---|
+| gpt-oss, each | 30 requests/min, 1,000/day, **8,000 tokens/min, 200,000/day** | 1,000 requests/min, 250,000 tokens/min |
+| Whisper, each | 20 requests/min, 2,000/day, 7,200 audio seconds/hour | 300–400 requests/min |
+| Orpheus | 10 requests/min, **100/day** | 250 requests/min |
+
+The reply headers of the account tested on 1 December 2026 showed **1,000 requests a day and 8,000 tokens a minute** for gpt-oss-120b, matching the lower table. Your account's [limits page](https://console.groq.com/settings/limits) is the authority. With these figures, **ten children would exceed them** (see [COSTS.md](COSTS.md)). Free plan figures were not found. No free capacity is claimed.
+
+## Gemini (optional, blocked)
 
 ## The blocker: Google's age rule
 
 The [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms), effective 23 March 2026, say under "Age Requirements" that API users must be 18 or older, and that the services will not be used in an app "directed towards or is likely to be accessed by individuals under the age of 18". No permission route is described on that page.
 
-This app is directed at children aged 3 to 11. **So Gemini is off, for teaching, listening and speaking.** A parent account, an adult login, a hidden address or calling the app something else does not change what the app is. The [Google Cloud Service Specific Terms](https://cloud.google.com/terms/service-terms), section 20(d), carry the same kind of restriction (checked in the earlier audit).
+This app is directed at children aged 3 to 11. **So Gemini stays off, for teaching, listening and speaking.** A parent account, an adult login, a hidden address or calling the app something else does not change what the app is. The [Google Cloud Service Specific Terms](https://cloud.google.com/terms/service-terms), section 20(d), carry the same kind of restriction (checked in the earlier audit).
 
 ### What the app requires before any request reaches Gemini
 
@@ -35,7 +99,7 @@ All of these, or nothing is sent:
 
 Points 2 and 3 are a record you make. **The app cannot verify it.** The Parent area, Setup and status, shows whether Gemini is recorded as permitted.
 
-Getting there: ask Google in writing (through your Google Cloud or AI Studio account contact) whether a children's education app may use the Gemini API, or wait for changed terms. Until then, use built-in lessons, or choose another provider after reading its terms.
+To change this you would need Google's written permission, or changed terms. To choose Gemini once permitted, set `AI_PRIMARY_PROVIDER`, `STT_PROVIDER` and `TTS_PROVIDER` to `gemini`.
 
 ### Other Google terms that matter
 
@@ -46,9 +110,9 @@ From the same page:
 - Users in the European Economic Area, Switzerland and the UK may only be served with paid services.
 - Requests from this app set `store: false`, so no conversation is stored for later retrieval.
 
-## What was verified about the Gemini models
+## What was verified about the Gemini models (earlier pass)
 
-From Google's documentation, now at `aistudio.google.com/docs` (the old `ai.google.dev` addresses redirect there). **Verified on paper, not by calling Google.** Whether your account can use a model is checked by `npm run ai:check` once permitted.
+From Google's documentation, now at `aistudio.google.com/docs` (the old `ai.google.dev` addresses redirect there). **Verified on paper, not by calling Google.** With Gemini chosen and permitted, `npm run ai:check` checks whether your account can use a model.
 
 | Model | Documented | Interface used |
 |---|---|---|
@@ -85,7 +149,7 @@ Google does not publish fixed limits for these models: they depend on the projec
 
 ## Azure AI Speech: kept, switched off
 
-Needs `AZURE_SPEECH_ENABLED=true`, both approvals and a parent's permission. It does not depend on Gemini and can serve speech with any teaching provider.
+Needs `AZURE_SPEECH_ENABLED=true`, both approvals and a parent's permission. It can serve speech with any teaching provider.
 
 - [Speech to text privacy](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/speech-service/speech-to-text/data-privacy-security): real time audio is processed in memory and not stored. The page does not name the short audio REST API this app uses.
 - [Text to speech privacy](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/speech-service/text-to-speech/data-privacy-security): real time text and audio are not stored. No processing region is stated.
@@ -161,4 +225,6 @@ Only when a provider is permitted and approved. Uses made-up questions.
 npm run test:live:providers
 ```
 
-It runs whichever tasks are switched on: a lesson and a Tamil doubt, a spoken sentence in each of the eleven languages, and recognition of speech made by this Mac's own voices in six languages (including Tamil, Telugu, Hindi and English). Results and audio go to `test-results/live-providers/`. Read and listen: the checks cannot judge correctness, and synthetic speech says nothing about how well children are understood.
+For Groq there is a separate command that needs only a key and an explicit flag, because it sends nothing about any child: see [API-KEY-SETUP.md](API-KEY-SETUP.md).
+
+The command above runs whichever tasks are switched on: a lesson and a Tamil doubt, a spoken sentence in each of the eleven languages, and recognition of speech made by this Mac's own voices in six languages (including Tamil, Telugu, Hindi and English). Results and audio go to `test-results/live-providers/`. Read and listen: the checks cannot judge correctness, and synthetic speech says nothing about how well children are understood.

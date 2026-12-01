@@ -22,9 +22,9 @@ flowchart LR
     TTS["Text to speech adapter and cache"]
   end
   subgraph Outside["Outside services (optional)"]
-    STTP["Gemini (blocked), Azure, Sarvam or own server"]
-    LLM["Gemini (planned, blocked), Claude or own server"]
-    TTSP["Gemini (blocked), Azure, Sarvam or own server"]
+    STTP["Groq (planned), Gemini (optional, blocked), Azure, Sarvam or own server"]
+    LLM["Groq (planned), Gemini (optional, blocked), Claude or own server"]
+    TTSP["Groq (English, off by default), Gemini (optional, blocked), Azure, Sarvam or own server"]
   end
   Mic -->|"pause at once"| Director
   Mic --> DeviceSTT -->|"text"| Director
@@ -69,7 +69,7 @@ flowchart LR
   E -->|yes| S["One request to the provider, use logged"]
 ```
 
-For Gemini the switch also needs a written permission reference. A server on the operator's own network needs no spending approval and no per child permission.
+For Groq, `GROQ_CHILD_APP_APPROVED=true` and a review note of at least 12 characters in `GROQ_CHILD_USE_REVIEW` are needed, plus `groq` in both approval lists. For Gemini the switch also needs a written permission reference. A server on the operator's own network needs no spending approval and no per child permission.
 
 ## One question
 
@@ -115,7 +115,7 @@ Adding a visual: add a variant to `VisualSchema`, a component to the registry in
 
 ## Provider independence
 
-`AIProvider.stream()` is the only teaching interface: Anthropic and Gemini use their official SDKs (Gemini through the Interactions API, with `store: false`), other vendors the OpenAI compatible adapter. `SpeechToText` and `TextToSpeech` (`lib/voice/types.ts`) are the speech interfaces, with Gemini, Azure, Sarvam and OpenAI compatible adapters chosen separately. `readConfig` returns no provider at all while one is unapproved, so nothing downstream can call it. Adapters make one request per call; the engine alone decides about retries (at most 3 calls per question), pauses and the optional backup. `server/slots.ts` limits calls running at once. `teaching/replies.ts` and `voice/cache.ts` avoid paying twice.
+`AIProvider.stream()` is the only teaching interface: Anthropic and Gemini use their official SDKs (Gemini through the Interactions API, with `store: false`). Groq has its own adapter (`lib/ai/groq.ts`) that calls its OpenAI compatible endpoints directly, and other vendors use the OpenAI compatible adapter. `SpeechToText` and `TextToSpeech` (`lib/voice/types.ts`) are the speech interfaces, with Groq, Gemini, Azure, Sarvam and OpenAI compatible adapters chosen separately. `readConfig` returns no provider at all while one is unapproved, so nothing downstream can call it. Adapters make one request per call; the engine alone decides about retries (at most 3 calls per question), pauses and the optional backup. `server/slots.ts` limits calls running at once. `teaching/replies.ts` and `voice/cache.ts` avoid paying twice.
 
 A drawing the model got wrong (a known type with a bad field) is replaced by one planned locally from the step's words, and the child is told. Unknown drawing types, links and wrong sums reject the step.
 

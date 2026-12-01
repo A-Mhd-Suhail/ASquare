@@ -8,6 +8,8 @@
 export const PRICES = {
   /** Per million tokens. */
   teaching: {
+    'openai/gpt-oss-120b': { currency: 'USD', input: 0.15, output: 0.6 },
+    'openai/gpt-oss-20b': { currency: 'USD', input: 0.075, output: 0.3 },
     // The rate from 1 January 2027. Until then Google charges half.
     'gemini-3.8-flash': { currency: 'USD', input: 1.5, output: 7.5 },
     'claude-haiku-5-5': { currency: 'USD', input: 0.1, output: 0.5 },
@@ -17,6 +19,9 @@ export const PRICES = {
   },
   /** Per minute of audio. */
   stt: {
+    // $0.04 and $0.111 an hour. Each recording is billed as at least ten seconds.
+    'whisper-large-v3-turbo': { currency: 'USD', perMinute: 0.04 / 60, minSeconds: 10 },
+    'whisper-large-v3': { currency: 'USD', perMinute: 0.111 / 60, minSeconds: 10 },
     // Google's blended estimate for audio in and text out.
     'gemini-3.5-transcribe': { currency: 'USD', perMinute: 0.005 },
     'gemini-3.5-transcribe-live (not used)': { currency: 'USD', perMinute: 0.009 },
@@ -26,6 +31,7 @@ export const PRICES = {
   /** Per million characters. */
   tts: {
     'device voices': { currency: 'USD', perMChar: 0 },
+    'groq orpheus (English only, preview)': { currency: 'USD', perMChar: 22 },
     // Charged by audio token: these are the 2027 rates at about 590 characters a minute.
     'gemini-3.8-flash-lite-tts': { currency: 'USD', perMChar: 31 },
     'gemini-3.8-flash-tts': { currency: 'USD', perMChar: 47 },
@@ -45,13 +51,17 @@ export const MEASURED = { systemPromptChars: 7018, doubtPromptChars: 1889, spoke
  * None of this has been measured against a real model.
  */
 export const SCENARIOS = {
-  light: { aiCalls: 6, inputTokens: 2200, outputTokens: 500, sttMinutes: 1, ttsChars: 4500, speakingShare: 0.25 },
-  typical: { aiCalls: 12, inputTokens: 2800, outputTokens: 1200, sttMinutes: 2, ttsChars: 8850, speakingShare: 0.5 },
-  heavy: { aiCalls: 25, inputTokens: 3800, outputTokens: 2500, sttMinutes: 5, ttsChars: 13_300, speakingShare: 0.75 },
+  light: { aiCalls: 6, sttRequests: 6, inputTokens: 2200, outputTokens: 500, sttMinutes: 1, ttsChars: 4500, speakingShare: 0.25 },
+  typical: { aiCalls: 12, sttRequests: 12, inputTokens: 2800, outputTokens: 1200, sttMinutes: 2, ttsChars: 8850, speakingShare: 0.5 },
+  heavy: { aiCalls: 25, sttRequests: 25, inputTokens: 3800, outputTokens: 2500, sttMinutes: 5, ttsChars: 13_300, speakingShare: 0.75 },
 };
 
 /** Whole setups: one teaching model, one listener and one voice. */
 export const SETUPS = [
+  ['Groq, device voices (planned)', 'openai/gpt-oss-120b', 'whisper-large-v3-turbo', 'device voices'],
+  ['Groq, accuracy listening, device voices', 'openai/gpt-oss-120b', 'whisper-large-v3', 'device voices'],
+  ['Groq, smaller model, device voices', 'openai/gpt-oss-20b', 'whisper-large-v3-turbo', 'device voices'],
+  ['Groq, Groq English voice (all speech in English)', 'openai/gpt-oss-120b', 'whisper-large-v3-turbo', 'groq orpheus (English only, preview)'],
   ['Gemini, lite voice', 'gemini-3.8-flash', 'gemini-3.5-transcribe', 'gemini-3.8-flash-lite-tts'],
   ['Gemini, higher quality voice', 'gemini-3.8-flash', 'gemini-3.5-transcribe', 'gemini-3.8-flash-tts'],
   ['Gemini, device voices', 'gemini-3.8-flash', 'gemini-3.5-transcribe', 'device voices'],
@@ -67,6 +77,7 @@ export function estimate({ students, days, scenario, usdInr }) {
     inputTokensPerDay: students * scenario.aiCalls * scenario.inputTokens,
     outputTokensPerDay: students * scenario.aiCalls * scenario.outputTokens,
     sttMinutesPerDay: students * scenario.sttMinutes,
+    sttRequestsPerDay: students * (scenario.sttRequests ?? 0),
     ttsCharsPerDay: students * scenario.ttsChars,
     // Everyone in session together, questions spread evenly through it.
     peakAiPerMinute: (students * scenario.aiCalls) / SESSION_MINUTES,
@@ -80,7 +91,7 @@ export function estimate({ students, days, scenario, usdInr }) {
   }));
   const byRole = {
     teaching: costs(PRICES.teaching, (p) => (volume.inputTokensPerDay * p.input + volume.outputTokensPerDay * p.output) / 1e6),
-    stt: costs(PRICES.stt, (p) => volume.sttMinutesPerDay * p.perMinute),
+    stt: costs(PRICES.stt, (p) => Math.max(volume.sttMinutesPerDay, (volume.sttRequestsPerDay * (p.minSeconds ?? 0)) / 60) * p.perMinute),
     tts: costs(PRICES.tts, (p) => (volume.ttsCharsPerDay * p.perMChar) / 1e6),
   };
   const setups = SETUPS.map(([name, teaching, stt, tts]) => {
@@ -91,7 +102,7 @@ export function estimate({ students, days, scenario, usdInr }) {
 }
 
 export function report({ students = 10, days = 30, usdInr = 88 } = {}) {
-  const lines = [`${students} students, ${SESSION_MINUTES} minutes each a day, ${days} days. US dollars; rupee prices are converted at ${usdInr} to the dollar (an assumption).`, ''];
+  const lines = [`${students} ${students === 1 ? 'student' : 'students'}, ${SESSION_MINUTES} minutes each a day, ${days} days. US dollars; rupee prices are converted at ${usdInr} to the dollar (an assumption).`, ''];
   const names = Object.keys(SCENARIOS);
   const all = names.map((n) => estimate({ students, days, usdInr, scenario: SCENARIOS[n] }));
   const row = (cells) => `| ${cells.join(' | ')} |`;
@@ -102,6 +113,7 @@ export function report({ students = 10, days = 30, usdInr = 88 } = {}) {
     ['AI input tokens', (e) => whole(e.volume.inputTokensPerDay)],
     ['AI output tokens', (e) => whole(e.volume.outputTokensPerDay)],
     ['Minutes of speech heard', (e) => whole(e.volume.sttMinutesPerDay)],
+    ['Recordings', (e) => whole(e.volume.sttRequestsPerDay)],
     ['Characters spoken', (e) => whole(e.volume.ttsCharsPerDay)],
   ]);
   table('Peak requests per minute, everyone at once', [

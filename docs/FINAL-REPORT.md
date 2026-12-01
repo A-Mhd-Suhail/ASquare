@@ -1,103 +1,164 @@
-# Final report, 1 December 2026
+# Final report: Groq integration, 1 December 2026
 
-## Readiness
+## Doubt flow pass
 
-| For | Ready? | Why |
+The app said "not set up" because the four Groq approval settings are empty or false; the key alone never switches Groq on. Added: `openai/gpt-oss-20b` as fallback, and a message that says approval is missing. With an imitation of Groq: typed and spoken doubts in English, Tamil and Telugu are answered on the board, spoken in that language, and the lesson resumes. This Mac's own voices spoke all three through the app in WebKit and Chromium (answers from the imitation). Unit tests 678, browser tests 77 passed and 2 skipped. No Groq request was made.
+
+## Final scope pass: three languages, Classes 1 to 5
+
+- **Offered:** English, Tamil and Telugu only; Classes 1 to 5 only. Older Pre-KG, LKG and UKG learners are taught as Class 1, and other saved languages become English. Code for other languages and early years remains unused.
+- **Language selector** (English / தமிழ் / తెలుగు) in the classroom header; the chosen language is always sent to Whisper. Automatic language detection was removed.
+- **Tamil and Telugu** questions go to the AI teacher. Built-in lessons are English only, and a notice says so to a Tamil or Telugu learner shown them without AI. The teacher's return and praise sentences exist in Tamil and Telugu (not checked by a native speaker).
+- **Voices:** device voices speak. Another language's voice is never used; a message in the learner's language plus English says the voice is missing and the words are shown. Groq TTS, Gemini and Azure stay off.
+- **Local checks:** type check, lint and build pass; unit tests 663 passed (35 files); browser tests 73 passed, 2 skipped; database rules 34 passed. Browser tests use imitations. Four microphone browser tests failed once while the computer was heavily loaded and passed on the full rerun.
+- **Final live check** (real Groq, exactly six requests, speech made by this Mac, Whisper turbo and `openai/gpt-oss-120b`, adapters called directly, app approvals still off):
+  - English, Class 5: heard exactly; 6-step lesson with drawings. **Pass.**
+  - Tamil, Class 1: heard with errors; correct answer (8 legs) in Tamil with drawings. **Pass.**
+  - Telugu, Class 3: heard as garbled text; the teacher asked back which topic was wanted, so no lesson. **Fail.**
+  - Classes 2, 3 and 4 had no successful live answer in this check (covered by local tests; Class 3 was used in earlier live runs).
+- **Remaining blockers:** Telugu speech recognition with Whisper turbo (needs real Telugu speakers; `whisper-large-v3` for Telugu is untried, via `GROQ_STT_ACCURACY_LANGUAGES=te`); account limit 8,000 tokens a minute; teacher review of answers; legal review, verifiable parental consent, age check, named contact and breach process; Groq approvals unset, so the app itself does not call Groq; not deployed.
+
+## G. Final status: READY FOR APPROVED LIVE API TESTING
+
+The code passes every local test, and a first live test with the owner's key and made-up content has run ([LIVE-GROQ-TEST.md](LIVE-GROQ-TEST.md)). It found defects the imitation could not, which are fixed; **Telugu speech was misheard in the final check, automatic detection has been removed**, some Hindi and Telugu answers were wrong, and the account's limits are too low for ten children. The status name is unchanged because Groq has not been used through the app itself. It is **not** ready for children or for production: Groq leaves the legal duty for children's use to you, verifiable parental consent, an age check, a named contact and a breach process are missing, and nothing is deployed.
+
+| For | Ready? |
+|---|---|
+| Local testing with built-in lessons, device voices and imitations | Yes |
+| An adult testing real Groq with made-up questions | Yes: first live test done, through the test harness |
+| Children, with any outside AI or speech service | **No** |
+| Production | **No** |
+
+## A. Completed
+
+Tested locally or against imitations.
+
+- **Groq teaching** (`openai/gpt-oss-120b`, configurable): server only, streamed, cancelled when the child interrupts, timeouts, limited retries, rate and quota handling, errors without secrets, duplicate protection, tokens, cost, per child and daily limits. No automatic move to another model.
+- **Groq speech to text** (`whisper-large-v3-turbo`; `whisper-large-v3` for chosen languages): the learner's chosen language (automatic detection removed), no translation, audio checks, silence and damaged files not sent, ten second minimum priced, nothing stored.
+- **Groq English voice** (preview model) behind `GROQ_TTS_ENABLED`, off. Other languages go to the device voice sentence by sentence.
+- **Device voices** remain the default; speed, pause, resume from the word reached, interruption unchanged.
+- **Gates:** key, review of use by children, privacy approval, spending approval and per child parent permission, all enforced on the server. Another vendor's address cannot skip that vendor's rules.
+- **Kept:** Gemini, Azure, Claude, Sarvam and OpenAI compatible adapters, all off. Lesson, board and animation code do not depend on the provider.
+- **Voice experience:** "Send it again" after a failed recording; "listening" shown only once recording; lesson pauses in a hidden tab; honest message when listening fails.
+- **Parents and administrator:** Groq approval panel, notice saying where data goes, language options, cost for each service.
+- **Operations:** `/api/health`, start-up and error logging without private data, production checks, Docker health check updated, load test and cost estimate for Groq.
+- **Documents** updated; screenshots retaken.
+
+## B. Test results
+
+| Check | Passed | Failed | Skipped |
+|---|---|---|---|
+| Unit and contract tests | 663 (35 files) | 0 | 0 |
+| Browser tests | 73 | 0 | 2 (checks for one browser only) |
+| Database access rules | 34 | 0 | 0 |
+| Ten student load run (imitation) | 100 requests | 0 | |
+| Live Groq test (real service, before the scope pass; latest result of each) | 38 | **2** (Tamil, Telugu detection) | 1 (speech is off) |
+| Live tests of other providers | – | – | 23 skipped (19 + 4), not passes |
+
+Type check, lint and production build pass. `npm audit`: 0 vulnerabilities. No secret found in files git would include or in browser files. `check:production` fails on this computer for three codes not yet set, as it should. Details: [TEST-REPORT.md](TEST-REPORT.md).
+
+## C. Groq configuration
+
+All in `/Users/suhail/Desktop/AI TEACHER/.env.local`. Never paste a key into chat.
+
+| Variable | Value now | When |
 |---|---|---|
-| Adults trying the app with built-in lessons and device voices | **Yes** | Tested locally. Nothing is sent to an AI or speech service |
-| Adults testing Gemini features in this app | **No** | Google bars the Gemini API in an app directed at under-18s, and this app is one, whoever is at the keyboard |
-| Adults testing with another provider (Azure speech, Claude), made-up data | **Not yet** | Possible once you accept its terms, add keys and approvals, and pass `test:live:providers` |
-| Children, with any outside AI or speech service | **No** | Provider permission, verifiable consent, age check, privacy notice, safeguards and real tests are missing |
-| Production | **No** | The above, and nothing has been deployed |
+| `GROQ_API_KEY` | added by you | |
+| `GROQ_CHILD_APP_APPROVED` | `false` | `true` only after your review |
+| `GROQ_CHILD_USE_REVIEW` | empty | Who reviewed what, and the date |
+| `PRIVACY_APPROVED_PROVIDERS` | empty | `groq`, after your review |
+| `PAID_APPROVED_PROVIDERS` | empty | `groq`, to allow charges |
+| `APP_ACCESS_CODE`, `ADMIN_PASSCODE`, `APP_SECRET` | empty | Needed on a shared server |
+| `AI_PRIMARY_PROVIDER`, `STT_PROVIDER` | `groq` | Already set |
+| `TTS_PROVIDER` | empty (device voices) | Leave empty |
+| `GROQ_CHAT_MODEL` | `openai/gpt-oss-120b` | |
+| `GROQ_STT_MODEL` | `whisper-large-v3-turbo` | |
+| `GROQ_STT_ACCURACY_MODEL` | `whisper-large-v3` | |
+| `GROQ_STT_ACCURACY_LANGUAGES` | empty | e.g. `ta,te` or `all` |
+| `GROQ_TTS_ENABLED` | `false` | |
+| `GROQ_TTS_MODEL` | `canopylabs/orpheus-v1-english` | |
+| `GROQ_TTS_VOICE`, `GROQ_MAX_COMPLETION_TOKENS` | empty (diana, 4096) | |
 
-Whether children may use even the built-in lessons on a public site also needs a legal view on the learner data the site stores.
+Changes made to your `.env.local`: eleven Groq settings added; `AI_PRIMARY_PROVIDER` and `STT_PROVIDER` changed from `gemini` to `groq`; `TTS_PROVIDER` emptied. No key, limit or approval was changed. Spending limits remain $1 a day and $15 a month.
 
-## 1. Completed (tested locally or against imitations)
+**Local setup, step by step** (full guide: [API-KEY-SETUP.md](API-KEY-SETUP.md)):
 
-- Class (Pre-KG to Class 5) and subject choice; lessons with SVG and GSAP drawings; checked arithmetic.
-- Questions by text and voice, answered on the same board; interruption, saved position, resume, nested doubts.
-- Gemini adapters for teaching, speech to text and speech, each with its own model setting.
-- Gemini gate: switch, written record, privacy and spending approval, and parent permission. Status shown in the Parent area.
-- Azure kept and switched off; Claude kept and switched off. Neither depends on Gemini.
-- Subject limits with the fixed reply, approved subjects, injection screening and checking of the model's text.
-- Parent area: per child permission with notice and withdrawal, history limit, deletion, export, reported answers.
-- Voice: timeouts, microphone loss, speed control, resume from the word reached, first word kept in hands free server recognition.
-- Duplicate protection, retry limits, quota pauses, friendly messages; latency, token and refusal records.
-- Ten session load test, cost estimate, production settings check, key setup guide, documents.
+1. Open the file and paste your key after `GROQ_API_KEY=`:
 
-## 2. Incomplete
+```bash
+cd "/Users/suhail/Desktop/AI TEACHER" && open -e .env.local
+```
 
-| Item | What it needs |
-|---|---|
-| Real teaching, listening and speaking through any provider | Permission or another provider, keys, approvals |
-| Tamil, Telugu, Hindi, English speech recognition with real speech | The same, and recordings of real speakers. **Tamil is not in Google's published transcription list** |
-| Voice quality and latency | Real service and real devices |
-| Real accuracy of AI mathematics and science | Real model and a teacher's review. Only arithmetic is checked automatically |
-| Verifiable parental consent, age check | An identity and age verification method |
-| Breach process, encryption at rest, monitoring, backups, named contact, legal review | Operator decisions |
-| Supabase sign-in, Docker, deployment | A project and a host |
-| Live transcription | Evaluated and deliberately not built |
-| Translated screens and built-in lessons | Translation work and native review |
+2. Live test with made-up content (charged, about $0.01 a run):
 
-## 3. Real provider results
+```bash
+cd "/Users/suhail/Desktop/AI TEACHER" && GROQ_LIVE_TEST=1 npm run test:live:groq
+```
 
-**None.** `test:live:providers`: 19 skipped. `test:live`: 4 skipped. No request reached Gemini, Azure, Claude, Sarvam or OpenAI.
+Read `test-results/live-groq/report.md`.
 
-Real checks without a provider: device voices spoke English, Hindi, Tamil and Telugu on this Mac; resume restarted at the reported word (English); real Chromium microphone capture with generated sound.
+3. To use it in the app, only after your review: fill in the approval settings above, then check and restart:
 
-## 4. Simulated results
-
-502 unit and contract tests passed. 63 browser tests passed, 2 skipped. 34 database checks passed. Ten students for a burst and 10 minutes: about 1,200 requests, none failed, with made-up delays. Details: [TEST-REPORT.md](TEST-REPORT.md).
-
-## 5. API keys
-
-| Key | When |
-|---|---|
-| None | To run the app now |
-| `GEMINI_API_KEY` (project with billing) | Only after Google permits this use |
-| `AZURE_SPEECH_KEY`, `ANTHROPIC_API_KEY` | Only if you later choose them |
-
-Codes you create yourself, needed on any shared server: `APP_ACCESS_CODE`, `ADMIN_PASSCODE`, `APP_SECRET`.
-
-## 6. Settings to fill
-
-For Gemini, once permitted: `GEMINI_API_KEY`, `GEMINI_CHILD_APP_APPROVED=true`, `GEMINI_CHILD_USE_PERMISSION`, `PRIVACY_APPROVED_PROVIDERS=gemini`, `PAID_APPROVED_PROVIDERS=gemini`, `APP_ACCESS_CODE`, `ADMIN_PASSCODE`, `APP_SECRET`, and spending limits you accept (`LIMIT_DAILY_USD`, `LIMIT_MONTHLY_USD`). Model and provider settings are already filled in. Step by step: [API-KEY-SETUP.md](API-KEY-SETUP.md).
-
-Changes made to your `.env.local`: nine new settings added; `AI_PRIMARY_PROVIDER` changed from `none` to `gemini`; empty `STT_PROVIDER` and `TTS_PROVIDER` set to `gemini`. No key or filled limit was changed. `LIMIT_DAILY_TTS_CHARS` there is 100,000; a heavy day is estimated at 133,000.
-
-## 7. Commands
+```bash
+cd "/Users/suhail/Desktop/AI TEACHER" && npm run ai:check
+```
 
 ```bash
 cd "/Users/suhail/Desktop/AI TEACHER" && npm run dev
 ```
 
-```bash
-cd "/Users/suhail/Desktop/AI TEACHER" && npm run check && npm run test:db && npm run test:e2e
-```
+4. In the app: Parent area, **Permission and privacy**, give permission for each child.
 
-```bash
-cd "/Users/suhail/Desktop/AI TEACHER" && npm run load:test
-```
+## D. Voice language support
 
-```bash
-cd "/Users/suhail/Desktop/AI TEACHER" && npm run check:production
-```
+Hindi and the other languages below are no longer offered (the app now offers English, Tamil and Telugu); their rows are the earlier record.
 
-## 8. Estimated cost, 10 students × 30 minutes a day
+**Speech to text (Groq Whisper)**
 
-Gemini prices from 1 January 2027, 30 days. **Estimates, not measurements.**
-
-| Setup | Light | Typical | Heavy |
+| Language | Documented | Tested | Fallback |
 |---|---|---|---|
-| Gemini, lite voice (planned) | $56 | **$133 a month ($4.43 a day)** | $315 |
-| Gemini, higher quality voice | $78 | $175 | $378 |
-| Gemini, device voices | $14 | $51 | $191 |
+| English | `en` listed; no per-language accuracy | Live, Mac voice: exact | Typing; on-device recognition if offered |
+| Tamil | `ta` listed; no accuracy figure | Live, Mac voice: word errors; detection failed (removed later); final check: answered correctly | Same |
+| Hindi | `hi` listed; no accuracy figure | Live, Mac voice: word errors | Same |
+| Telugu | `te` listed; no accuracy figure | Live, Mac voice: word errors; detection failed (removed later); final check: misheard | Same |
 
-Hosting and taxes excluded. The default limits ($1 a day, $15 a month) would stop the AI part way. No free tier capacity is claimed. Details: [COSTS.md](COSTS.md).
+**Text to speech**
 
-## 9. Approval blockers
+| Language | Groq documented | Groq tested | Planned voice, and its test |
+|---|---|---|---|
+| English | Yes, preview model | Imitation only | Device voice; spoke on this Mac in an earlier pass |
+| Tamil | **No** | Never sent to Groq (tested) | Device voice; spoke on this Mac |
+| Hindi | **No** | Never sent to Groq (tested) | Device voice; spoke on this Mac |
+| Telugu | **No** | Never sent to Groq (tested) | Device voice; spoke on this Mac |
 
-1. [Gemini API terms](https://ai.google.dev/gemini-api/terms): no use in apps directed at, or likely accessed by, under-18s. Ask Google in writing, or choose another provider.
-2. DPDP Rules 2025, Rule 10: verifiable parental consent from about 13 May 2027. The app records a declaration only.
-3. Rules 3, 6, 7, 8 and 9: complete notice, security safeguards, breach intimation, retention (to be reconciled with deletion by a lawyer), published contact.
-4. Any other provider's own conditions for services used by children.
+How the voices sound was not judged. A device without a voice for a language shows the words instead. No speech from a real person has been transcribed. Odia is not in Groq's language list.
+
+## E. Cost: 10 students × 30 minutes a day, 30 days
+
+**Estimates** at list prices read on 1 December 2026: gpt-oss-120b $0.15 in / $0.60 out per million tokens; Whisper turbo $0.04 and large-v3 $0.111 per hour, at least 10 s per recording; English voice $22 per million characters.
+
+| Per day / per 30 days | light | typical | heavy |
+|---|---|---|---|
+| **Planned (device voices)** | $0.04 / $1.33 | **$0.15 / $4.50** | $0.55 / $16.52 |
+| With the accuracy listening model | $0.06 / $1.69 | $0.17 / $5.21 | $0.61 / $18.30 |
+| With the Groq English voice | $1.03 / $31.03 | $2.10 / $62.91 | $3.48 / $104.31 |
+
+Typical day: teaching $0.14, listening $0.01, device voices $0. One student: about $0.015 a day, $0.45 a month. A heavy month is above the $15 limit, and so is server speech.
+
+**Capacity warning:** your account reports **8,000 tokens a minute and 1,000 requests a day** for the teaching model, about three questions a minute. Ten typical students, needing about four a minute, **would not fit**. A measured question cost about $0.0005, below the assumption in these estimates. Method and assumptions: [COSTS.md](COSTS.md).
+
+## F. Remaining external actions only
+
+1. **Raise your Groq limits** if several children are to use it, and check the console for the actual charges.
+2. **Have someone judge** the answers and each language with real speakers and the real devices children will use.
+3. **Legal review** of Groq's agreement and data handling (United States, log retention, Zero Data Retention), and of India's data protection duties; then record it in the settings.
+4. **Verifiable parental consent and age check** (needs an identity verification method), a **named contact**, privacy notice and **breach process**.
+5. **Deployment:** a host and domain, the three server codes, a Supabase project if accounts are wanted, Docker or the host's build, backups, encryption at rest and monitoring.
+
+Optional providers need their own permission and keys. Gemini stays blocked by Google's under-18 terms.
+
+## Notes
+
+- Live test of 1 December 2026: [LIVE-GROQ-TEST.md](LIVE-GROQ-TEST.md). Other sections describe the Groq integration pass of the same day.
+- Nothing was committed or pushed.
+- Known limitations: [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).

@@ -5,11 +5,12 @@ const TIMEOUT_MS = 30_000;
 /** One request to a speech service, with every failure turned into a VoiceError. Never retries. */
 export async function voiceRequest(what: 'transcription' | 'speech', url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
   let response: Response;
+  const limit = AbortSignal.timeout(TIMEOUT_MS);
   try {
-    response = await fetch(url, { method: 'POST', ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) });
+    response = await fetch(url, { method: 'POST', ...init, signal: AbortSignal.any([signal, limit]) });
   } catch (error) {
     if (signal.aborted) throw error;
-    throw new VoiceError('unavailable', `${what} service could not be reached`);
+    throw new VoiceError('unavailable', `${what} service could not be reached`, undefined, limit.aborted);
   }
   if (response.ok) return response;
   // The body is not copied into the message: it may repeat what the child said.

@@ -26,6 +26,34 @@ describe('production settings', () => {
     expect(failures({ ...good, ...change })).toContain(expected);
   });
 
+  it.each([
+    ['a Groq child-use switch without a review', { GROQ_CHILD_APP_APPROVED: 'true', GROQ_CHILD_USE_REVIEW: 'short' }, 'GROQ_CHILD_USE_REVIEW'],
+    ['a Groq child-use switch with no review at all', { GROQ_CHILD_APP_APPROVED: 'true' }, 'GROQ_CHILD_USE_REVIEW'],
+    ['a provider address redirected for Groq', { GROQ_BASE_URL: 'http://127.0.0.1:1' }, 'GROQ_BASE_URL'],
+    ['a daily spending limit that is not a number', { LIMIT_DAILY_USD: 'lots' }, 'LIMIT_DAILY_USD'],
+    ['a negative monthly limit', { LIMIT_MONTHLY_USD: '-5' }, 'LIMIT_MONTHLY_USD'],
+    ['an infinite per-minute limit', { LIMIT_PER_MINUTE: 'Infinity' }, 'LIMIT_PER_MINUTE'],
+    ['a bad token cap', { GROQ_MAX_COMPLETION_TOKENS: 'many' }, 'GROQ_MAX_COMPLETION_TOKENS'],
+    ['an unknown primary AI provider', { AI_PRIMARY_PROVIDER: 'nonsense' }, 'AI_PRIMARY_PROVIDER'],
+    ['an unknown speech to text provider', { STT_PROVIDER: 'whisper' }, 'STT_PROVIDER'],
+    ['an unknown text to speech provider', { TTS_PROVIDER: 'polly' }, 'TTS_PROVIDER'],
+  ])('fails %s', (_, change, expected) => {
+    expect(failures({ ...good, ...change })).toContain(expected);
+  });
+
+  it('accepts a Groq child-use review, zero limits and known providers', () => {
+    expect(failures({
+      ...good, GROQ_CHILD_APP_APPROVED: 'true', GROQ_CHILD_USE_REVIEW: 'local test review only', LIMIT_DAILY_USD: '0', LIMIT_PER_MINUTE: '12.5',
+      AI_PRIMARY_PROVIDER: 'groq', STT_PROVIDER: 'groq', TTS_PROVIDER: 'none',
+    })).toBe('');
+  });
+
+  it('warns that Groq speech is a preview, English only, when it is switched on', () => {
+    const warnings = checkSettings({ ...good, GROQ_TTS_ENABLED: 'true' }).filter((r: { level: string }) => r.level === 'warn').map((r: { message: string }) => r.message);
+    expect(warnings.some((m: string) => /preview/i.test(m) && /English/.test(m))).toBe(true);
+    expect(failures({ ...good, GROQ_TTS_ENABLED: 'true' })).toBe('');
+  });
+
   it('accepts cloud sign-in in place of an access code', () => {
     expect(failures({ ...good, APP_ACCESS_CODE: '', NEXT_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'k' })).toBe('');
   });

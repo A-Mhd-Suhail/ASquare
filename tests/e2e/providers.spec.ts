@@ -29,7 +29,7 @@ test('with keys present but approvals missing, nothing is sent to any provider',
   await withLearners(page, [{ grade: 'c3' }]);
   await page.goto(`${UNAPPROVED_URL}/classroom`);
   await ask(page, 'Why does ice melt?');
-  await expect(page.getByTestId('caption')).toContainText('needs the AI teacher, which is not set up yet');
+  await expect(page.getByTestId('caption')).toContainText('switched off until a grown-up approves it');
   // The microphone cannot use a browser maker's service either.
   await page.getByTestId('mic').click();
   await expect(page.getByTestId('mic-message')).toContainText('not switched on');
@@ -81,14 +81,14 @@ test('voice in and out, in Tamil: record, transcribe, answer on the same board, 
     await expect(page.locator('[data-section="s2"]')).toContainText('பனி ஏன் உருகுகிறது?');
     await expect(page.locator('[data-section="s2"] [data-element="stars"]')).toBeVisible({ timeout: 30_000 });
     // After the answer the teacher goes back to the lesson.
-    await expect.poll(async () => (await fake(context.request)).requests.map((r) => r.text ?? '').join(' '), { timeout: 60_000 }).toContain('go back to our lesson');
+    await expect.poll(async () => (await fake(context.request)).requests.map((r) => r.text ?? '').join(' '), { timeout: 60_000 }).toContain('பாடத்துக்குத் திரும்புவோம்');
 
     const { requests } = await fake(context.request);
     const recording = requests.find((r) => r.path === '/speech-to-text')!;
     expect(recording.language).toBe('ta-IN');
     expect(recording.audio).toMatchObject({ format: 'WAVE', channels: 1, rate: 16_000, bits: 16 });
     expect(recording.audio!.dataBytes).toBeGreaterThan(16_000);
-    expect(requests.find((r) => r.path === '/v1/chat/completions')!.prompt).toContain('Reply in Tamil');
+    expect(requests.find((r) => r.path === '/v1/chat/completions')!.prompt).toContain('Reply only in Tamil');
     // The server voice really played: no fallback to captions.
     await expect(page.getByTestId('sound-problem')).toHaveCount(0);
     const metrics = await page.evaluate(() => JSON.parse(localStorage.getItem('avt:v1:metrics') ?? '[]') as { name: string; ms: number }[]);

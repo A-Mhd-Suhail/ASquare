@@ -48,6 +48,9 @@ export function Voice({ status }: { status: ServerStatus }) {
             <option value="captions">Silent, words only</option>
           </select>
         </label>
+        {status.voice.serverTts && status.voice.ttsLanguages && (
+          <p className="text-sm text-soft" data-testid="server-voice-languages">Server speech is available in {status.voice.ttsLanguages.map((id) => LANGUAGES[asLanguage(id)].name).join(', ')} only. Other languages are spoken by the voices on this device.</p>
+        )}
         <label className="block">How questions are heard
           <select className="field mt-1" value={settings.listen} onChange={(e) => update({ listen: e.target.value as DeviceSettings['listen'] })}>
             <option value="auto">Choose automatically</option>

@@ -12,10 +12,11 @@ export interface ServerStatus {
     problem: { message: string; at: string } | null;
   };
   backup: { enabled: boolean; ready: boolean; missing: string[] };
+  groq: { childUseApproved: boolean; ttsEnabled: boolean; models: { chat: string; stt: string; sttAccuracy: string; tts: string }; sttAccuracyLanguages: string[] };
   gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
   mock: boolean;
   teachingMode: 'hybrid' | 'ai-first';
-  voice: { serverStt: boolean; serverTts: boolean; browserCloud: boolean; stt: SpeechSetup; tts: SpeechSetup };
+  voice: { serverStt: boolean; serverTts: boolean; browserCloud: boolean; stt: SpeechSetup; tts: SpeechSetup; ttsLanguages: string[] | null };
   access: { unlocked: boolean; codeRequired: boolean; codeAccepted: boolean; closedWithoutSetup: boolean };
   admin: { configured: boolean; signedIn: boolean };
   cloud: { configured: boolean };

@@ -31,7 +31,7 @@ function services(config: AppConfig) {
   return found.map(({ purpose, vendors }) => {
     const known = vendors.map((v) => VENDORS[v.id as Vendor]);
     return {
-      purpose, vendor: vendors.map((v) => v.id).join('+'), title: WHAT[purpose], data: DATA[purpose],
+      purpose, vendor: vendors.map((v) => v.id).join('+'), title: WHAT[purpose], data: [DATA[purpose], ...known.map((v) => v.data).filter(Boolean)].join(' '),
       provider: known.map((v) => v.name).join(' and '), terms: known.map((v) => v.terms).filter(Boolean),
     };
   });

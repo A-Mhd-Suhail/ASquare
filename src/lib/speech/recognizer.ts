@@ -21,7 +21,14 @@ export interface ListenEvents {
   onError(kind: MicErrorKind, message?: string): void;
   /** Always called last. */
   onEnd(): void;
+  /**
+   * A recording could not be sent for a passing reason. It is kept in memory, and
+   * calling `again` sends it once more, so the child need not repeat the question.
+   */
+  onUnsent?(again: (events: ListenEvents) => Listening): void;
 }
+
+const LISTENING = 'I am listening. Ask your question.';
 
 export interface Listening {
   /** Finish and transcribe what was said. */
@@ -37,6 +44,7 @@ interface BrowserRecognition {
   processLocally?: boolean;
   lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
   onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onstart?: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   onspeechend: (() => void) | null;
@@ -123,6 +131,7 @@ export function listenWithBrowser(events: ListenEvents, options: { language: str
   let cancelled = false;
   let failed = false;
   let speechEndedAt = 0;
+  recognition.onstart = () => events.onInterim(LISTENING);
   recognition.onresult = (event) => {
     finalText = ''; interimText = '';
     for (const result of Array.from(event.results)) {
@@ -171,10 +180,51 @@ export interface Capture {
 /** How long the server is given to turn a recording into text. */
 const TRANSCRIBE_TIMEOUT_MS = 35_000;
 
-/** Records one question, stops after a pause, and sends it to the server to be transcribed. */
-export function listenWithServer(events: ListenEvents, options: {
-  studentRef: string; sessionRef: string; language: LanguageId;
+interface ServerOptions {
+  studentRef: string; sessionRef: string;
+  /** The learner's language, or `auto` to let the server work it out. */
+  language: LanguageId | 'auto';
   headers?: () => Promise<Record<string, string>>;
+}
+
+interface Question { audio: Blob; seconds: number; stoppedAt: number }
+
+/** Refusals that would happen again, however often the same recording were sent. */
+const LASTING = new Set(['budget_reached', 'quota_exhausted']);
+
+/** Sends a finished recording and reports what came back. Ends the listening. */
+async function deliver(events: ListenEvents, options: ServerOptions, question: Question, cancelled: AbortSignal): Promise<void> {
+  const keep = () => events.onUnsent?.((next) => {
+    const abort = new AbortController();
+    next.onInterim('Working out what you said…');
+    // The wait is timed from now, not from when the child first spoke.
+    void deliver(next, options, { ...question, stoppedAt: performance.now() }, abort.signal);
+    return { stop: () => undefined, cancel: () => abort.abort() };
+  });
+  try {
+    const form = new FormData();
+    form.append('audio', question.audio, 'question');
+    form.append('language', options.language);
+    form.append('studentRef', options.studentRef);
+    form.append('sessionRef', options.sessionRef);
+    form.append('seconds', String(question.seconds));
+    const signal = AbortSignal.any([cancelled, AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS)]);
+    const response = await fetch('/api/stt', { method: 'POST', body: form, signal, headers: await options.headers?.() });
+    const body = (await response.json().catch(() => ({}))) as { text?: string; error?: string; code?: string };
+    if (cancelled.aborted) return events.onEnd();
+    if (!response.ok) {
+      if (response.status >= 500 || (response.status === 429 && !LASTING.has(body.code ?? ''))) keep();
+      events.onError('failed', body.error);
+    } else if (!body.text) events.onError('no-speech');
+    else events.onResult(body.text, performance.now() - question.stoppedAt);
+  } catch {
+    if (!cancelled.aborted) { keep(); events.onError('network'); }
+  }
+  events.onEnd();
+}
+
+/** Records one question, stops after a pause, and sends it to the server to be transcribed. */
+export function listenWithServer(events: ListenEvents, options: ServerOptions & {
   /** Converts the recording before it is sent. */
   prepare?: (recording: Blob) => Promise<Blob>;
   /** Hands free listening supplies a recording that already holds the first word. */
@@ -185,26 +235,10 @@ export function listenWithServer(events: ListenEvents, options: {
   let cancelled = false;
 
   const send = async (recording: Blob, seconds: number, stoppedAt: number) => {
-    try {
-      events.onInterim('Working out what you said…');
-      const audio = await (options.prepare ?? toWav16k)(recording).catch(() => recording);
-      if (cancelled) return events.onEnd();
-      const form = new FormData();
-      form.append('audio', audio, 'question');
-      form.append('language', options.language);
-      form.append('studentRef', options.studentRef);
-      form.append('sessionRef', options.sessionRef);
-      form.append('seconds', String(seconds));
-      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS)]);
-      const response = await fetch('/api/stt', { method: 'POST', body: form, signal, headers: await options.headers?.() });
-      const body = (await response.json()) as { text?: string; error?: string };
-      if (!response.ok) events.onError('failed', body.error);
-      else if (!body.text) events.onError('no-speech');
-      else events.onResult(body.text, performance.now() - stoppedAt);
-    } catch {
-      if (!cancelled) events.onError('network');
-    }
-    events.onEnd();
+    events.onInterim('Working out what you said…');
+    const audio = await (options.prepare ?? toWav16k)(recording).catch(() => recording);
+    if (cancelled) return events.onEnd();
+    await deliver(events, options, { audio, seconds, stoppedAt }, abort.signal);
   };
 
   const kept = options.capture?.() ?? null;
@@ -223,7 +257,7 @@ export function listenWithServer(events: ListenEvents, options: {
     };
     const quietSoon = (ms: number) => { clearTimeout(silence); silence = setTimeout(stop, ms); };
     const unlisten = kept.listen({ start: () => clearTimeout(silence), end: () => quietSoon(1_100) });
-    events.onInterim('Listening…');
+    events.onInterim(LISTENING);
     if (!kept.isSpeaking()) quietSoon(1_600);
     timers.push(setTimeout(stop, 20_000));
     return {
@@ -275,7 +309,7 @@ export function listenWithServer(events: ListenEvents, options: {
       await send(new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' }), (stoppedAt - startedAt) / 1000, stoppedAt);
     };
     recorder.start();
-    events.onInterim('Listening…');
+    events.onInterim(LISTENING);
     let silence: ReturnType<typeof setTimeout> | undefined;
     activity = new VoiceActivity({
       onSpeechStart: () => { heard = true; clearTimeout(silence); },
