@@ -95,6 +95,16 @@ export function groqChildUseApproved(env: Env): boolean {
   return recordedForChildren(env, 'GROQ_CHILD_APP_APPROVED', 'GROQ_CHILD_USE_REVIEW');
 }
 
+/**
+ * Free-tier-only mode. Only Groq's free plan (or a server of your own) may be used, so
+ * no approval to be charged is asked for or honoured. The app cannot see which plan an
+ * account is on: an account with no payment method added is what cannot be charged.
+ */
+export const freeTierOnly = (env: Env) => isOn(env, 'GROQ_FREE_TIER_ONLY');
+
+/** Groq's agreement requires the account holder to be 18 or older. Only a person can say so. */
+export const groqHolderIsAdult = (env: Env) => isOn(env, 'GROQ_ACCOUNT_HOLDER_ADULT');
+
 /** Vendors reachable through an OpenAI compatible address, which must not escape their own rules that way. */
 const VENDOR_HOSTS: [RegExp, Vendor][] = [[/(^|\.)groq\.com$/, 'groq'], [/(^|\.)googleapis\.com$/, 'gemini'], [/(^|\.)anthropic\.com$/, 'anthropic']];
 
@@ -108,6 +118,15 @@ export function blockers(vendor: Vendor, env: Env, baseURL?: string): string[] {
   const token = own ? hostOf(baseURL) : vendor;
   const name = own ? token || 'this server' : VENDORS[vendor].name;
   const actual = own ? VENDOR_HOSTS.find(([host]) => host.test(token))?.[1] ?? vendor : vendor;
+  const free = freeTierOnly(env);
+  if (free) {
+    const groqHost = hostOf(baseURL);
+    const permitted = vendor === 'groq' ? !baseURL || /(^|\.)groq\.com$/.test(groqHost) || isPrivateHost(groqHost) : own && isPrivateHost(token);
+    if (!permitted) reasons.push(`Free-tier-only mode is on: only Groq’s free plan may be used, so ${name} stays off.`);
+    if (vendor === 'groq' && !groqHolderIsAdult(env)) {
+      reasons.push('Groq requires the account holder to be 18 or older. It stays off until that person confirms it (GROQ_ACCOUNT_HOLDER_ADULT).');
+    }
+  }
   if (actual === 'gemini' && !geminiChildUseApproved(env)) {
     reasons.push('Google’s Gemini API terms do not allow use by or for under-18s. It stays off until GEMINI_CHILD_APP_APPROVED=true and GEMINI_CHILD_USE_PERMISSION records Google’s written permission or the updated terms (a reference and date, not just “yes”).');
   }
@@ -119,7 +138,7 @@ export function blockers(vendor: Vendor, env: Env, baseURL?: string): string[] {
   if (!list(env, 'PRIVACY_APPROVED_PROVIDERS').has(token)) {
     reasons.push(`Add ${token || 'the server’s host name'} to PRIVACY_APPROVED_PROVIDERS after approving how ${name} handles children’s data.`);
   }
-  if (!(own && isPrivateHost(token)) && !list(env, 'PAID_APPROVED_PROVIDERS').has(token)) {
+  if (!free && !(own && isPrivateHost(token)) && !list(env, 'PAID_APPROVED_PROVIDERS').has(token)) {
     reasons.push(`Add ${token || 'the server’s host name'} to PAID_APPROVED_PROVIDERS to allow ${name} to charge you.`);
   }
   return reasons;

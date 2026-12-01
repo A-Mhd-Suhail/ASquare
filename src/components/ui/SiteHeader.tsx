@@ -23,6 +23,7 @@ const LINKS = [
   { href: '/curriculum', label: 'Lessons' },
   { href: '/progress', label: 'Progress' },
   { href: '/parent', label: 'Parent area' },
+  { href: '/about', label: 'About' },
 ];
 
 export function SiteHeader() {
@@ -32,7 +33,7 @@ export function SiteHeader() {
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
         <Logo />
-        <nav aria-label="Main" className="order-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
+        <nav aria-label="Main" className="order-3 flex w-full flex-wrap gap-1 sm:order-none sm:w-auto">
           {LINKS.map((link) => (
             <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined}
               className="whitespace-nowrap rounded-lg px-3 py-2 text-soft hover:text-ink aria-[current=page]:bg-marigold-soft aria-[current=page]:font-bold aria-[current=page]:text-ink">

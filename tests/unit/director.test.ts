@@ -238,6 +238,35 @@ describe('interruption', () => {
   });
 });
 
+describe('a doubt must never lose the child’s place', () => {
+  it('keeps a lesson that has not arrived yet, and teaches it after the doubt', async () => {
+    script.Lesson = { events: reply('Lesson', lesson()), gap: 400 };
+    const d = make();
+    d.startLesson('Lesson');
+    await tick(50);
+    d.ask('Why');
+    expect(d.getState().tracks.map((t) => t.request)).toEqual(['Lesson', 'Why']);
+    await run(d, () => d.getState().phase === 'finished');
+    expect(d.getState().tracks[0].cursor).toBe(3);
+    expect(aborted).toEqual([]);
+  });
+
+  it('does not go back to a failed answer after the next question is answered', async () => {
+    script.Half = { events: [...reply('Half', [step('half one')]).slice(0, 2), { type: 'error', code: 'ai_unavailable', message: 'down', retryable: true }] };
+    const d = make();
+    d.startLesson('Lesson');
+    await run(d, () => d.getState().tracks[0]?.cursor === 1);
+    d.ask('Half');
+    await run(d, () => d.getState().phase === 'error');
+    d.ask('Again');
+    expect(d.getState().stack).toEqual(['s1', 's3']);
+    await run(d, () => d.getState().phase === 'finished');
+    expect(d.getState().tracks[0].cursor).toBe(3);
+    // What did arrive stays on the board.
+    expect(d.getState().tracks.map((t) => t.request)).toEqual(['Lesson', 'Half', 'Again']);
+  });
+});
+
 describe('repeated questions', () => {
   it('ignores the same question while its answer is still coming', async () => {
     script.Slow = { events: [], hang: true };
@@ -395,5 +424,35 @@ describe('independent students', () => {
     await run(b, () => b.getState().phase === 'finished');
     expect(b.getState().tracks.map((t) => t.request)).toEqual(['Other lesson']);
     expect(requests.filter((r) => r.studentRef === 'student-bbbbbbb').every((r) => r.history!.length === 0 && !r.lesson)).toBe(true);
+  });
+});
+
+describe('a lesson that broke off part way', () => {
+  const broken = () => [...reply('Lesson', lesson()).slice(0, 3), { type: 'error', code: 'ai_unavailable', message: 'down', retryable: true } as TeachEvent];
+
+  it('is still returned to when the child asks a doubt before reaching the break', async () => {
+    script.Lesson = { events: broken() };
+    const d = make();
+    d.startLesson('Lesson');
+    await run(d, () => d.getState().tracks[0]?.stream === 'failed');
+    expect(d.getState().phase).toBe('teaching');
+    d.ask('Why');
+    expect(d.getState().stack).toEqual(['s1', 's2']);
+    await run(d, () => d.getState().phase === 'error');
+    expect(d.getState().stack).toEqual(['s1']);
+    expect(d.getState().tracks[0].cursor).toBe(1);
+  });
+
+  it('keeps its place under a doubt asked while its error is showing', async () => {
+    script.Lesson = { events: broken() };
+    const d = make();
+    d.startLesson('Lesson');
+    await run(d, () => d.getState().phase === 'error');
+    d.ask('Why');
+    expect(d.getState().stack).toEqual(['s1', 's2']);
+    await run(d, () => d.getState().phase === 'error');
+    script.Lesson = { events: reply('Lesson', lesson()) };
+    d.retry();
+    await run(d, () => d.getState().phase === 'finished');
   });
 });

@@ -37,8 +37,14 @@ function usageMirror(config: AppConfig): ((record: UsageRecord) => Promise<void>
   };
 }
 
+/**
+ * While developing, the app keeps running when .env.local or the code that reads it
+ * changes. What was built from the old settings is then built again.
+ */
+const outOfDate = (current: Runtime) => process.env.NODE_ENV === 'development' && JSON.stringify(current.config) !== JSON.stringify(readConfig());
+
 export function runtime(): Runtime {
-  if (!globalRuntime.__avtRuntime) {
+  if (!globalRuntime.__avtRuntime || outOfDate(globalRuntime.__avtRuntime)) {
     const config = readConfig();
     globalRuntime.__avtRuntime = {
       config,

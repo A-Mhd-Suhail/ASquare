@@ -13,6 +13,7 @@ import { defineConfig, devices } from '@playwright/test';
  *    adapters against the imitation, with a parent giving permission first.
  *  - "groq": the planned setup through the real Groq adapters against a local
  *    imitation, with the experimental English voice switched on.
+ *  - "groq free": the same adapters in free-tier-only mode, as the owner runs them.
  * No real AI or voice provider is ever contacted. Every provider setting is
  * overridden here, so keys in .env.local are not used.
  */
@@ -27,6 +28,9 @@ export const GEMINI_VOICE_URL = 'http://localhost:3204';
 export const FAKE_GEMINI_VOICE_URL = 'http://127.0.0.1:3297';
 export const GROQ_URL = 'http://localhost:3207';
 export const FAKE_GROQ_URL = 'http://127.0.0.1:3296';
+/** The owner's setup: free-tier-only mode, with device voices. */
+export const FREE_URL = 'http://localhost:3208';
+export const FAKE_FREE_URL = 'http://127.0.0.1:3295';
 /** The family code of the "gemini voice" and "groq" servers. */
 export const FAMILY_CODE = 'e2e-family-code';
 /** Recognisable stand-ins for keys, so a test can prove they never reach the browser. */
@@ -46,7 +50,7 @@ const NO_PROVIDERS = {
   GEMINI_CHILD_APP_APPROVED: '', GEMINI_TEACHING_MODEL: '', GEMINI_STT_MODEL: '', GEMINI_STT_LIVE_MODEL: '', GEMINI_TTS_MODEL: '', GEMINI_TTS_VOICE: '',
   AZURE_SPEECH_ENABLED: '', ANTHROPIC_ENABLED: '', DATA_RETENTION_DAYS: '',
   GROQ_API_KEY: '', GROQ_BASE_URL: '', GROQ_CHILD_APP_APPROVED: '', GROQ_CHILD_USE_REVIEW: '', GROQ_CHAT_MODEL: '', GROQ_FALLBACK_MODEL: '', GROQ_STT_MODEL: '', GROQ_STT_ACCURACY_MODEL: '',
-  GROQ_STT_ACCURACY_LANGUAGES: '', GROQ_TTS_ENABLED: '', GROQ_TTS_MODEL: '', GROQ_TTS_VOICE: '', GROQ_MAX_COMPLETION_TOKENS: '',
+  GROQ_STT_ACCURACY_LANGUAGES: '', GROQ_TTS_ENABLED: '', GROQ_TTS_MODEL: '', GROQ_TTS_VOICE: '', GROQ_MAX_COMPLETION_TOKENS: '', GROQ_FREE_TIER_ONLY: '', GROQ_ACCOUNT_HOLDER_ADULT: '',
 };
 
 export default defineConfig({
@@ -59,6 +63,7 @@ export default defineConfig({
   use: { baseURL: MOCK_URL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } }, testIgnore: /cross-browser|voice-activity|gemini|providers|groq/ },
+    { name: 'groq-free', testMatch: /groq-free\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: FREE_URL } },
     { name: 'groq', testMatch: /groq\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: GROQ_URL } },
     { name: 'gemini-voice', testMatch: /gemini-voice\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: GEMINI_VOICE_URL } },
     // One server whose request log is part of what is tested, so these run in order.
@@ -133,6 +138,18 @@ export default defineConfig({
         GROQ_CHILD_APP_APPROVED: 'true', GROQ_CHILD_USE_REVIEW: 'local imitation only, no Groq calls', PRIVACY_APPROVED_PROVIDERS: 'groq', PAID_APPROVED_PROVIDERS: 'groq',
         APP_ACCESS_CODE: FAMILY_CODE, ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-groq',
         LIMIT_PER_MINUTE: '10000', LIMIT_PER_STUDENT_DAILY: '10000', LIMIT_PER_SESSION: '10000', LIMIT_DAILY_USD: '100', LIMIT_MONTHLY_USD: '1000',
+      },
+    },
+    { command: 'node tests/fakes/groq-fake.mjs 3295', url: `${FAKE_FREE_URL}/__log`, reuseExistingServer: false },
+    {
+      command: 'npx next start -p 3208',
+      url: `${FREE_URL}/api/status`,
+      reuseExistingServer: false,
+      env: {
+        ...NO_PROVIDERS, AVT_DIST_DIR: '.next-e2e', GROQ_API_KEY: CANARY.groq, GROQ_BASE_URL: `${FAKE_FREE_URL}/openai/v1`,
+        // The answers "Groq Setup.command" records, for the local imitation only. No approval to be charged.
+        GROQ_FREE_TIER_ONLY: 'true', GROQ_ACCOUNT_HOLDER_ADULT: 'true', GROQ_CHILD_APP_APPROVED: 'true', GROQ_CHILD_USE_REVIEW: 'local imitation only, no Groq calls', PRIVACY_APPROVED_PROVIDERS: 'groq',
+        APP_ACCESS_CODE: FAMILY_CODE, ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-free',
       },
     },
     { command: 'node tests/fakes/gemini-fake.mjs 3297', url: `${FAKE_GEMINI_VOICE_URL}/__log`, reuseExistingServer: false },

@@ -126,11 +126,15 @@ export class Director {
     if (this.state.tracks.length === 0) return this.startLesson(message);
     // Asked twice while the first answer is still coming: keep waiting for that one.
     if (this.isPending(message)) return this.resume();
+    /** The child has seen all that arrived of this section, and that it failed. */
+    const errorShown = this.state.phase === 'error';
     this.interrupt(interruptedAt);
     this.cancelTransition();
-    // A question that never produced anything is replaced, not stacked.
+    // A question that never produced anything is replaced, not stacked. A lesson still on its
+    // way is kept: it is taught after the doubt. A doubt whose failure was shown is not returned to.
     const current = this.active();
-    if (current && current.steps.length === 0) this.discard(current.id);
+    if (current && current.steps.length === 0 && (current.kind === 'doubt' || current.stream === 'failed' || current.clarify)) this.discard(current.id);
+    else if (errorShown && current?.kind === 'doubt') this.setAside(current.id);
     if (this.state.tracks.length === 0) return this.startLesson(message);
     this.open({ kind: 'doubt', request: message, parentId: this.active()?.id });
   }
@@ -199,7 +203,7 @@ export class Director {
     let timedOut = false;
     const arm = () => {
       this.clock.clearTimeout(silence);
-      silence = this.clock.setTimeout(() => { timedOut = true; controller.abort(); fail(); }, this.options.silenceTimeoutMs ?? 60_000);
+      silence = this.clock.setTimeout(() => { timedOut = true; controller.abort(); fail(); }, this.options.silenceTimeoutMs ?? 50_000);
     };
     const current = () => !this.disposed && this.streams.get(id) === controller;
     const fail = () => {
@@ -545,6 +549,13 @@ export class Director {
   setNarrator(narrator: Narrator) {
     // Mutated in place so getters on the options object keep working.
     this.options.narrator = narrator;
+  }
+
+  /** Leaves what arrived on the board, but takes the section out of the way for good. */
+  private setAside(id: string) {
+    this.cancelRun(id);
+    this.patchTrack(id, { finished: true });
+    this.update({ stack: this.state.stack.filter((other) => other !== id) });
   }
 
   private discardData(id: string) {

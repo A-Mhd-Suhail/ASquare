@@ -29,6 +29,12 @@ export interface ListenEvents {
 }
 
 const LISTENING = 'I am listening. Ask your question.';
+const NOT_STARTED = 'The microphone did not start. Allow it if the browser asks, then try again, or type your question.';
+/** How long a browser is given to open the microphone, which includes answering its permission question. */
+const OPEN_TIMEOUT_MS = 15_000;
+/** The longest a browser recogniser may listen, and how long it is given to finish after being told to. */
+const BROWSER_LIMIT_MS = 25_000;
+const BROWSER_FINISH_MS = 3_000;
 
 export interface Listening {
   /** Finish and transcribe what was said. */
@@ -149,7 +155,12 @@ export function listenWithBrowser(events: ListenEvents, options: { language: str
       : event.error === 'network' ? 'network'
       : event.error === 'language-not-supported' ? 'unsupported' : 'failed');
   };
-  recognition.onend = () => {
+  let ended = false;
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const finish = () => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(limit);
     if (!cancelled && !failed) {
       const text = (finalText || interimText).trim();
       if (text) events.onResult(text.slice(0, 500), speechEndedAt ? performance.now() - speechEndedAt : 0);
@@ -157,14 +168,27 @@ export function listenWithBrowser(events: ListenEvents, options: { language: str
     }
     events.onEnd();
   };
+  recognition.onend = finish;
+  /** Some browsers never report the end. What was heard is used, and the microphone is released. */
+  const finishWithin = (ms: number) => {
+    clearTimeout(limit);
+    limit = setTimeout(() => { finish(); recognition.abort(); }, ms);
+  };
   try {
+    finishWithin(BROWSER_LIMIT_MS);
     recognition.start();
   } catch {
+    clearTimeout(limit);
     queueMicrotask(() => { events.onError('failed'); events.onEnd(); });
   }
   return {
-    stop: () => { speechEndedAt ||= performance.now(); recognition.stop(); },
-    cancel: () => { cancelled = true; recognition.abort(); },
+    stop: () => {
+      if (ended) return;
+      speechEndedAt ||= performance.now();
+      finishWithin(BROWSER_FINISH_MS);
+      recognition.stop();
+    },
+    cancel: () => { cancelled = true; clearTimeout(limit); recognition.abort(); },
   };
 }
 
@@ -278,18 +302,35 @@ export function listenWithServer(events: ListenEvents, options: ServerOptions & 
   let stopRequested = false;
   let lost = false;
   const cleanUp = () => { timers.forEach(clearTimeout); activity?.stop(); stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); };
+  /** Set once the listening has ended without the microphone ever opening. */
+  let abandoned = false;
+  const abandon = (kind: MicErrorKind, message?: string) => {
+    if (abandoned || cancelled || recorder) return;
+    abandoned = true;
+    cleanUp();
+    events.onError(kind, message);
+    events.onEnd();
+  };
   const stop = () => {
     stopRequested = true;
     if (recorder?.state === 'recording') recorder.stop();
+    else abandon('no-speech');
   };
 
   void (async () => {
+    const opening = setTimeout(() => abandon('failed', NOT_STARTED), OPEN_TIMEOUT_MS);
+    timers.push(opening);
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (error) {
+      if (abandoned) return;
+      clearTimeout(opening);
       if (!cancelled) events.onError(micErrorFrom(error));
       return events.onEnd();
     }
+    clearTimeout(opening);
+    // Opened too late to be wanted: close it again.
+    if (abandoned) return cleanUp();
     if (cancelled) { cleanUp(); return events.onEnd(); }
     const chunks: Blob[] = [];
     const startedAt = performance.now();
@@ -315,8 +356,9 @@ export function listenWithServer(events: ListenEvents, options: ServerOptions & 
       onSpeechStart: () => { heard = true; clearTimeout(silence); },
       onSpeechEnd: () => { silence = setTimeout(stop, 1_100); timers.push(silence); },
     });
+    // The time limits start first, so a sound meter that never starts cannot keep the microphone open.
+    timers.push(setTimeout(() => { if (measuring && !heard) stop(); }, 7_000), setTimeout(stop, 20_000));
     await activity.start(stream).then(() => { measuring = true; }).catch(() => undefined);
-    timers.push(setTimeout(() => { if (!heard) stop(); }, 7_000), setTimeout(stop, 20_000));
     if (stopRequested) stop();
   })();
 

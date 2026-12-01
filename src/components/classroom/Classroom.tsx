@@ -141,6 +141,8 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     : state.caption;
   const inDoubt = state.stack.length > 1;
   const needsSetup = active?.error && ['ai_not_configured', 'access_required', 'consent_required', 'ai_setup'].includes(active.error.code);
+  /** A grown-up can put these right in the app, after which the same question can be sent again. */
+  const allowable = active?.error && ['access_required', 'consent_required'].includes(active.error.code);
 
   return (
     <div className="flex h-dvh flex-col gap-2 p-2 sm:gap-3 sm:p-3" data-testid="classroom" data-phase={phase}>
@@ -219,10 +221,16 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             <p className={`min-h-12 text-lg sm:text-xl ${isEarlyYears(profile.grade) ? '!text-2xl' : ''}`} aria-live="polite" data-testid="caption">
               {mic.listening ? (mic.transcript || 'Getting the microphone ready…') : caption}
             </p>
+            {phase === 'preparing' && !mic.listening && (
+              <p role="status" className="mt-1 flex items-center gap-2 text-soft" data-testid="thinking">
+                <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-[var(--pen)] motion-reduce:animate-none" />
+                Tara is thinking
+              </p>
+            )}
 
             {phase === 'error' && active?.error && (active.error.retryable || inDoubt || needsSetup) && (
               <div role="alert" className="mt-2 flex flex-wrap items-center gap-2" data-testid="error">
-                {active.error.retryable && <button type="button" className="btn btn-primary" onClick={() => director.retry()}>Try again</button>}
+                {(active.error.retryable || allowable) && <button type="button" className="btn btn-primary" onClick={() => director.retry()}>Try again</button>}
                 {inDoubt && <button type="button" className="btn btn-sun" onClick={() => director.leaveDoubt()}>Back to the lesson</button>}
                 {needsSetup && <Link href={`/parent?tab=${active.error.code === 'consent_required' ? 'privacy' : 'setup'}`} className="btn btn-quiet">{active.error.code === 'consent_required' ? 'Ask a grown-up' : 'Open setup'}</Link>}
               </div>
@@ -248,8 +256,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           {phase === 'paused'
             ? <button type="button" className="btn btn-primary" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} Continue</button>
             : <button type="button" className="btn btn-primary" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} Pause</button>}
-          <button type="button" className="btn btn-sun" disabled={!['teaching', 'returning', 'preparing', 'checking'].includes(phase)} data-testid="raise-hand"
-            onClick={(e) => { director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} I have a doubt</button>
+          {/* Always there once a lesson exists: after a pause, an answer or a failure, the next doubt can be asked at once. */}
+          <button type="button" className="btn btn-sun" disabled={state.tracks.length === 0} data-testid="raise-hand"
+            onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} I have a doubt</button>
           <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayStep()} disabled={!latest || latest.cursor < 0} aria-label="Replay this step" title="Replay this step">{icon(ICON.replay)}</button>
           <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayLesson()} disabled={!state.tracks[0]?.steps.length} aria-label="Replay the whole lesson" title="Replay the whole lesson">{icon(ICON.restart)}</button>
           <button type="button" className="btn btn-quiet !px-3" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label="Next step" title="Next step">{icon(ICON.skip)}</button>

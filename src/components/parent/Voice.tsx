@@ -16,6 +16,9 @@ const NAMES: Record<string, string> = {
   resume: 'Continue to board resumed', speech_recognition: 'End of speaking to text',
 };
 
+/** What the teacher says to test the voice. Tamil and Telugu await a native speaker's check. */
+const GREETING = { en: 'Namaste! I am Tara, your teacher.', ta: 'வணக்கம்! நான் தாரா, உங்கள் ஆசிரியர்.', te: 'నమస్తే! నేను తారను, మీ టీచర్‌ను.' };
+
 const subscribe = () => () => undefined;
 
 export function Voice({ status }: { status: ServerStatus }) {
@@ -73,8 +76,8 @@ export function Voice({ status }: { status: ServerStatus }) {
           <button type="button" className="btn btn-quiet" onClick={() => {
             let failed = false;
             setSound('Playing…');
-            const narrator = browserNarrator(0.9, () => { failed = true; setSound('No sound could be played. Check the volume and that an English voice is installed on this device.'); }, { allowRemote: status.voice.browserCloud });
-            const handle = narrator.speak('Namaste! I am Tara, your teacher.', { onStart: () => { if (!failed) setSound('You should be hearing the teacher now.'); } });
+            const narrator = browserNarrator(0.9, () => { failed = true; setSound(`No sound could be played. Check the volume and that ${language === 'en' ? 'an English' : `a ${LANGUAGES[language].name}`} voice is installed on this device.`); }, { language, allowRemote: status.voice.browserCloud });
+            const handle = narrator.speak(GREETING[language], { onStart: () => { if (!failed) setSound('You should be hearing the teacher now.'); } });
             void handle.done.then(() => { if (!failed) setSound('Test finished.'); });
           }}>Test the voice</button>
           <button type="button" className="btn btn-quiet" onClick={async () => {

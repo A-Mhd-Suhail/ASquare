@@ -283,3 +283,53 @@ describe('the classroom', () => {
     director.dispose();
   });
 });
+
+describe('the microphone never keeps a child waiting for ever', () => {
+  const options = { studentRef: 'student-1', sessionRef: 'session-1', language: 'en' as const };
+  afterEach(() => vi.useRealTimers());
+
+  it('gives up when the microphone never opens', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => new Promise(() => undefined) } });
+    const { log, handlers } = events();
+    listenWithServer(handlers, options);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(log).toEqual([['error', 'failed', expect.stringContaining('microphone did not start')], ['end']]);
+  });
+
+  it('ends at once when Done is pressed before the microphone has opened, and closes it if it opens later', async () => {
+    let open!: (stream: unknown) => void;
+    const stopped = vi.fn();
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => new Promise((resolve) => { open = resolve; }) } });
+    const { log, handlers } = events();
+    listenWithServer(handlers, options).stop();
+    await flush();
+    expect(log).toEqual([['error', 'no-speech'], ['end']]);
+    open({ getTracks: () => [{ stop: stopped }] });
+    await flush();
+    expect(stopped).toHaveBeenCalled();
+    expect(log).toHaveLength(2);
+  });
+
+  it('ends a browser recogniser that never reports the end', async () => {
+    vi.useFakeTimers();
+    const { log, handlers } = events();
+    listenWithBrowser(handlers, { language: 'en-IN', onDevice: false });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(log).toEqual([['error', 'no-speech'], ['end']]);
+  });
+
+  it('ends within a few seconds of Done when the browser stays silent, keeping what was heard', async () => {
+    vi.useFakeTimers();
+    const { log, handlers } = events();
+    const listening = listenWithBrowser(handlers, { language: 'en-IN', onDevice: false });
+    const recognition = Recognition.instances[0] as unknown as { onresult: (e: unknown) => void; onend: (() => void) | null };
+    recognition.onresult({ results: [{ isFinal: true, 0: { transcript: 'why does ice melt' } }] });
+    listening.stop();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(log).toEqual([['result', 'why does ice melt'], ['end']]);
+    // A late end from the browser changes nothing.
+    recognition.onend?.();
+    expect(log).toEqual([['result', 'why does ice melt'], ['end']]);
+  });
+});

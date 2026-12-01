@@ -5,7 +5,7 @@ import { GeminiProvider } from '../ai/gemini';
 import { GroqProvider } from '../ai/groq';
 import { OpenAICompatibleProvider } from '../ai/openai-compatible';
 import { MockProvider } from '../ai/mock';
-import { blockers, geminiChildUseApproved, groqChildUseApproved, hostOf, isPrivateHost, type Vendor } from '../providers/policy';
+import { blockers, freeTierOnly, geminiChildUseApproved, groqChildUseApproved, groqHolderIsAdult, hostOf, isPrivateHost, type Vendor } from '../providers/policy';
 import { LANGUAGE_IDS, type LanguageId } from '../languages';
 import type { SttProvider, TtsProvider } from '../voice/types';
 
@@ -57,6 +57,8 @@ export interface AppConfig {
     childUseApproved: boolean; ttsEnabled: boolean;
     models: { chat: string; fallback: string; stt: string; sttAccuracy: string; tts: string };
     sttAccuracyLanguages: LanguageId[];
+    /** Which steps towards using Groq are done. Yes or no only, never a setting's value. */
+    setup: { key: boolean; freeTierOnly: boolean; adult: boolean; childUse: boolean; privacy: boolean; spending: boolean };
   };
   /** Google Gemini: whether use for children is recorded as permitted, and the model for each task. */
   gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
@@ -135,6 +137,11 @@ function numberValue(env: Env, key: string, fallback: number): number {
 const enabled = (env: Env, key: string) => /^(1|true|yes)$/i.test(value(env, key) ?? '');
 
 export const GROQ_URL = 'https://api.groq.com/openai/v1';
+/** The only Groq models used in free-tier-only mode, all offered on the free plan. */
+const FREE_MODELS = { chat: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], stt: ['whisper-large-v3-turbo', 'whisper-large-v3'] };
+/** The most the free plan allows: requests a day and a minute, and minutes of sound a day. */
+const FREE_LIMITS = { dailyRequests: 1_000, perMinute: 30, dailySttMinutes: 480 };
+const notFree = (model: string) => `Free-tier-only mode is on: the Groq model "${model}" is not on the allowed list.`;
 /** The voices Groq lists for its English speech model. */
 const GROQ_VOICES = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
 
@@ -150,6 +157,8 @@ function groqModels(env: Env): AppConfig['groq']['models'] {
     tts: value(env, 'GROQ_TTS_MODEL') ?? 'canopylabs/orpheus-v1-english',
   };
 }
+
+const listedIn = (env: Env, key: string) => (value(env, key) ?? '').toLowerCase().split(/[\s,]+/).includes('groq');
 
 function groqAccuracyLanguages(env: Env): LanguageId[] {
   const named = (value(env, 'GROQ_STT_ACCURACY_LANGUAGES') ?? '').toLowerCase().split(/[\s,]+/);
@@ -182,12 +191,17 @@ function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: E
     const base = { apiKey: need('GROQ_API_KEY'), baseURL: value(env, 'GROQ_BASE_URL') ?? GROQ_URL };
     if (role === 'STT') {
       const languages = groqAccuracyLanguages(env);
+      if (freeTierOnly(env)) {
+        const used = languages.length ? [models.stt, models.sttAccuracy] : [models.stt];
+        off.push(...used.filter((m) => !FREE_MODELS.stt.includes(m)).map(notFree));
+      }
       service = {
         ...base, model: models.stt, checkRecording: true,
         ...(languages.length ? { accuracy: { model: models.sttAccuracy, languages, perMinute: numberValue(env, 'PRICE_STT_PER_MINUTE', speechPrice(env, 'groq', base.baseURL, models.sttAccuracy).perMinute) } } : {}),
       };
     } else {
       const voice = value(env, 'GROQ_TTS_VOICE') ?? 'diana';
+      if (freeTierOnly(env)) off.push('Free-tier-only mode is on: Groq’s preview voice stays off. Device voices speak.');
       if (!enabled(env, 'GROQ_TTS_ENABLED')) off.push('Groq speech is experimental and switched off. Set GROQ_TTS_ENABLED=true to try it.');
       if (!GROQ_VOICES.includes(voice)) missing.push(`GROQ_TTS_VOICE must be one of ${GROQ_VOICES.join(', ')}.`);
       if (!models.tts.includes('english')) missing.push('GROQ_TTS_MODEL must be an English speech model: this app does not offer another.');
@@ -285,7 +299,9 @@ export function readConfig(env: Env = process.env): AppConfig {
     missing.push(`AI_PRIMARY_PROVIDER "${requested}" is not supported. Use groq, gemini, anthropic, openai-compatible or none.`);
   }
   const vendor = requested === 'groq' || requested === 'gemini' || requested === 'anthropic' || requested === 'openai-compatible' ? requested : null;
+  const free = freeTierOnly(env);
   const blocked = vendor ? blockers(vendor, env, baseURL) : [];
+  if (free && requested === 'groq' && !FREE_MODELS.chat.includes(model)) blocked.push(notFree(model));
   if (blocked.length) provider = null;
 
   const backupEnabled = enabled(env, 'AI_BACKUP_ENABLED');
@@ -319,18 +335,28 @@ export function readConfig(env: Env = process.env): AppConfig {
   const anonKey = value(env, 'NEXT_PUBLIC_SUPABASE_ANON_KEY');
 
   const listed = PRICES[model];
-  const free = provider === 'mock' || (provider === 'openai-compatible' && isPrivateHost(hostOf(baseURL)));
-  const [input, output] = free ? [0, 0] : listed ?? UNKNOWN_PRICE;
+  const costsNothing = provider === 'mock' || (provider === 'openai-compatible' && isPrivateHost(hostOf(baseURL)));
+  // In free-tier-only mode list prices are still counted, so the spending limit stays a brake.
+  const [input, output] = costsNothing ? [0, 0] : listed ?? UNKNOWN_PRICE;
+  const atMost = (limit: number, ceiling: number) => (free ? Math.min(limit, ceiling) : limit);
   const priceOverridden = value(env, 'PRICE_INPUT_PER_MTOK') !== undefined && value(env, 'PRICE_OUTPUT_PER_MTOK') !== undefined;
 
   return {
     production,
     teachingMode: value(env, 'TEACHING_MODE') === 'ai-first' ? 'ai-first' : 'hybrid',
-    groq: { childUseApproved: groqChildUseApproved(env), ttsEnabled: enabled(env, 'GROQ_TTS_ENABLED'), models: groqModels(env), sttAccuracyLanguages: groqAccuracyLanguages(env) },
+    groq: {
+      childUseApproved: groqChildUseApproved(env), ttsEnabled: !free && enabled(env, 'GROQ_TTS_ENABLED'), models: groqModels(env), sttAccuracyLanguages: groqAccuracyLanguages(env),
+      setup: {
+        key: Boolean(value(env, 'GROQ_API_KEY')), freeTierOnly: free, adult: groqHolderIsAdult(env), childUse: groqChildUseApproved(env),
+        privacy: listedIn(env, 'PRIVACY_APPROVED_PROVIDERS'), spending: listedIn(env, 'PAID_APPROVED_PROVIDERS'),
+      },
+    },
     gemini: { childUseApproved: geminiChildUseApproved(env), models: geminiModels(env) },
     animationPlanner: value(env, 'ANIMATION_PLANNER') === 'local' ? 'local' : 'model',
     ai: {
-      requested, provider, model, effort, apiKey, baseURL, timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', 45_000), missing, blocked,
+      requested, provider, model, effort, apiKey, baseURL, missing, blocked,
+      // Groq answers in seconds: a silent one is given up early enough for the second model.
+      timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', requested === 'groq' ? 20_000 : 45_000),
       maxOutputTokens: numberValue(env, 'GROQ_MAX_COMPLETION_TOKENS', 4_096) || 4_096,
       identity: `${provider ?? 'none'}:${model}:${createHash('sha256').update(apiKey ?? '').digest('hex').slice(0, 10)}`,
     },
@@ -353,13 +379,13 @@ export function readConfig(env: Env = process.env): AppConfig {
     retentionDays: Math.max(365, numberValue(env, 'DATA_RETENTION_DAYS', 365)),
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
     limits: {
-      dailyRequests: numberValue(env, 'LIMIT_DAILY_REQUESTS', 300),
+      dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 300), FREE_LIMITS.dailyRequests),
       perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 60),
       perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 40),
-      perMinute: numberValue(env, 'LIMIT_PER_MINUTE', 12),
+      perMinute: atMost(numberValue(env, 'LIMIT_PER_MINUTE', 12), FREE_LIMITS.perMinute),
       dailyUsd: numberValue(env, 'LIMIT_DAILY_USD', 1),
       monthlyUsd: numberValue(env, 'LIMIT_MONTHLY_USD', 15),
-      dailySttMinutes: numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 60),
+      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 60), FREE_LIMITS.dailySttMinutes),
       dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 200_000),
     },
     pricing: {
@@ -367,16 +393,24 @@ export function readConfig(env: Env = process.env): AppConfig {
       outputPerMTok: numberValue(env, 'PRICE_OUTPUT_PER_MTOK', output),
       sttPerMinute: numberValue(env, 'PRICE_STT_PER_MINUTE', speechPrice(env, stt.service?.provider, stt.service?.baseURL, stt.service?.model).perMinute),
       ttsPerMChar: numberValue(env, 'PRICE_TTS_PER_MCHAR', speechPrice(env, tts.service?.provider, tts.service?.baseURL, tts.service?.model).perMChar),
-      known: free || listed !== undefined || priceOverridden,
+      known: costsNothing || listed !== undefined || priceOverridden,
       // Groq bills at least ten seconds for each recording.
       sttMinSeconds: stt.service?.provider === 'groq' ? 10 : 0,
     },
   };
 }
 
+function groqProvider({ ai, groq }: AppConfig, model: string) {
+  return new GroqProvider(model, {
+    apiKey: ai.apiKey!, baseURL: ai.baseURL!, reasoningEffort: ai.effort, maxCompletionTokens: ai.maxOutputTokens,
+    // Never a tier that is charged for.
+    ...(groq.setup.freeTierOnly ? { serviceTier: 'on_demand' as const } : {}),
+  });
+}
+
 export function createProvider(config: AppConfig): AIProvider | null {
   const { ai } = config;
-  if (ai.provider === 'groq') return new GroqProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL!, reasoningEffort: ai.effort, maxCompletionTokens: ai.maxOutputTokens });
+  if (ai.provider === 'groq') return groqProvider(config, ai.model);
   if (ai.provider === 'gemini') return new GeminiProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL, thinkingLevel: ai.effort });
   if (ai.provider === 'anthropic') return new AnthropicProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL, effort: ai.effort });
   if (ai.provider === 'openai-compatible') return new OpenAICompatibleProvider(ai.model, { baseURL: ai.baseURL!, apiKey: ai.apiKey });
@@ -393,7 +427,8 @@ export function createBackupProvider(config: AppConfig): AIProvider | null {
   if (!backup.enabled || backup.provider !== 'anthropic') {
     const { fallback } = groq.models;
     if (ai.provider !== 'groq' || fallback === 'none' || fallback === ai.model) return null;
-    return new GroqProvider(fallback, { apiKey: ai.apiKey!, baseURL: ai.baseURL!, reasoningEffort: ai.effort, maxCompletionTokens: ai.maxOutputTokens });
+    if (groq.setup.freeTierOnly && !FREE_MODELS.chat.includes(fallback)) return null;
+    return groqProvider(config, fallback);
   }
   return new AnthropicProvider(backup.model, { apiKey: backup.apiKey!, baseURL: backup.baseURL, effort: ai.effort });
 }

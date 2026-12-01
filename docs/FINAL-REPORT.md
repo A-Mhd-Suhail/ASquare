@@ -1,5 +1,46 @@
 # Final report: Groq integration, 1 December 2026
 
+## First real answer through the website (1 December 2026, 22:20 IST)
+
+After the owner answered the setup and gave permission, the server log shows one teaching request answered by real Groq: `openai/gpt-oss-120b`, 2,431 tokens in, 294 out, first words after 0.57 s, complete in 1.08 s, no error. The log holds no question or answer text, so what appeared, whether it was heard and whether the lesson resumed need the owner's word. A spoken question had not yet been tried at that point. At 22:22 the owner's spoken question followed: `whisper-large-v3-turbo` took a 7.4 s recording (1.3 s, no error), then `openai/gpt-oss-120b` answered (first words 0.70 s, complete 1.14 s, no error).
+
+The owner then confirmed that all of it worked: the answers appeared, were heard, and the lesson resumed (English, typed and spoken). Tamil and Telugu have not been tried with real Groq through the website.
+
+## Owner-path rehearsal pass (1 December 2026)
+
+No question or recording was sent to Groq. `npm run ai:check` made one model list request, which generates nothing, once the settings showed approval.
+
+- In a throwaway copy with a dummy key and an imitation Groq: `Groq Setup.command` run by double-click file, the development server picked up the answers without a restart, permission given in the Parent area, then a typed and a spoken doubt in English, Tamil and Telugu, spoken with this Mac's voices (Rishi, Vani, Geeta; volume zero), each followed by the lesson resuming.
+- Fixed: "Try again" is offered after an unlock or permission error; "Test the voice" speaks the child's language.
+- Open: a real test through the website needs a parent's permission for a child, given by the parent.
+
+## Second doubt pass (1 December 2026)
+
+No request was sent to Groq. Groq is still off: the owner's answers and a child's permission are missing.
+
+| Fault found | Fix |
+|---|---|
+| Interrupting just as a server voice sentence started showed a false sound warning and dropped to captions | Stopping sound on purpose is no longer treated as a fault |
+| If something else cut the device voice off, the lesson waited for ever | The words are shown and the lesson carries on |
+| The previous pass's change could drop a lesson that broke off part way when a doubt was asked | The lesson is kept and returned to |
+
+Added: a doubt asked at every step of 14 built-in lessons (unit), and a browser rehearsal of the owner's own setup against an imitation Groq: free-tier-only mode, permission in the Parent area, two typed doubts and one spoken.
+
+## Free tier and stuck doubts pass (1 December 2026)
+
+No request was sent to Groq in this pass. Groq is still off: the account holder's answers (`Groq Setup.command`) and each child's permission are missing.
+
+| Root cause found | Fix |
+|---|---|
+| Real answers need the owner's approvals, which are not recorded; one of them was an approval to be charged | Free-tier-only mode; a question and answer setup; a step list in the Parent area |
+| The running app kept settings and old code from when it started | In development the settings are read again when they change |
+| "I have a doubt" was disabled after a pause, after the lesson and after a failed answer | Enabled whenever there is a lesson |
+| A doubt asked before the lesson arrived deleted the lesson | The lesson is kept and taught afterwards |
+| A half-delivered answer that failed came back after the next answer | It stays on the board and is not returned to |
+| The microphone could wait for ever, and "Done" did nothing while it was opening | Time limits, and "Done" always ends it |
+| A silent Groq answer was awaited 45 seconds, leaving the second model almost no time | 20 seconds |
+| There was no About page and no link to one; the home page hid the Parent area on phones | Page added and linked; both links shown on phones |
+
 ## Doubt flow pass
 
 The app said "not set up" because the four Groq approval settings are empty or false; the key alone never switches Groq on. Added: `openai/gpt-oss-20b` as fallback, and a message that says approval is missing. With an imitation of Groq: typed and spoken doubts in English, Tamil and Telugu are answered on the board, spoken in that language, and the lesson resumes. This Mac's own voices spoke all three through the app in WebKit and Chromium (answers from the imitation). Unit tests 678, browser tests 77 passed and 2 skipped. No Groq request was made.

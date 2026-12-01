@@ -218,3 +218,59 @@ describe('losing the microphone', () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+describe('pausing never breaks the sound', () => {
+  /** Like a browser: stopping sound that is still starting rejects its play() with AbortError. */
+  class Sound {
+    static all: Sound[] = [];
+    playbackRate = 1;
+    onplaying: (() => void) | null = null; onended: (() => void) | null = null; onerror: (() => void) | null = null;
+    private reject: ((e: Error) => void) | null = null;
+    constructor() { Sound.all.push(this); }
+    play() { return new Promise<void>((_, reject) => { this.reject = reject; }); }
+    pause() { this.reject?.(new DOMException('interrupted by a call to pause()', 'AbortError')); this.reject = null; }
+    refuse() { this.reject?.(new DOMException('not allowed', 'NotAllowedError')); }
+  }
+  function speakOnServer() {
+    Sound.all = [];
+    vi.stubGlobal('Audio', Sound);
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    vi.stubGlobal('fetch', async () => new Response('sound'));
+    const failed = vi.fn();
+    const playback = serverNarrator({ rate: 1, studentRef: 's', sessionRef: 'x', fallback: new CaptionNarrator(1), onFailure: failed }).speak('Ice melts when it is warm.');
+    return { failed, playback };
+  }
+  const started = async () => { for (let i = 0; i < 5; i++) await flush(); };
+
+  it('says nothing is wrong when the child interrupts just as a sentence starts, and plays it after', async () => {
+    const { failed, playback } = speakOnServer();
+    await started();
+    playback.pause();
+    await started();
+    expect(failed).not.toHaveBeenCalled();
+    playback.resume();
+    Sound.all[0].onended?.();
+    await started();
+    await playback.done;
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('still reports sound the browser refuses to play', async () => {
+    const { failed } = speakOnServer();
+    await started();
+    Sound.all[0].refuse();
+    await started();
+    expect(failed).toHaveBeenCalledWith('playback-blocked');
+  });
+
+  it.each(['interrupted', 'canceled'])('carries on when something else cuts the device voice off (%s)', async (error) => {
+    const failed = vi.fn();
+    let over = false;
+    const playback = browserNarrator(1, failed).speak('Seven mangoes are on the table.');
+    void playback.done.then(() => { over = true; });
+    spoken[0].onerror?.({ error });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(over).toBe(true);
+    expect(failed).toHaveBeenCalledWith(error, undefined);
+  });
+});

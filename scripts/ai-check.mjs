@@ -62,10 +62,13 @@ async function checkGroq() {
   console.log(`GROQ_CHILD_USE_REVIEW: ${review ? 'filled in' : 'empty'}`);
   console.log(`GROQ_CHILD_APP_APPROVED: ${groqOn ? 'true' : 'false'}`);
   console.log(`Privacy approval for groq: ${privacy ? 'yes' : 'no'}`);
-  console.log(`Spending approval for groq: ${paid ? 'yes' : 'no'}`);
+  const free = on('GROQ_FREE_TIER_ONLY');
+  const adult = on('GROQ_ACCOUNT_HOLDER_ADULT');
+  console.log(free ? 'Free-tier-only mode: on. No approval to be charged is needed or used.' : `Spending approval for groq: ${paid ? 'yes' : 'no'}`);
+  if (free) console.log(`Account holder confirmed 18 or older: ${adult ? 'yes' : 'no'}`);
 
-  if (!groqOn || review.length < 12 || !privacy || !paid) {
-    console.error('\nGroq is switched off. Nothing was sent. See docs/API-KEY-SETUP.md.');
+  if (!groqOn || review.length < 12 || !privacy || (free ? !adult : !paid)) {
+    console.error('\nGroq is switched off. Nothing was sent. Double-click "Groq Setup.command", or see docs/API-KEY-SETUP.md.');
     console.error('\nNothing was generated.');
     process.exit(1);
   }

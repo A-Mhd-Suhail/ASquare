@@ -9,8 +9,8 @@ Results of the final run, after the last code change, unless stated.
 | Check | Command | Result |
 |---|---|---|
 | Type check, lint, production build | `npm run check` | pass |
-| Unit and contract tests | `npm run check` | **678 passed** (35 files) |
-| Browser tests | `npm run test:e2e` | **73 passed**, 0 failed, 2 skipped. Four microphone tests failed once under heavy machine load and passed on the full rerun |
+| Unit and contract tests | `npm run check` | **730 passed** (39 files) |
+| Browser tests | `npm run test:e2e` | **90 passed**, 0 failed, 2 skipped |
 | Database access rules (local PostgreSQL) | `npm run test:db` | **34 passed** |
 | Dependencies | `npm audit` | 0 known vulnerabilities |
 | Secret patterns in files git would include | search | nothing found |
@@ -18,6 +18,8 @@ Results of the final run, after the last code change, unless stated.
 | Ten students, burst and 10 minutes | `npm run load:test` | 100 requests, **0 failures** (imitation) |
 | Production settings | `npm run check:production` | **fails on this computer, as it should:** `APP_SECRET`, `APP_ACCESS_CODE` and `ADMIN_PASSCODE` are not set |
 | Formatting check | | none is configured in this project |
+
+Latest run: 730 unit tests, 90 browser tests (2 skipped), 34 database checks. The sound warning that sometimes failed `nothing reaches Groq until a parent unlocks it` was a real fault (below); the test then passed eight times in a row on a fresh server. Repeating it on one running server fails from about the fifth time, because the server reuses saved sound and the imitation gets no new request. No real provider was contacted.
 
 ## Real provider tests
 

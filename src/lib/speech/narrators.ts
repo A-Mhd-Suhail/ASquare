@@ -211,7 +211,8 @@ export function browserNarrator(rate: number, onFailure: (reason: string, langua
       utterance.onerror = (event) => {
         clear();
         utterance = null;
-        if (event.error === 'interrupted' || event.error === 'canceled') return;
+        // Our own stops remove this handler first, so even "interrupted" here means something
+        // else cut the voice off. The words are shown instead, and the lesson carries on.
         events.fail(event.error);
       };
       watchdog = setTimeout(() => { if (!began) { stop(); events.fail('no-audio'); } }, 4_000);
@@ -283,7 +284,8 @@ export function serverNarrator(options: {
     let paused = false;
     let stopped = false;
     const release = () => { if (url) URL.revokeObjectURL(url); url = ''; };
-    const play = () => { audio?.play().catch(() => events.fail('playback-blocked')); };
+    // Pausing sound that is still starting makes play() fail with AbortError. That is not a fault.
+    const play = () => { audio?.play().catch((error: unknown) => { if (!paused && !stopped && (error as { name?: string })?.name !== 'AbortError') events.fail('playback-blocked'); }); };
     void (async () => {
       try {
         const clip = await fetchClip(sentence);

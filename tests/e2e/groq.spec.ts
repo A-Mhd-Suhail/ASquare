@@ -142,6 +142,22 @@ test('doubts inside doubts keep one board, close abandoned answers, and return t
   expect(lessons).toHaveLength(1);
 });
 
+test('Done ends the listening even if the microphone never opens', async ({ page, request }) => {
+  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => new Promise<MediaStream>(() => undefined); });
+  const [learner] = await withLearners(page, [{ grade: 'c3' }], { speech: false });
+  await page.addInitScript(() => localStorage.setItem('avt:v1:settings', JSON.stringify({ narrator: 'captions', listen: 'server' })));
+  await allow(page, learner.id);
+  await page.goto('/classroom');
+  await page.getByTestId('mic').click();
+  await page.getByRole('button', { name: 'Stop listening' }).click();
+  await expect(page.getByTestId('mic-message')).toContainText('did not hear anything');
+  await expect(page.getByTestId('mic')).toHaveAttribute('aria-pressed', 'false');
+  // And left alone, it gives up by itself.
+  await page.getByTestId('mic').click();
+  await expect(page.getByTestId('mic-message')).toContainText('microphone did not start', { timeout: 30_000 });
+  expect(await sent(request)).toEqual([]);
+});
+
 test('a question that did not get through can be sent again without saying it again', async ({ request }) => {
   const browser = await speaking();
   try {

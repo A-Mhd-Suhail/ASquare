@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { ServerStatus, SpeechSetup } from '@/lib/client/status';
 import { asLanguage, LANGUAGES } from '@/lib/languages';
 import { VENDORS, type Vendor } from '@/lib/providers/policy';
+import { GroqSteps } from './GroqSteps';
 
 function Row({ name, ok, children }: { name: string; ok: boolean; children: React.ReactNode }) {
   return (
@@ -136,6 +137,7 @@ export function Setup({ status, refresh }: { status: ServerStatus; refresh: () =
       )}
       {status.access.codeAccepted && <p className="panel">The AI teacher is unlocked on this device. <button type="button" className="link" onClick={async () => { await fetch('/api/access', { method: 'DELETE' }); await refresh(); }}>Lock it again</button></p>}
 
+      {status.ai.requested === 'groq' && !status.mock && <GroqSteps status={status} refresh={refresh} />}
       {[status.ai.requested, status.voice.stt.requested, status.voice.tts.requested].includes('groq') && <Groq status={status} />}
       {[status.ai.requested, status.voice.stt.requested, status.voice.tts.requested].includes('gemini') && <Gemini status={status} />}
 

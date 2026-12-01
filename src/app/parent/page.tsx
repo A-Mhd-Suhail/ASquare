@@ -5,6 +5,7 @@ import { Suspense, useState } from 'react';
 import { Account } from '@/components/parent/Account';
 import { Children } from '@/components/parent/Children';
 import { Consent } from '@/components/parent/Consent';
+import { GroqSteps } from '@/components/parent/GroqSteps';
 import { Setup } from '@/components/parent/Setup';
 import { Usage } from '@/components/parent/Usage';
 import { Voice } from '@/components/parent/Voice';
@@ -38,7 +39,12 @@ function Area() {
       </div>
       <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
         {tab === 'children' && <Children />}
-        {tab === 'privacy' && <Consent />}
+        {tab === 'privacy' && (
+          <div className="space-y-6">
+            {status && status.ai.requested === 'groq' && !status.ai.configured && <GroqSteps status={status} refresh={refresh} />}
+            <Consent />
+          </div>
+        )}
         {tab === 'usage' && server(() => <Usage status={status!} refreshStatus={refresh} />)}
         {tab === 'setup' && server(() => <Setup status={status!} refresh={refresh} />)}
         {tab === 'voice' && server(() => <Voice status={status!} />)}

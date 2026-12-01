@@ -12,7 +12,9 @@ export interface ServerStatus {
     problem: { message: string; at: string } | null;
   };
   backup: { enabled: boolean; ready: boolean; missing: string[] };
-  groq: { childUseApproved: boolean; ttsEnabled: boolean; models: { chat: string; stt: string; sttAccuracy: string; tts: string }; sttAccuracyLanguages: string[] };
+  groq: { childUseApproved: boolean; ttsEnabled: boolean; models: { chat: string; fallback: string; stt: string; sttAccuracy: string; tts: string }; sttAccuracyLanguages: string[];
+    setup: { key: boolean; freeTierOnly: boolean; adult: boolean; childUse: boolean; privacy: boolean; spending: boolean };
+  };
   gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
   mock: boolean;
   teachingMode: 'hybrid' | 'ai-first';

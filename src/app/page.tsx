@@ -14,10 +14,13 @@ export default function Home() {
   return (
     <>
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <Logo />
-          <div className="flex items-center gap-2">
-            <Link href="/parent" className="hidden px-3 py-2 text-soft hover:text-ink sm:block">Parent area</Link>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <nav aria-label="Main" className="flex gap-1">
+              <Link href="/about" className="whitespace-nowrap px-3 py-2 text-soft hover:text-ink">About</Link>
+              <Link href="/parent" className="whitespace-nowrap px-3 py-2 text-soft hover:text-ink">Parent area</Link>
+            </nav>
             <Link href="/dashboard" className="btn btn-primary">Start learning</Link>
           </div>
         </div>
@@ -72,7 +75,7 @@ export default function Home() {
           </div>
         </section>
       </main>
-      <footer className="mx-auto w-full max-w-6xl px-4 py-8 text-sm text-soft sm:px-6">AI explanations can be wrong. A grown-up should stay involved, especially with young children.</footer>
+      <footer className="mx-auto w-full max-w-6xl px-4 py-8 text-sm text-soft sm:px-6">AI explanations can be wrong. A grown-up should stay involved, especially with young children. <Link href="/about" className="link">About this app</Link></footer>
     </>
   );
 }

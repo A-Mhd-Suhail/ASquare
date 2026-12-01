@@ -8,6 +8,8 @@ interface Options {
   reasoningEffort: ReasoningEffort;
   /** The most the model may write, reasoning included. */
   maxCompletionTokens: number;
+  /** Sent in free-tier-only mode, so that a paid tier is never asked for. */
+  serviceTier?: 'on_demand';
 }
 
 interface Usage { prompt_tokens?: number; completion_tokens?: number }
@@ -64,6 +66,7 @@ export class GroqProvider implements AIProvider {
             stream: true,
             max_completion_tokens: Math.min(maxTokens, this.options.maxCompletionTokens),
             temperature: TEMPERATURE,
+            ...(this.options.serviceTier ? { service_tier: this.options.serviceTier } : {}),
             // Only these models take the settings. Their private reasoning is not wanted back.
             // "There are no tools" must be said: otherwise Groq often takes a reply written as
             // JSON lines for a tool call and returns nothing (seen live, 1 December 2026).

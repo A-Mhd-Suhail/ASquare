@@ -26,6 +26,7 @@ describe('Groq is the planned provider', () => {
       childUseApproved: false, ttsEnabled: false,
       models: { chat: 'openai/gpt-oss-120b', fallback: 'openai/gpt-oss-20b', stt: 'whisper-large-v3-turbo', sttAccuracy: 'whisper-large-v3', tts: 'canopylabs/orpheus-v1-english' },
       sttAccuracyLanguages: [],
+      setup: { key: false, freeTierOnly: false, adult: false, childUse: false, privacy: false, spending: false },
     });
   });
 

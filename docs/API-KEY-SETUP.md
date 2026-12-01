@@ -4,6 +4,12 @@ Type keys only into `.env.local` on your computer or server. **Never paste a key
 
 **Read first:** a key does not switch anything on. Groq stays off until you also record your review of use by children and approve privacy and spending, and a parent agrees for each child (see [AI-PROVIDERS.md](AI-PROVIDERS.md)). Nothing needs a key to run built-in lessons.
 
+## Free plan only (the easy way)
+
+Set `GROQ_FREE_TIER_ONLY=true` in `.env.local`, then double-click **Groq Setup.command** in the project folder. It asks four yes or no questions that only the account holder can answer (aged 18 or older, free plan with no payment method, Groq's agreement read, duties for children's data looked into and approved) and records the answers. A "no" leaves Groq off. Then give permission for each child in the app. While the app is running in development (`npm run dev`) no restart is needed.
+
+In this mode `PAID_APPROVED_PROVIDERS` is neither needed nor used. The app refuses every other outside provider, any Groq address or model outside its allowed list, Groq's preview voice and any service tier but `on_demand`, and keeps its own request limits within 1,000 a day, 30 a minute and 480 minutes of sound a day. **The app cannot see which plan an account is on.** Groq asks for a payment method before an account can move to a paid plan ([billing FAQs](https://console.groq.com/docs/billing-faqs)), so never add one.
+
 ## 1. Which keys
 
 | Key | Needed? | Where to get it |
