@@ -136,6 +136,17 @@ export function nextPacificMidnight(now: Date): Date {
   return new Date(candidate);
 }
 
+/**
+ * When a provider whose daily quota is used up may be tried again. Only Google documents its reset (midnight Pacific).
+ * For anyone else the reset time is not published, so it is never guessed: the provider's own retry-after is used when
+ * it sent one, and otherwise the service rests for an hour and is then tried once (a bounded recheck, not polling).
+ */
+export function quotaResumeAt(provider: string, retryAfterMs: number | undefined, now: Date): Date {
+  if (provider === 'gemini') return nextPacificMidnight(now);
+  const wait = Math.min(24 * 3_600_000, Math.max(60_000, retryAfterMs ?? 3_600_000));
+  return new Date(now.getTime() + wait);
+}
+
 const emptyProviderDay = (): ProviderDay => ({ calls: 0, inputTokens: 0, outputTokens: 0, rateLimited: 0, quotaExhausted: 0, cacheHits: 0 });
 
 const emptyDay = (): DayUsage => ({

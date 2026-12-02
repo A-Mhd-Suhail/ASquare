@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ServerStatus } from '@/lib/client/status';
 import type { Limits, Pricing } from '@/lib/server/config';
+import type { zeroBillingStatus } from '@/lib/providers/zero-billing';
 import type { DayUsage, Latency, Pause, ProviderDay, ServiceKind, UsageRecord } from '@/lib/server/ledger';
 
 interface Report {
@@ -16,6 +17,7 @@ interface Report {
   provider: ProviderDay & { day: string };
   latency: Record<ServiceKind, Latency | null>;
   pause: Pick<Pause, 'until' | 'reason'> | null;
+  zeroBilling?: ReturnType<typeof zeroBillingStatus>;
 }
 
 const FIELDS: [keyof Limits, string, string][] = [
@@ -91,6 +93,22 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
       <p className="text-sm text-soft">Service counts restart at midnight Pacific time, early afternoon in India. They are this server’s own; your exact limits and remaining quota are shown by your provider.</p>
       <p className="text-sm text-soft">Costs are estimates from token counts at {usd(report.pricing.inputPerMTok)} input and {usd(report.pricing.outputPerMTok)} output per million tokens. Your provider’s invoice is the authority.</p>
       <p className="text-sm text-soft">Speech is estimated at {usd(report.pricing.sttPerMinute * 60)} per hour heard and {usd(report.pricing.ttsPerMChar)} per million characters spoken.{(report.pricing.sttMinSeconds ?? 0) > 0 && ` Each recording is counted as at least ${report.pricing.sttMinSeconds} seconds.`}</p>
+
+      {report.zeroBilling && (
+        <section className="panel space-y-3 overflow-x-auto" data-testid="free-tier">
+          <h2 className="text-xl font-bold">Free-tier status</h2>
+          <p>{report.zeroBilling.on ? 'Zero-billing mode is on: only services shown to be free can be used, and anything unknown stays off.' : 'Zero-billing mode is off. Services need your spending approvals to run.'}</p>
+          <p className="rounded-xl bg-marigold-soft p-3" data-testid="billing-unverified">{report.zeroBilling.billingNote}</p>
+          <table className="w-full min-w-[46rem] text-left text-sm">
+            <thead><tr className="text-soft"><th className="py-1 font-normal">Service</th><th className="font-normal">Models allowed</th><th className="font-normal">Status</th><th className="font-normal">Known allowance (from the provider’s page)</th><th className="font-normal">Resets</th></tr></thead>
+            <tbody>{report.zeroBilling.services.map((s) => <tr key={s.service} className="border-t border-line align-top"><td className="py-1">{s.service}</td><td>{s.models}</td><td>{s.status}</td><td>{s.quota} <a className="link" href={s.source} target="_blank" rel="noreferrer">Source, read {s.verified}</a></td><td>{s.resets}</td></tr>)}</tbody>
+          </table>
+          {report.zeroBilling.blockedNow.length > 0 && <details><summary>Why some things are off</summary><ul className="mt-2 list-disc pl-5 text-sm">{report.zeroBilling.blockedNow.map((b) => <li key={b}>{b}</li>)}</ul></details>}
+          <h3 className="font-bold">Services the app runs on</h3>
+          <ul className="space-y-2 text-sm">{report.zeroBilling.platform.map((p) => <li key={p.name}><strong>{p.name}</strong> for {p.usedFor}. {p.limits} {p.overage} <a className="link" href={p.source} target="_blank" rel="noreferrer">Source, read {p.verified}</a></li>)}</ul>
+          <p className="text-sm text-soft">Remaining quota is not shown because these providers do not report it to this app; the usage numbers above are this server’s own count. Your provider’s dashboard is the authority.</p>
+        </section>
+      )}
 
       <form className="panel space-y-4" onSubmit={async (e) => {
         e.preventDefault();

@@ -9,7 +9,7 @@ import { CONSENT_NEEDED, permission } from './consent-guard';
 import type { Purpose } from './consent';
 import { reportProblem, runtime } from './runtime';
 import { teacherFor } from './teacher';
-import { nextPacificMidnight } from './ledger';
+import { quotaResumeAt } from './ledger';
 
 export type TaskResult =
   | { ok: true; text: string; model: string }
@@ -18,8 +18,11 @@ export type TaskResult =
 const refused = (status: number, code: string, message: string): TaskResult => ({ ok: false, status, code, message });
 const BUSY = refused(429, 'rate_limited', 'The AI teacher is busy. Wait a minute and try again.');
 
+/** What a child is told when the free allowance is used up. Plain words, no provider names or codes. */
+const PAUSED = 'Your AI teacher is paused for now because today’s free usage limit has been reached. Your lesson is saved. The teacher will be back when the free limit resets.';
+
 const MESSAGES: Partial<Record<AIError['kind'], TaskResult>> = {
-  quota_exhausted: refused(429, 'quota_exhausted', 'The AI teacher has no more answers for today. Try again tomorrow.'),
+  quota_exhausted: refused(429, 'quota_exhausted', PAUSED),
   rate_limited: BUSY,
   timeout: refused(504, 'ai_timeout', 'The AI teacher took too long. Please try again.'),
   auth: refused(503, 'ai_setup', 'The AI teacher is not set up correctly. A grown-up should check the Parent area.'),
@@ -97,7 +100,7 @@ export async function runTask(request: Request, input: {
         }
       }
       console.error(`AI task failed (${failure.kind}): ${failure.message}`);
-      if (failure.kind === 'quota_exhausted') await ledger.setPause(identity, nextPacificMidnight(new Date()), 'quota');
+      if (failure.kind === 'quota_exhausted') await ledger.setPause(identity, quotaResumeAt(main.id, failure.retryAfterMs, new Date()), 'quota');
       if (failure.kind === 'rate_limited') await ledger.setPause(identity, new Date(Date.now() + Math.min(600_000, Math.max(60_000, failure.retryAfterMs ?? 0))), 'rate_limit');
       if (['auth', 'bad_request', 'model_unavailable', 'quota_exhausted'].includes(failure.kind)) reportProblem(failure.message);
       return MESSAGES[failure.kind] ?? refused(502, 'ai_unavailable', 'The AI teacher is not reachable right now. Please try again.');

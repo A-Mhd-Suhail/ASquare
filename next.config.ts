@@ -41,6 +41,8 @@ const nextConfig: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          // Browsers ignore this over plain http, so local development is not affected.
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
           // The camera is for checking written work, and only this site's own pages may ask for it.
           { key: 'Permissions-Policy', value: 'microphone=(self), camera=(self), geolocation=()' },
         ],

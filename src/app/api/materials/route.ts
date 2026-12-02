@@ -48,6 +48,9 @@ export async function POST(request: Request) {
   const kind = fileKind(bytes);
   if (!kind) return json({ error: 'Only PDF, JPG and PNG files can be read.' }, 415);
   const store = materialStore();
+  // Everything stored together has a ceiling, so uploads pause before a free allowance or a disk fills up.
+  const used = await store.totalBytes();
+  if (used + file.size / 4 > config.materialsLimitBytes) return json({ error: 'The shelf for books is full for now, so new books cannot be added. A grown-up can remove an old book first.', code: 'storage_full' }, 507);
   if ((await store.list(studentRef, owner)).length >= MAX_MATERIALS) return json({ error: `This student already has ${MAX_MATERIALS} books. Remove one first.` }, 409);
 
   let read;
@@ -70,6 +73,7 @@ export async function POST(request: Request) {
   const fileName = (file instanceof File ? file.name : 'upload').slice(0, 120);
   const title = (String(form?.get('title') ?? '').trim() || fileName.replace(/\.[^.]+$/, '') || 'Book').slice(0, 80);
   const material: Material = { id: crypto.randomUUID(), title, fileName, kind: kind === 'pdf' ? 'pdf' : 'image', at: new Date().toISOString(), totalPages: read.totalPages, pages, owner };
+  if (used + JSON.stringify(material).length > config.materialsLimitBytes) return json({ error: 'The shelf for books is full for now, so new books cannot be added. A grown-up can remove an old book first.', code: 'storage_full' }, 507);
   await store.add(studentRef, material);
   return json({ ok: true, id: material.id, title, totalPages: read.totalPages, readablePages: pages.filter((p) => p.text.trim()).map((p) => p.n), ocrPages: pages.filter((p) => p.method === 'ocr').length });
 }

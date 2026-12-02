@@ -104,7 +104,19 @@ export function groqChildUseApproved(env: Env): boolean {
  * no approval to be charged is asked for or honoured. The app cannot see which plan an
  * account is on: an account with no payment method added is what cannot be charged.
  */
-export const freeTierOnly = (env: Env) => isOn(env, 'GROQ_FREE_TIER_ONLY');
+export const freeTierOnly = (env: Env) => isOn(env, 'GROQ_FREE_TIER_ONLY') || zeroBillingOn(env);
+
+/**
+ * The one switch for "never spend anything". On, only services and models proven free in
+ * src/lib/providers/zero-billing.ts can be used, and anything unproven stays off. It is on
+ * by default on a live server (NODE_ENV=production) and must be turned off on purpose with
+ * ZERO_BILLING_MODE=false. Tests and development leave it off unless it is set.
+ */
+export function zeroBillingOn(env: Env): boolean {
+  const set = value(env, 'ZERO_BILLING_MODE');
+  if (set !== undefined) return /^(1|true|yes|on)$/i.test(set);
+  return env.NODE_ENV === 'production';
+}
 
 /** Groq's agreement requires the account holder to be 18 or older. Only a person can say so. */
 export const groqHolderIsAdult = (env: Env) => isOn(env, 'GROQ_ACCOUNT_HOLDER_ADULT');

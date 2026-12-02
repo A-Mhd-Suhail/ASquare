@@ -142,7 +142,7 @@ export class GroqProvider implements AIProvider {
     if (status === 429) {
       const daily = /per day|\((RPD|TPD|ASD)\)/i.test(detail) || response.headers.get('x-ratelimit-remaining-requests') === '0' || wait > 3600;
       return daily
-        ? new AIError('quota_exhausted', `Groq's daily limit for this account is used up (${label}).`)
+        ? new AIError('quota_exhausted', `Groq's daily limit for this account is used up (${label}).`, { retryAfterMs })
         : new AIError('rate_limited', `Groq is limiting requests (${label}).`, { retryAfterMs });
     }
     if (status === 498) return new AIError('rate_limited', `Groq has no capacity right now (${label}).`, { retryAfterMs });

@@ -39,6 +39,8 @@ export const CANARY = { gemini: 'avt-canary-gemini', claude: 'avt-canary-claude'
 export const AT_ONCE = { chat: 3, stt: 2, tts: 3 };
 
 const NO_PROVIDERS = {
+  // The test servers imitate paid providers, so the zero-billing default for a live server is off here. tests/unit/zero-billing.test.ts covers it.
+  ZERO_BILLING_MODE: 'false',
   AI_PRIMARY_PROVIDER: '', AI_PROVIDER: '', GEMINI_API_KEY: '', GEMINI_MODEL: '', GEMINI_BASE_URL: '', AI_BACKUP_ENABLED: '', AI_BACKUP_PROVIDER: '',
   ANTHROPIC_MODEL: '', AI_DAILY_CALL_LIMIT: '', AI_CALLS_PER_MINUTE: '', AI_EFFORT: '', AI_TIMEOUT_MS: '', TEACHING_MODE: '', APP_SECRET: '', TRUST_PROXY: '',
   ANTHROPIC_API_KEY: '', ANTHROPIC_BASE_URL: '', AI_API_KEY: '', AI_BASE_URL: '', AI_MODEL: '',

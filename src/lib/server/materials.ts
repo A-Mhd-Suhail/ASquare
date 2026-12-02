@@ -2,7 +2,7 @@
  * Uploaded books and syllabuses: only the words read from them, one file per book
  * in the app's data folder, filed under the student. The original is not kept.
  */
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { runtime } from './runtime';
 
@@ -59,6 +59,18 @@ export class MaterialStore {
     const file = path.join(folder, `${material.id}.json`);
     await writeFile(/* turbopackIgnore: true */ `${file}.tmp`, JSON.stringify(material), { encoding: 'utf8', mode: 0o600 });
     await rename(/* turbopackIgnore: true */ `${file}.tmp`, file);
+  }
+
+  /** Everything stored for every student, in bytes. Used to stop uploads before a free allowance or a disk is used up. */
+  async totalBytes(): Promise<number> {
+    let total = 0;
+    const folders = await readdir(/* turbopackIgnore: true */ this.directory).catch(() => [] as string[]);
+    for (const folder of folders) {
+      if (!SAFE.test(folder)) continue;
+      const files = await readdir(/* turbopackIgnore: true */ path.join(this.directory, folder)).catch(() => [] as string[]);
+      for (const file of files) total += (await stat(/* turbopackIgnore: true */ path.join(this.directory, folder, file)).catch(() => null))?.size ?? 0;
+    }
+    return total;
   }
 
   async remove(studentRef: string, id: string, owner?: string): Promise<boolean> {

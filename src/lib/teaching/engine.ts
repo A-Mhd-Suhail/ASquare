@@ -3,7 +3,7 @@ import { AIError, type AIProvider } from '../ai/types';
 import { validateStep, type SectionIndex } from '../scene/validate';
 import { stepFromReply } from '../animation/planner';
 import type { Slots } from '../server/slots';
-import { nextPacificMidnight, type UsageLedger } from '../server/ledger';
+import { quotaResumeAt, type UsageLedger } from '../server/ledger';
 import type { AppConfig } from '../server/config';
 import { findTopic } from '../curriculum';
 import { isUnrelated, offTopicReply, outputProblem, stepProblem, topicApproved } from './guard';
@@ -54,7 +54,7 @@ const LONGEST_WAIT_MS = 8_000;
 
 const fail = (code: ErrorCode, message: string, retryable: boolean): TeachEvent => ({ type: 'error', code, message, retryable });
 
-const QUOTA_MESSAGE = 'Nebula has answered all the questions she can for today. Lessons on letters, numbers, sums, shapes and fractions still work. Please try other questions again later.';
+const QUOTA_MESSAGE = 'Your AI teacher is paused for now because today’s free usage limit has been reached. Your lesson is saved. Lessons on letters, numbers, sums, shapes and fractions still work, and the teacher will be back when the free limit resets.';
 const BUSY_MESSAGE = 'Lots of questions right now! Wait a minute and ask again.';
 const quotaError = () => fail('quota_exhausted', QUOTA_MESSAGE, false);
 const busyError = () => fail('rate_limited', BUSY_MESSAGE, true);
@@ -403,7 +403,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
         console.error(`AI provider error (${error.kind}): ${error.message}`);
         if (provider === primary && !error.local) {
           // Stop calling until there is a point in calling again.
-          if (error.kind === 'quota_exhausted') await note(deps.ledger.setPause(identity, nextPacificMidnight(now()), 'quota'));
+          if (error.kind === 'quota_exhausted') await note(deps.ledger.setPause(identity, quotaResumeAt(primary.id, error.retryAfterMs, now()), 'quota'));
           if (error.kind === 'rate_limited') {
             const pauseMs = Math.min(10 * 60_000, Math.max(60_000, error.retryAfterMs ?? 0));
             await note(deps.ledger.setPause(identity, new Date(now().getTime() + pauseMs), 'rate_limit'));

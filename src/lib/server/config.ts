@@ -5,7 +5,8 @@ import { GeminiProvider } from '../ai/gemini';
 import { GroqProvider } from '../ai/groq';
 import { OpenAICompatibleProvider } from '../ai/openai-compatible';
 import { MockProvider } from '../ai/mock';
-import { blockers, freeTierOnly, geminiChildUseApproved, groqChildUseApproved, groqHolderIsAdult, hostOf, isPrivateHost, type Vendor } from '../providers/policy';
+import { blockers, FREE_TIER_MODELS, freeTierOnly, geminiChildUseApproved, groqChildUseApproved, groqHolderIsAdult, hostOf, isPrivateHost, zeroBillingOn, type Vendor } from '../providers/policy';
+import { freeToUse, zeroBillingBlockers } from '../providers/zero-billing';
 import { LANGUAGE_IDS, type LanguageId } from '../languages';
 import type { SttProvider, TtsProvider } from '../voice/types';
 
@@ -93,6 +94,10 @@ export interface AppConfig {
    * A teacher is usable only when its provider is not null, which needs its own key and approvals.
    */
   teachers: Record<'groq' | 'gemini', AppConfig['ai']>;
+  /** The most that uploaded books may take up in all, in bytes. New uploads pause at this point. */
+  materialsLimitBytes: number;
+  /** True when nothing may be spent: only services listed as free in providers/zero-billing.ts can be used. */
+  zeroBilling: boolean;
   /** A second provider for outages only. Off unless switched on. */
   backup: { enabled: boolean; provider: 'anthropic' | null; model: string; apiKey?: string; baseURL?: string; missing: string[] };
   /** Extra limits on calls to the AI service. Zero means no extra limit. */
@@ -162,6 +167,7 @@ function groqVision(env: Env, provider: ProviderId | null, apiKey?: string, base
   const model = value(env, 'GROQ_VISION_MODEL') ?? GROQ_VISION_MODEL;
   if (!enabled(env, 'GROQ_VISION_ENABLED') || provider !== 'groq' || !apiKey || !baseURL) return null;
   if (freeTierOnly(env) && !FREE_MODELS.vision.includes(model)) return null;
+  if (!freeToUse('groq', 'vision', model, env, baseURL)) return null;
   return { provider: 'groq', model, apiKey, baseURL };
 }
 /** The most the free plan allows: requests a day and a minute, and minutes of sound a day. */
@@ -208,6 +214,16 @@ function geminiModels(env: Env): AppConfig['gemini']['models'] {
     sttLive: value(env, 'GEMINI_STT_LIVE_MODEL') ?? 'gemini-3.5-transcribe-live',
     tts: value(env, 'GEMINI_TTS_MODEL') ?? 'gemini-3.8-flash-lite-tts',
   };
+}
+
+/** Why a teaching model may not be used while nothing may be spent. Gemini's standby model is checked too. */
+function zeroChat(vendor: Vendor, model: string, env: Env, baseURL?: string): string[] {
+  const reasons = zeroBillingBlockers(vendor, 'chat', model, env, baseURL);
+  if (vendor === 'gemini') {
+    const standby = geminiModels(env).teachingFallback;
+    if (standby !== 'none') reasons.push(...zeroBillingBlockers('gemini', 'chat', standby, env, baseURL));
+  }
+  return [...new Set(reasons)];
 }
 
 /** Reads one speech role. The service is only returned once nothing is missing and it is approved. */
@@ -271,7 +287,12 @@ function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: E
   } else if (requested !== 'none') {
     missing.push(`${role}_PROVIDER "${requested}" is not supported. Use groq, gemini, azure, sarvam, openai-compatible or none.`);
   }
-  const blocked = service ? [...off, ...blockers(requested as Vendor, env, (service.baseURL as string) || undefined)] : [];
+  const feature = role === 'STT' ? 'stt' : 'tts';
+  const accuracy = (service as { accuracy?: { model: string } } | null)?.accuracy?.model;
+  const spending = service
+    ? [...new Set([String(service.model ?? ''), ...(accuracy ? [accuracy] : [])].flatMap((m) => zeroBillingBlockers(requested as Vendor, feature, m, env, (service!.baseURL as string) || undefined)))]
+    : [];
+  const blocked = service ? [...off, ...blockers(requested as Vendor, env, (service.baseURL as string) || undefined), ...spending] : [];
   const ready = service !== null && !missing.length && !blocked.length;
   return { service: ready ? ({ provider: requested, ...service } as unknown as T) : null, setup: { requested, missing, blocked } };
 }
@@ -301,6 +322,7 @@ function teacherOf(env: Env, main: AppConfig['ai'], vendor: 'groq' | 'gemini'): 
   const model = vendor === 'groq' ? groqModels(env).chat : geminiModels(env).teaching;
   const blocked = blockers(vendor, env, baseURL);
   if (vendor === 'groq' && freeTierOnly(env) && !FREE_MODELS.chat.includes(model)) blocked.push(notFree(model));
+  blocked.push(...zeroChat(vendor, model, env, baseURL));
   const provider = apiKey && !blocked.length ? vendor : null;
   return {
     ...main, requested: vendor, provider, model, apiKey, baseURL, missing: apiKey ? [] : [keyName], blocked,
@@ -356,6 +378,7 @@ export function readConfig(env: Env = process.env): AppConfig {
   const free = freeTierOnly(env);
   const blocked = vendor ? blockers(vendor, env, baseURL) : [];
   if (free && requested === 'groq' && !FREE_MODELS.chat.includes(model)) blocked.push(notFree(model));
+  if (vendor) blocked.push(...zeroChat(vendor, model, env, baseURL));
   if (blocked.length) provider = null;
 
   const backupEnabled = enabled(env, 'AI_BACKUP_ENABLED');
@@ -367,7 +390,7 @@ export function readConfig(env: Env = process.env): AppConfig {
     else if (requested === 'anthropic') backupMissing.push('Anthropic is already the primary provider.');
     else {
       if (!backupKey) backupMissing.push('ANTHROPIC_API_KEY');
-      backupMissing.push(...blockers('anthropic', env));
+      backupMissing.push(...blockers('anthropic', env), ...zeroBillingBlockers('anthropic', 'chat', value(env, 'ANTHROPIC_MODEL') ?? 'claude-opus-5-5', env));
     }
   }
   const backup: AppConfig['backup'] = {
@@ -415,6 +438,8 @@ export function readConfig(env: Env = process.env): AppConfig {
     },
     gemini: { childUseApproved: geminiChildUseApproved(env), models: geminiModels(env) },
     animationPlanner: value(env, 'ANIMATION_PLANNER') === 'local' ? 'local' : 'model',
+    zeroBilling: zeroBillingOn(env),
+    materialsLimitBytes: Math.max(1, numberValue(env, 'MATERIALS_MAX_TOTAL_MB', 200)) * 1024 * 1024,
     ai: mainAi,
     teachers: { groq: teacherOf(env, mainAi, 'groq'), gemini: teacherOf(env, mainAi, 'gemini') },
     backup,
@@ -435,7 +460,8 @@ export function readConfig(env: Env = process.env): AppConfig {
     supabase: url && anonKey ? { url, anonKey, serviceKey: value(env, 'SUPABASE_SERVICE_ROLE_KEY') } : null,
     dataDir: value(env, 'AVT_DATA_DIR') ?? '.data',
     retentionDays: Math.max(365, numberValue(env, 'DATA_RETENTION_DAYS', 365)),
-    trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
+    // Vercel sets the client address itself, so there the header can be trusted without a setting.
+    trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true' || env.VERCEL === '1',
     limits: {
       dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 300), FREE_LIMITS.dailyRequests),
       perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 60),
@@ -492,6 +518,7 @@ export function createBackupProvider(config: AppConfig): AIProvider | null {
   // A Gemini student's backup is another Gemini model, never another company's.
   if (ai.provider === 'gemini' && !backup.enabled) {
     const fallback = gemini.models.teachingFallback;
+    if (config.zeroBilling && !FREE_TIER_MODELS.has(fallback)) return null;
     return fallback === 'none' || fallback === ai.model ? null : new GeminiProvider(fallback, { apiKey: ai.apiKey!, baseURL: ai.baseURL, thinkingLevel: ai.effort });
   }
   if (!backup.enabled || backup.provider !== 'anthropic') {

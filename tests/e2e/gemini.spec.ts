@@ -171,13 +171,13 @@ test('when the daily quota runs out, calls stop, lessons continue and Claude sta
   await permitted(page, [{ grade: 'c3' }]);
   await page.goto('/classroom');
   await ask(page, 'Why does bread rise fake-quota');
-  await expect(page.getByTestId('caption')).toContainText('all the questions she can for today');
+  await expect(page.getByTestId('caption')).toContainText('free usage limit has been reached');
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   expect(await generated(request, 'bread rise')).toHaveLength(1);
   const total = (await generated(request)).length;
   await page.getByRole('button', { name: 'New lesson' }).click();
   await ask(page, 'Why do boats float');
-  await expect(page.getByTestId('caption')).toContainText('all the questions she can for today');
+  await expect(page.getByTestId('caption')).toContainText('free usage limit has been reached');
   await page.getByRole('button', { name: 'New lesson' }).click();
   await ask(page, 'What is 6 + 7?');
   await expect(page.locator('[data-element="doubt-set"]')).toBeVisible();
