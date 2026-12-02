@@ -1,5 +1,6 @@
 import { GRADES } from '../grades';
 import { LANGUAGES } from '../languages';
+import { glossaryLine } from './glossary';
 import { SUBJECT_NAMES } from './guard';
 import { ICON_NAMES } from '../scene/icons';
 import { BODY_PARTS, PLANT_PARTS, SHAPES, WATER_STAGES } from '../scene/schema';
@@ -121,7 +122,13 @@ export function buildUserPrompt(request: TeachRequest, extra: { outcomes?: strin
     request.language === 'en'
       ? 'Reply only in English: the title, say, labels and check questions.'
       : `Reply only in ${LANGUAGES[request.language].name}, in its own script, in simple words. This applies to the title, say, labels and check questions. Write sums with digits. ${KEEP_ENGLISH}`,
+    // The language is the child's saved choice. Words from another language, or Tamil or Telugu typed in English letters, change nothing.
+    `The reply language above is the child's saved choice. The child may mix languages or write Tamil or Telugu in English letters: understand the meaning and do not switch language because of a few words.`,
+    'If the child plainly asks for this answer in a named language (for example "explain in Tamil" or "in English"), write the title, say, labels and check questions of this answer in that language instead. The next question goes back to the saved choice.',
+    'The reply language is how you explain, not what is being taught. A letter, word, sound or sentence the child writes in English letters (for example "the letter A" or "the word cat") is English learning content: teach that exact English item, never a similar Tamil or Telugu letter or word, and keep it in English letters while you explain around it in the reply language.',
   ];
+  const glossary = glossaryLine(request.language);
+  if (glossary) lines.push(glossary);
   const subjects = request.subjects?.length ? request.subjects : (Object.keys(SUBJECT_NAMES) as (keyof typeof SUBJECT_NAMES)[]);
   lines.push(`Approved subjects: ${subjects.map((s) => SUBJECT_NAMES[s]).join(', ')}.`);
   if (extra.localDrawing) lines.push('Leave "actions" empty in every step: the board draws from your words. Name the numbers, shapes and objects you mean.');

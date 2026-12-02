@@ -345,7 +345,7 @@ for (const language of ['en', 'ta', 'te'] as const) {
       await page.goto(`/classroom?q=${encodeURIComponent(language === 'en' ? 'Teach me addition' : words.heard)}`);
       await expect(page.locator('[data-section="s1"][data-cursor="1"]')).toBeAttached({ timeout: 40_000 });
 
-      await page.getByRole('button', { name: 'I have a doubt' }).click();
+      await page.getByTestId('raise-hand').click();
       await expect(room(page)).toHaveAttribute('data-phase', 'paused');
       expect(await page.evaluate(() => window.speechSynthesis.speaking)).toBe(false);
       const cursor = await page.locator('[data-section="s1"]').getAttribute('data-cursor');

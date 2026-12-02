@@ -1,11 +1,9 @@
+import type { UiText } from '@/lib/ui-text';
+
 export type TeacherMood = 'speaking' | 'listening' | 'thinking' | 'waiting' | 'paused';
 
-const MOOD_TEXT: Record<TeacherMood, string> = {
-  speaking: 'Nebula is speaking', listening: 'Nebula is listening', thinking: 'Nebula is getting ready', waiting: 'Nebula is waiting for you', paused: 'Lesson paused',
-};
-
 /** Nebula, the teacher's face. Its movement shows what the teacher is doing. */
-export function Teacher({ mood }: { mood: TeacherMood }) {
+export function Teacher({ mood, words }: { mood: TeacherMood; words: UiText['moods'] }) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1" data-teacher={mood} data-testid="teacher">
       <svg viewBox="0 0 80 80" className="h-16 w-16 sm:h-20 sm:w-20" aria-hidden="true">
@@ -20,7 +18,7 @@ export function Teacher({ mood }: { mood: TeacherMood }) {
           : <path d="M31 51 Q40 59 49 51" fill="none" stroke="#6d1f24" strokeWidth="3" strokeLinecap="round" />}
         {mood === 'thinking' && [0, 1, 2].map((i) => <circle key={i} className="tara-dot" style={{ animationDelay: `${i * 0.18}s` }} cx={28 + i * 12} cy="76" r="3" fill="#2447b8" />)}
       </svg>
-      <span className="max-w-24 text-center text-xs leading-tight text-soft" role="status">{MOOD_TEXT[mood]}</span>
+      <span className="max-w-24 text-center text-xs leading-tight text-soft" role="status">{words[mood]}</span>
     </div>
   );
 }

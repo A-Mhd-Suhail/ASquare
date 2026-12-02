@@ -90,8 +90,8 @@ export async function open(page: Page, query: string) {
 }
 
 export async function ask(page: Page, text: string) {
-  await page.getByLabel('Type your question').fill(text);
-  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await page.locator('#question').fill(text);
+  await page.getByTestId('question-form').locator('button[type=submit]').click();
 }
 
 /** Lets the lesson run to the end, skipping check questions. */
@@ -101,7 +101,7 @@ export async function finish(page: Page, timeout = 80_000) {
     const now = await phase(page);
     if (now === 'finished') return;
     if (now === 'error') throw new Error(`Lesson failed: ${await page.getByTestId('caption').innerText()}`);
-    if (now === 'checking') await page.getByRole('button', { name: 'Skip', exact: true }).click().catch(() => undefined);
+    if (now === 'checking') await page.getByTestId('skip-check').click().catch(() => undefined);
     else if (now === 'teaching') await page.waitForTimeout(150);
     else if (now === 'paused') throw new Error('Lesson unexpectedly paused');
     await page.waitForTimeout(100);
@@ -114,8 +114,8 @@ export async function fastForward(page: Page) {
   for (let i = 0; i < 400; i++) {
     const now = await phase(page);
     if (now === 'finished') return;
-    if (now === 'checking') await page.getByRole('button', { name: 'Skip', exact: true }).click().catch(() => undefined);
-    else if (now === 'teaching') await page.getByRole('button', { name: 'Next step' }).click({ timeout: 1000 }).catch(() => undefined);
+    if (now === 'checking') await page.getByTestId('skip-check').click().catch(() => undefined);
+    else if (now === 'teaching') await page.getByTestId('next-step').click({ timeout: 1000 }).catch(() => undefined);
     await page.waitForTimeout(80);
   }
   throw new Error(`Could not fast forward; phase ${await phase(page)}`);
@@ -135,7 +135,7 @@ export async function until(page: Page, line: string, timeout = 60_000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if ((await page.getByTestId('caption').innerText()) === line) return;
-    if ((await phase(page)) === 'checking') await page.getByRole('button', { name: 'Skip', exact: true }).click({ timeout: 1000 }).catch(() => undefined);
+    if ((await phase(page)) === 'checking') await page.getByTestId('skip-check').click({ timeout: 1000 }).catch(() => undefined);
     await page.waitForTimeout(100);
   }
   throw new Error(`The teacher never said "${line}"`);

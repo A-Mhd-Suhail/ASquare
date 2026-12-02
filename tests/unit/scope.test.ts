@@ -119,3 +119,22 @@ describe('the teacher’s own words', () => {
     director.dispose();
   });
 });
+
+describe('language rules in the prompt', () => {
+  const base = { message: 'x', grade: 'c3', mode: 'lesson', history: [], studentRef: 's' } as never;
+  it('keeps the saved language for mixed or transliterated questions and keeps taught English in English', async () => {
+    const { buildUserPrompt } = await import('@/lib/teaching/prompt');
+    for (const language of ['en', 'ta', 'te'] as const) {
+      const prompt = buildUserPrompt({ ...(base as object), language } as never);
+      expect(prompt).toContain('do not switch language because of a few words');
+      expect(prompt).toContain('teach that exact English item');
+      expect(prompt).toContain('plainly asks for this answer in a named language');
+    }
+  });
+  it('gives Tamil and Telugu the same school words every time, and English none', async () => {
+    const { buildUserPrompt } = await import('@/lib/teaching/prompt');
+    expect(buildUserPrompt({ ...(base as object), language: 'ta' } as never)).toContain('addition = கூட்டல்');
+    expect(buildUserPrompt({ ...(base as object), language: 'te' } as never)).toContain('addition = కూడిక');
+    expect(buildUserPrompt({ ...(base as object), language: 'en' } as never)).not.toContain('Use these school words');
+  });
+});

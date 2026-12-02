@@ -9,6 +9,7 @@ import { findTopic } from '@/lib/curriculum';
 import { matchChoice } from '@/lib/scene/math';
 import { GRADES, isEarlyYears, type GradeId } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
+import { uiText } from '@/lib/ui-text';
 import type { LearnerStore, Profile } from '@/lib/storage/types';
 import { Teacher, type TeacherMood } from './Teacher';
 import { useClassroom } from './useClassroom';
@@ -140,9 +141,10 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   const mood: TeacherMood = mic.listening ? 'listening' : phase === 'teaching' || phase === 'returning' ? 'speaking' : phase === 'preparing' ? 'thinking' : phase === 'paused' ? 'paused' : 'waiting';
   const busy = phase === 'teaching' || phase === 'returning' || phase === 'preparing';
   const check = phase !== 'idle' && active?.check && !active.check.resolved ? active.steps[active.check.stepIndex]?.check : undefined;
-  const caption = phase === 'preparing' ? (active?.steps.length ? 'One moment, getting the next part ready…' : 'Let me think about that…')
-    : phase === 'finished' ? 'That is the end of this part. Ask me anything about it.'
-    : phase === 'idle' ? 'What shall we learn today?'
+  const t = uiText(asLanguage(profile.language));
+  const caption = phase === 'preparing' ? (active?.steps.length ? t.gettingNext : t.thinking)
+    : phase === 'finished' ? t.finished
+    : phase === 'idle' ? t.idle
     : state.caption;
   const inDoubt = state.stack.length > 1;
   const needsSetup = active?.error && ['ai_not_configured', 'access_required', 'consent_required', 'ai_setup'].includes(active.error.code);
@@ -167,14 +169,14 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         >
           {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{LANGUAGES[id].own}</option>)}
         </select>
-        {state.tracks.length > 0 && <button type="button" className="btn btn-quiet !px-3" onClick={() => { mic.cancel(); room.clear(); setTimeout(() => input.current?.focus(), 0); }}>{icon(ICON.new)}<span className="hidden sm:inline">New lesson</span></button>}
+        {state.tracks.length > 0 && <button type="button" className="btn btn-quiet !px-3" onClick={() => { mic.cancel(); room.clear(); setTimeout(() => input.current?.focus(), 0); }}>{icon(ICON.new)}<span className="hidden sm:inline">{t.newLesson}</span></button>}
         <button type="button" className="btn btn-quiet !px-3" aria-expanded={voiceOpen} aria-controls="teacher-voice-panel" data-testid="voice-button"
           onClick={() => {
             // The lesson waits while a voice is chosen, so the preview is not talked over.
             if (!voiceOpen && director.getState().phase === 'teaching') { mic.cancel(); director.interrupt(); }
             setVoiceOpen((v) => !v);
-          }}>{icon(ICON.sound)}<span className="hidden sm:inline">Teacher voice</span></button>
-        <button type="button" className="btn btn-quiet !px-3" aria-expanded={notes} aria-controls="lesson-notes" onClick={() => setNotes((v) => !v)}>{icon(ICON.notes)}<span className="hidden sm:inline">Lesson notes</span></button>
+          }}>{icon(ICON.sound)}<span className="hidden sm:inline">{t.teacherVoice}</span></button>
+        <button type="button" className="btn btn-quiet !px-3" aria-expanded={notes} aria-controls="lesson-notes" onClick={() => setNotes((v) => !v)}>{icon(ICON.notes)}<span className="hidden sm:inline">{t.lessonNotes}</span></button>
       </header>
 
       <div className="relative flex min-h-0 flex-1 gap-3">
@@ -186,7 +188,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             grade={profile.grade}
             empty={(
               <div className="max-w-md">
-                <p className="text-2xl">{loadProblem ?? `Namaste, ${profile.nickname}! What shall we learn?`}</p>
+                <p className="text-2xl">{loadProblem ?? t.greeting(profile.nickname)}</p>
                 <div className="mt-5 flex flex-col items-stretch gap-3">
                   {suggestions(profile.grade).map((s) => <button key={s} type="button" className="btn btn-sun" onClick={() => startLesson(s)}>{s}</button>)}
                 </div>
@@ -196,17 +198,17 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         </main>
         {voiceOpen && (
           <aside id="teacher-voice-panel" aria-label="Teacher voice" className="panel absolute inset-y-0 right-0 z-30 w-[min(24rem,100%)] overflow-y-auto !p-4 shadow-xl lg:static lg:shadow-none">
-            <div className="mb-2 flex justify-end"><button type="button" className="btn btn-quiet !min-h-9" onClick={() => setVoiceOpen(false)}>Close</button></div>
+            <div className="mb-2 flex justify-end"><button type="button" className="btn btn-quiet !min-h-9" onClick={() => setVoiceOpen(false)}>{t.close}</button></div>
             <TeacherVoice profile={profile} allowRemote={status.voice.browserCloud} onChoose={(id) => void save({ ...profile, voice: id }).catch(() => setLoadProblem('The voice could not be saved.'))} />
           </aside>
         )}
         {notes && (
           <aside id="lesson-notes" aria-label="Lesson notes" className="panel absolute inset-y-0 right-0 z-20 w-[min(22rem,100%)] overflow-y-auto !p-4 shadow-xl lg:static lg:shadow-none">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold">Lesson notes</h2>
-              <button type="button" className="btn btn-quiet !min-h-9 !px-3" onClick={() => setNotes(false)}>Close</button>
+              <h2 className="text-lg font-bold">{t.lessonNotes}</h2>
+              <button type="button" className="btn btn-quiet !min-h-9 !px-3" onClick={() => setNotes(false)}>{t.close}</button>
             </div>
-            {state.tracks.length === 0 && <p className="mt-3 text-soft">Questions and answers appear here.</p>}
+            {state.tracks.length === 0 && <p className="mt-3 text-soft">{t.notesEmpty}</p>}
             <ol className="mt-3 space-y-4" data-testid="history">
               {state.tracks.map((t) => (
                 <li key={t.id}>
@@ -236,7 +238,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         {state.tracks[0]?.material && <p className="rounded-xl bg-paper px-3 py-2 text-sm" data-testid="from-book">Teaching from your uploaded book, page {state.tracks[0].material.page}. <Link href={`/books?open=${state.tracks[0].material.id}&page=${state.tracks[0].material.page}`} className="link">See the page</Link></p>}
         <TestOffer profile={profile} store={store} topicId={state.tracks[0]?.topicId} finished={finished && state.tracks[0]?.stream === 'complete'} />
         <div className="flex items-start gap-3">
-          <Teacher mood={mood} />
+          <Teacher mood={mood} words={t.moods} />
           <div className="min-w-0 flex-1">
             <p className={`min-h-12 text-lg sm:text-xl ${isEarlyYears(profile.grade) ? '!text-2xl' : ''}`} aria-live="polite" data-testid="caption">
               {mic.listening ? (mic.transcript || 'Getting the microphone ready…') : caption}
@@ -244,14 +246,14 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             {phase === 'preparing' && !mic.listening && (
               <p role="status" className="mt-1 flex items-center gap-2 text-soft" data-testid="thinking">
                 <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-[var(--pen)] motion-reduce:animate-none" />
-                Nebula is thinking
+                {t.nebulaThinking}
               </p>
             )}
 
             {phase === 'error' && active?.error && (active.error.retryable || inDoubt || needsSetup) && (
               <div role="alert" className="mt-2 flex flex-wrap items-center gap-2" data-testid="error">
-                {(active.error.retryable || allowable) && <button type="button" className="btn btn-primary" onClick={() => director.retry()}>Try again</button>}
-                {inDoubt && <button type="button" className="btn btn-sun" onClick={() => director.leaveDoubt()}>Back to the lesson</button>}
+                {(active.error.retryable || allowable) && <button type="button" className="btn btn-primary" onClick={() => director.retry()}>{t.tryAgain}</button>}
+                {inDoubt && <button type="button" className="btn btn-sun" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
                 {needsSetup && <Link href={`/parent?tab=${active.error.code === 'consent_required' ? 'privacy' : 'setup'}`} className="btn btn-quiet">{active.error.code === 'consent_required' ? 'Ask a grown-up' : 'Open setup'}</Link>}
               </div>
             )}
@@ -266,7 +268,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
               <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="check" role="group" aria-label={check.question}>
                 {phase === 'checking' && active.check.attempts > 0 && <p className="w-full font-bold">{check.question}</p>}
                 {check.choices.map((choice, i) => <button key={choice} type="button" className="btn btn-quiet min-w-16 !text-lg" onClick={() => director.answerCheck(i)} disabled={phase !== 'checking'}>{choice}</button>)}
-                <button type="button" className="link text-sm" onClick={() => director.skipCheck()}>Skip</button>
+                <button type="button" className="link text-sm" data-testid="skip-check" onClick={() => director.skipCheck()}>{t.skip}</button>
               </div>
             )}
           </div>
@@ -274,44 +276,44 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
 
         <div className="flex flex-wrap items-center gap-2">
           {phase === 'paused'
-            ? <button type="button" className="btn btn-primary" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} Continue</button>
-            : <button type="button" className="btn btn-primary" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} Pause</button>}
+            ? <button type="button" className="btn btn-primary" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} {t.continue}</button>
+            : <button type="button" className="btn btn-primary" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} {t.pause}</button>}
           {/* Always there once a lesson exists: after a pause, an answer or a failure, the next doubt can be asked at once. */}
           <button type="button" className="btn btn-sun" disabled={state.tracks.length === 0} data-testid="raise-hand"
-            onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} I have a doubt</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayStep()} disabled={!latest || latest.cursor < 0} aria-label="Replay this step" title="Replay this step">{icon(ICON.replay)}</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayLesson()} disabled={!state.tracks[0]?.steps.length} aria-label="Replay the whole lesson" title="Replay the whole lesson">{icon(ICON.restart)}</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label="Next step" title="Next step">{icon(ICON.skip)}</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? 'Turn sound on' : 'Turn sound off'} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
+            onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} {t.doubt}</button>
+          <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayStep()} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
+          <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayLesson()} disabled={!state.tracks[0]?.steps.length} aria-label={t.replayLesson} title={t.replayLesson}>{icon(ICON.restart)}</button>
+          <button type="button" className="btn btn-quiet !px-3" data-testid="next-step" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label={t.nextStep} title={t.nextStep}>{icon(ICON.skip)}</button>
+          <button type="button" className="btn btn-quiet !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? t.soundOn : t.soundOff} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
           <button type="button" className="btn btn-quiet !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
-          {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet" onClick={() => director.leaveDoubt()}>Back to the lesson</button>}
+          {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
           {profile.voiceInput && (
             <label className="ml-auto flex min-h-11 items-center gap-2 text-sm" title="Works best with headphones">
               <input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={mic.handsFree} onChange={(e) => mic.setHandsFree(e.target.checked)} />
-              Stop when I speak
+              {t.stopWhenISpeak}
             </label>
           )}
           {finished && <span className="sr-only" role="status">Lesson finished</span>}
         </div>
 
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
-          <label htmlFor="question" className="sr-only">Type your question</label>
+        <form className="flex gap-2" data-testid="question-form" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
+          <label htmlFor="question" className="sr-only">{t.typeQuestion}</label>
           <input id="question" ref={input} className="field" value={text} maxLength={500} autoComplete="off"
-            placeholder={state.tracks.length ? 'Type your doubt here' : 'Type what you want to learn'}
+            placeholder={state.tracks.length ? t.typeDoubt : t.typeLearn}
             // Typing is an interruption too: the board waits while the child writes.
             onChange={(e) => { if (!text && e.target.value) director.interrupt(e.timeStamp); setText(e.target.value); }} />
           <button type="button" className={`btn !px-4 ${mic.listening ? 'btn-danger' : 'btn-quiet'}`} data-testid="mic"
             onClick={(e) => (mic.listening ? mic.stop() : mic.start(e.timeStamp))} aria-pressed={mic.listening}
-            aria-label={mic.listening ? 'Stop listening' : 'Ask with your voice'}>
-            {icon(ICON.mic)}{mic.listening && <span>Done</span>}
+            aria-label={mic.listening ? t.stopListening : t.askByVoice}>
+            {icon(ICON.mic)}{mic.listening && <span>{t.done}</span>}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={!text.trim()}>Ask</button>
+          <button type="submit" className="btn btn-primary" disabled={!text.trim()}>{t.ask}</button>
         </form>
         <p className="flex flex-wrap items-center gap-x-3 text-xs leading-snug text-soft sm:text-sm" data-testid="ai-notice">
-          <span>Nebula is a computer and can be wrong. Keep your full name, address and phone number private.</span>
+          <span>{t.aiNotice}</span>
           {latest && latest.steps.length > 0 && (reported === latest.id
-            ? <span role="status">Saved for a grown-up to read.</span>
-            : <button type="button" className="link" onClick={() => { if (addReport({ profileId: profile.id, title: latest.title, question: latest.request, answer: latest.steps.map((s) => s.say).join(' ') })) setReported(latest.id); }}>Report this answer</button>)}
+            ? <span role="status">{t.reported}</span>
+            : <button type="button" className="link" onClick={() => { if (addReport({ profileId: profile.id, title: latest.title, question: latest.request, answer: latest.steps.map((s) => s.say).join(' ') })) setReported(latest.id); }}>{t.report}</button>)}
         </p>
       </section>
     </div>
