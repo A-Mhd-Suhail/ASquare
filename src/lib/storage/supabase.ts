@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GradeId } from '../grades';
 import type { SubjectId } from '../curriculum/types';
 import { asLanguage } from '../languages';
-import { MAX_SESSIONS, mergeProgress, type LearnerStore, type Profile, type ProgressEntry, type ProgressUpdate, type SessionRecord, type SessionSummary } from './types';
+import { MAX_RECORDS, MAX_SESSIONS, mergeProgress, type LearnerRecord, type LearnerStore, type Profile, type ProgressEntry, type ProgressUpdate, type RecordKind, type SessionRecord, type SessionSummary } from './types';
 
 interface Failure { error: { message: string } | null }
 function check<T extends Failure>(result: T): T {
@@ -14,7 +14,7 @@ type Row = Record<string, unknown>;
 
 const profileFrom = (row: Row): Profile => ({
   id: row.id as string, nickname: row.nickname as string, grade: row.grade as GradeId, language: asLanguage(row.language), curriculum: 'cbse-ncert',
-  subjects: (row.subjects as SubjectId[]) ?? [], avatar: row.avatar as string, voiceInput: Boolean(row.voice_input), createdAt: row.created_at as string,
+  subjects: (row.subjects as SubjectId[]) ?? [], avatar: row.avatar as string, voiceInput: Boolean(row.voice_input), camera: Boolean(row.camera), createdAt: row.created_at as string,
 });
 
 const summaryFrom = (row: Row): SessionSummary => ({
@@ -43,12 +43,25 @@ export class SupabaseStore implements LearnerStore {
     // guardian_id defaults to the signed-in parent in the database.
     check(await this.client.from('students').upsert({
       id: p.id, nickname: p.nickname, grade: p.grade, language: p.language, curriculum: p.curriculum,
-      subjects: p.subjects, avatar: p.avatar, voice_input: p.voiceInput, created_at: p.createdAt,
+      subjects: p.subjects, avatar: p.avatar, voice_input: p.voiceInput, camera: Boolean(p.camera), created_at: p.createdAt,
     }));
   }
 
   async deleteProfile(profileId: string) {
     check(await this.client.from('students').delete().eq('id', profileId));
+  }
+
+  async listRecords<T extends LearnerRecord>(profileId: string, kind: RecordKind) {
+    const { data } = check(await this.client.from('learner_records').select('data').eq('student_id', profileId).eq('kind', kind).order('recorded_at', { ascending: false }).limit(MAX_RECORDS[kind]));
+    return (data ?? []).map((row: Row) => row.data as T);
+  }
+
+  async saveRecord(profileId: string, kind: RecordKind, record: LearnerRecord) {
+    check(await this.client.from('learner_records').upsert({ student_id: profileId, kind, id: record.id, recorded_at: record.at, data: record }));
+  }
+
+  async deleteRecord(profileId: string, kind: RecordKind, id: string) {
+    check(await this.client.from('learner_records').delete().eq('student_id', profileId).eq('kind', kind).eq('id', id));
   }
 
   async listSessions(profileId: string) {

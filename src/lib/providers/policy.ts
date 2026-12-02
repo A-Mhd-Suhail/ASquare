@@ -29,6 +29,7 @@ export const VENDORS: Record<Vendor, VendorPolicy> = {
     name: 'Google Gemini',
     terms: 'https://ai.google.dev/gemini-api/terms',
     children: 'The terms effective 23 March 2026 forbid use in a service directed to, or likely to be accessed by, anyone under 18.',
+    data: 'On the unpaid tier Google may use what is sent to improve its products, and people may read it. Only a project with billing switched on is covered by the paid terms, under which Google does not use prompts and answers for that.',
   },
   anthropic: {
     name: 'Anthropic Claude',
@@ -119,10 +120,13 @@ export function blockers(vendor: Vendor, env: Env, baseURL?: string): string[] {
   const name = own ? token || 'this server' : VENDORS[vendor].name;
   const actual = own ? VENDOR_HOSTS.find(([host]) => host.test(token))?.[1] ?? vendor : vendor;
   const free = freeTierOnly(env);
+  // The free plan is Groq's. Gemini may sit beside it, but only through its own approvals
+  // and with the approval to be charged, since only Google's paid terms keep prompts out of training.
+  const groqFree = free && actual === 'groq';
   if (free) {
     const groqHost = hostOf(baseURL);
-    const permitted = vendor === 'groq' ? !baseURL || /(^|\.)groq\.com$/.test(groqHost) || isPrivateHost(groqHost) : own && isPrivateHost(token);
-    if (!permitted) reasons.push(`Free-tier-only mode is on: only Groq’s free plan may be used, so ${name} stays off.`);
+    const permitted = vendor === 'groq' ? !baseURL || /(^|\.)groq\.com$/.test(groqHost) || isPrivateHost(groqHost) : vendor === 'gemini' || (own && isPrivateHost(token));
+    if (!permitted) reasons.push(`Free-tier-only mode is on: only Groq’s free plan (and Gemini, once approved) may be used, so ${name} stays off.`);
     if (vendor === 'groq' && !groqHolderIsAdult(env)) {
       reasons.push('Groq requires the account holder to be 18 or older. It stays off until that person confirms it (GROQ_ACCOUNT_HOLDER_ADULT).');
     }
@@ -138,7 +142,7 @@ export function blockers(vendor: Vendor, env: Env, baseURL?: string): string[] {
   if (!list(env, 'PRIVACY_APPROVED_PROVIDERS').has(token)) {
     reasons.push(`Add ${token || 'the server’s host name'} to PRIVACY_APPROVED_PROVIDERS after approving how ${name} handles children’s data.`);
   }
-  if (!free && !(own && isPrivateHost(token)) && !list(env, 'PAID_APPROVED_PROVIDERS').has(token)) {
+  if (!groqFree && !(own && isPrivateHost(token)) && !list(env, 'PAID_APPROVED_PROVIDERS').has(token)) {
     reasons.push(`Add ${token || 'the server’s host name'} to PAID_APPROVED_PROVIDERS to allow ${name} to charge you.`);
   }
   return reasons;

@@ -7,6 +7,7 @@ import { Children } from '@/components/parent/Children';
 import { Consent } from '@/components/parent/Consent';
 import { GroqSteps } from '@/components/parent/GroqSteps';
 import { Setup } from '@/components/parent/Setup';
+import { StudentReport } from '@/components/parent/StudentReport';
 import { Usage } from '@/components/parent/Usage';
 import { Voice } from '@/components/parent/Voice';
 import { ParentGate } from '@/components/ui/ParentGate';
@@ -15,7 +16,7 @@ import { lock } from '@/lib/client/pin';
 import { useLearner } from '@/lib/client/learner';
 import { useServerStatus } from '@/lib/client/status';
 
-const TABS = [['children', 'Children'], ['privacy', 'Permission and privacy'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['voice', 'Sound and voice'], ['account', 'Account and data']] as const;
+const TABS = [['children', 'Children'], ['report', 'View student'], ['privacy', 'Permission and privacy'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['voice', 'Sound and voice'], ['account', 'Account and data']] as const;
 type Tab = (typeof TABS)[number][0];
 
 function Area() {
@@ -23,6 +24,7 @@ function Area() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(() => (TABS.find(([id]) => id === params.get('tab'))?.[0] ?? 'children'));
   const { ready } = useLearner();
+  const [student, setStudent] = useState<string | null>(() => params.get('student'));
   const { status, failed, refresh } = useServerStatus();
   if (!ready) return <p role="status">Loading…</p>;
   const server = (render: () => React.ReactNode) => (status ? render() : failed
@@ -34,11 +36,13 @@ function Area() {
         <h1 className="text-3xl font-bold">Parent area</h1>
         <button type="button" className="btn btn-quiet" onClick={() => { lock(); router.push('/dashboard'); }}>Lock and leave</button>
       </div>
-      <div role="tablist" aria-label="Parent area sections" className="flex gap-1 overflow-x-auto border-b border-line pb-2">
-        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="tab-panel" className="whitespace-nowrap rounded-lg px-4 py-2 font-bold aria-selected:bg-marigold-soft" onClick={() => setTab(id)}>{label}</button>)}
+      {/* Every section stays in view: they wrap onto more rows rather than scrolling out of sight. */}
+      <div role="tablist" aria-label="Parent area sections" className="grid grid-cols-2 gap-2 border-b border-line pb-3 sm:flex sm:flex-wrap">
+        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="tab-panel" className="min-h-11 rounded-xl border-2 border-line bg-surface px-4 py-2 font-bold aria-selected:border-pen aria-selected:bg-marigold-soft" onClick={() => setTab(id)}>{label}</button>)}
       </div>
       <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'children' && <Children />}
+        {tab === 'children' && <Children onView={(id) => { setStudent(id); setTab('report'); }} onPermissions={() => setTab('privacy')} />}
+        {tab === 'report' && <StudentReport chosen={student} onChoose={setStudent} />}
         {tab === 'privacy' && (
           <div className="space-y-6">
             {status && status.ai.requested === 'groq' && !status.ai.configured && <GroqSteps status={status} refresh={refresh} />}

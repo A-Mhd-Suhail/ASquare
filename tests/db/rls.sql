@@ -45,6 +45,9 @@ insert into public.student_questions (session_id, student_id, track_ref, kind, q
 insert into public.explanations (session_id, student_id, track_ref, source, title, narration) values ('51111111-0000-0000-0000-000000000001', '11111111-0000-0000-0000-000000000001', 's1', 'builtin', 'Letters', '["A"]');
 insert into public.animation_scenes (session_id, student_id, track_ref, step_index, scene) values ('51111111-0000-0000-0000-000000000001', '11111111-0000-0000-0000-000000000001', 's1', 0, '{}');
 insert into public.lesson_progress (student_id, progress_key, title) values ('11111111-0000-0000-0000-000000000001', 'k', 'Letters');
+insert into public.learner_records (student_id, kind, id, data) values ('11111111-0000-0000-0000-000000000001', 'test', 't1', '{"score":3}');
+select test.expect('parent A reads own test results', (select count(*) from public.learner_records) = 1);
+select test.refused('an unknown kind of record is refused', $q$insert into public.learner_records (student_id, kind, id, data) values ('11111111-0000-0000-0000-000000000001', 'secret', 'x', '{}')$q$);
 select test.expect('parent A sees own child', (select count(*) from public.students) = 1);
 select test.expect('parent A reads own lesson state', (select count(*) from public.animation_state) = 1);
 select test.refused('parent cannot read usage records', 'select * from public.usage_records');
@@ -59,6 +62,9 @@ select test.expect('B cannot read questions', (select count(*) from public.stude
 select test.expect('B cannot read explanations', (select count(*) from public.explanations) = 0);
 select test.expect('B cannot read scenes', (select count(*) from public.animation_scenes) = 0);
 select test.expect('B cannot read progress', (select count(*) from public.lesson_progress) = 0);
+select test.expect('B cannot read test results or PINs', (select count(*) from public.learner_records) = 0);
+select test.expect('B cannot change test results', test.affected($q$update public.learner_records set data = '{}'$q$) = 0);
+select test.refused('B cannot add a record to A''s child', $q$insert into public.learner_records (student_id, kind, id, data) values ('11111111-0000-0000-0000-000000000001', 'pin', 'pin', '{}')$q$);
 select test.expect('B cannot read A''s guardian row', (select count(*) from public.guardians) = 0);
 select test.expect('B cannot update A''s child', test.affected($q$update public.students set nickname = 'taken'$q$) = 0);
 select test.expect('B cannot delete A''s lessons', test.affected('delete from public.teaching_sessions') = 0);
@@ -79,6 +85,7 @@ set request.jwt.claim.sub = '';
 select test.expect('anyone can read the curriculum', (select count(*) from public.topics) > 100);
 select test.refused('anonymous cannot read students', 'select * from public.students');
 select test.refused('anonymous cannot read lessons', 'select * from public.teaching_sessions');
+select test.refused('anonymous cannot read test results', 'select * from public.learner_records');
 select test.refused('anonymous cannot write curriculum', 'delete from public.topics');
 select test.refused('anonymous cannot call the ownership helper', $q$select public.owns_student('11111111-0000-0000-0000-000000000001')$q$);
 
@@ -95,7 +102,7 @@ set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000001';
 delete from public.students where id = '11111111-0000-0000-0000-000000000001';
 reset role;
-select test.expect('deletion cascades', (select count(*) from public.teaching_sessions) + (select count(*) from public.animation_state) + (select count(*) from public.student_questions) + (select count(*) from public.explanations) + (select count(*) from public.animation_scenes) + (select count(*) from public.lesson_progress) = 0);
+select test.expect('deletion cascades', (select count(*) from public.teaching_sessions) + (select count(*) from public.animation_state) + (select count(*) from public.student_questions) + (select count(*) from public.explanations) + (select count(*) from public.animation_scenes) + (select count(*) from public.lesson_progress) + (select count(*) from public.learner_records) = 0);
 select test.expect('the other family is untouched', (select count(*) from public.students) = 1);
 
 \o

@@ -1,14 +1,29 @@
 'use client';
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { languageOf, storyboard } from '@/lib/animation/storyboard';
 import type { Track } from '@/lib/classroom/types';
+import type { GradeId } from '@/lib/grades';
 import { boardAt } from '@/lib/scene/reduce';
 import type { BoardAnimator } from './animator';
 import { ElementView } from './ElementView';
+import { SceneCard } from './scenes/SceneCard';
 
-const Section = memo(function Section({ track, animator, active, doubtNumber }: { track: Track; animator: BoardAnimator; active: boolean; doubtNumber: number }) {
+/** About how long a sentence takes to say, in seconds. */
+const speakingTime = (text: string) => Math.min(6, Math.round(text.length * 5.5) / 100);
+
+const Section = memo(function Section({ track, animator, active, doubtNumber, grade }: { track: Track; animator: BoardAnimator; active: boolean; doubtNumber: number; grade?: GradeId }) {
   const ref = useRef<HTMLElement>(null);
   const elements = boardAt(track.steps, track.cursor);
+  const { request, title, topicId, source, steps, cursor } = track;
+  const cards = useMemo(() => storyboard({ request, title, topicId, source, grade, steps, cursor }), [request, title, topicId, source, grade, steps, cursor]);
+  const say = steps[cursor]?.say ?? '';
+  const language = languageOf(`${request} ${say}`);
+  // Pictures and drawings sit in the order they were made.
+  const items = [
+    ...cards.map((card) => ({ born: card.bornAt, node: <SceneCard key={`scene:${card.key}`} card={card} cursor={cursor} language={language} /> })),
+    ...elements.map((element) => ({ born: element.bornAt, node: <ElementView key={element.id} element={element} cursor={cursor} compact={cards.length > 0} /> })),
+  ].sort((a, b) => a.born - b.born);
 
   useLayoutEffect(() => {
     animator.register(track.id, ref.current);
@@ -24,13 +39,14 @@ const Section = memo(function Section({ track, animator, active, doubtNumber }: 
       data-section={track.id}
       data-kind={track.kind}
       data-cursor={track.cursor}
+      data-say={speakingTime(say)}
       data-active={active || undefined}
       aria-label={heading}
       className={`board-section ${track.kind === 'doubt' ? 'board-section-doubt' : ''} ${active ? '' : 'board-section-waiting'}`}
     >
       <h2 className="board-heading">{heading}</h2>
       <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
-        {elements.map((element) => <ElementView key={element.id} element={element} cursor={track.cursor} />)}
+        {items.map((item) => item.node)}
       </div>
     </section>
   );
@@ -42,12 +58,14 @@ interface BoardProps {
   animator: BoardAnimator;
   /** Shown in the middle of an empty board. */
   empty?: React.ReactNode;
+  /** The learner's class, used to choose animations. Taken from the topic when absent. */
+  grade?: GradeId;
 }
 
 const ZOOMS = [0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5];
 
 /** A scrollable, zoomable chalkboard. Sections are added below one another and never erased. */
-export function Board({ tracks, activeId, animator, empty }: BoardProps) {
+export function Board({ tracks, activeId, animator, empty, grade }: BoardProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(3);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -62,6 +80,12 @@ export function Board({ tracks, activeId, animator, empty }: BoardProps) {
     let targets = [...section.querySelectorAll(`[data-born="${step}"]`)];
     if (!targets.length) targets = [...section.querySelectorAll(`[data-hl="${step}"]`)];
     if (!targets.length) targets = [section.lastElementChild ?? section];
+    // When an animation and the teacher's new drawing cannot both fit, the drawing wins.
+    const drawings = targets.filter((t) => t.matches('[data-element]:not([data-compact])'));
+    const span = (list: Element[]) => Math.max(...list.map((t) => t.getBoundingClientRect().bottom)) - Math.min(...list.map((t) => t.getBoundingClientRect().top));
+    if (drawings.length && section.querySelector('[data-card]') && span(targets) > box.clientHeight - 24) targets = drawings;
+    // A picture that fits is shown whole, not just the part being added to it.
+    targets = targets.map((t) => { const card = t.closest('[data-card]'); return card && card.getBoundingClientRect().height <= box.clientHeight - 24 ? card : t; });
     const rects = targets.map((t) => t.getBoundingClientRect());
     const boxRect = box.getBoundingClientRect();
     const first = Math.min(...rects.map((r) => r.top));
@@ -103,7 +127,7 @@ export function Board({ tracks, activeId, animator, empty }: BoardProps) {
         {tracks.length === 0 ? <div className="grid h-full place-items-center p-6 text-center">{empty}</div> : (
           <div className="mx-auto w-full max-w-5xl space-y-6 p-3 pb-16 sm:p-6" style={{ zoom: ZOOMS[zoom] }}>
             {tracks.map((track) => (
-              <Section key={track.id} track={track} animator={animator} active={track.id === activeId || (!activeId && track === tracks[tracks.length - 1])} doubtNumber={doubts.indexOf(track) + 1} />
+              <Section key={track.id} track={track} animator={animator} grade={grade} active={track.id === activeId || (!activeId && track === tracks[tracks.length - 1])} doubtNumber={doubts.indexOf(track) + 1} />
             ))}
           </div>
         )}

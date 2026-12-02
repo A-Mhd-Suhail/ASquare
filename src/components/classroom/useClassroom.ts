@@ -10,7 +10,7 @@ import { authHeaders } from '@/lib/client/supabase';
 import { readSettings, type DeviceSettings, PACES, nextPace, writeSettings, type Pace } from '@/lib/client/settings';
 import { findTopic, slug } from '@/lib/curriculum';
 import { GRADES } from '@/lib/grades';
-import { asLanguage } from '@/lib/languages';
+import { asLanguage, languageTag } from '@/lib/languages';
 import { browserNarrator, CaptionNarrator, serverNarrator } from '@/lib/speech/narrators';
 import { addMetric } from '@/lib/storage/metrics';
 import type { LearnerStore, Profile, ProgressUpdate, SessionRecord } from '@/lib/storage/types';
@@ -88,7 +88,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     const failed = (reason: string, missing?: string) => setSoundProblem({ reason, language: missing?.slice(0, 2) });
     const language = asLanguage(profile.language);
     director.setLanguage(language);
-    const device = () => browserNarrator(rate, failed, { language, allowRemote: browserCloud });
+    const device = () => browserNarrator(rate, failed, { language, allowRemote: browserCloud, voiceName: settings.voices?.[languageTag(language)] });
     let narrator: Narrator;
     if (muted) narrator = new CaptionNarrator(rate);
     else if (settings.narrator === 'server' && serverTts) {
@@ -98,7 +98,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
       });
     } else narrator = device();
     director.setNarrator(narrator);
-  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, serverTts, browserCloud, ttsLanguages, settings.narrator]);
+  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, serverTts, browserCloud, ttsLanguages, settings.narrator, settings.voices]);
 
   const save = useCallback(async () => {
     const snapshot: Snapshot = director.snapshot();
@@ -135,12 +135,12 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
 
   const remember = (id: string) => window.history.replaceState(null, '', `/classroom?session=${id}`);
 
-  const startLesson = useCallback((message: string, topicId?: string) => {
+  const startLesson = useCallback((message: string, topicId?: string, material?: Track['material']) => {
     if (director.isPending(message, topicId)) return;
     void save();
     session.begin();
     animator.forget();
-    director.startLesson(message, topicId);
+    director.startLesson(message, topicId, material);
     remember(session.id);
   }, [animator, director, session, save]);
 

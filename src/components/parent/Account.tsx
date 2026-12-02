@@ -2,9 +2,22 @@
 
 import { useState } from 'react';
 import { useLearner } from '@/lib/client/learner';
+import { authHeaders } from '@/lib/client/supabase';
+import { RECORD_KINDS } from '@/lib/storage/types';
 import { supabaseBrowser } from '@/lib/client/supabase';
 import { LocalStore } from '@/lib/storage/local';
 import { readReports } from '@/lib/storage/reports';
+
+/** The saved words of each of a student's books. A book that cannot be read stops the download. */
+async function booksOf(studentRef: string) {
+  const headers = await authHeaders();
+  const get = async (query: string) => {
+    const response = await fetch(`/api/materials?studentRef=${encodeURIComponent(studentRef)}${query}`, { cache: 'no-store', headers });
+    if (!response.ok) throw new Error(`Books could not be read (${response.status}).`);
+    return response.json() as Promise<{ materials: { id: string }[]; material: unknown }>;
+  };
+  return Promise.all((await get('')).materials.map(async (m) => (await get(`&id=${encodeURIComponent(m.id)}`)).material));
+}
 
 export function Account() {
   const { email, store, profiles, refresh } = useLearner();
@@ -40,6 +53,9 @@ export function Account() {
         for (const entry of await device.getProgress(p.id)) {
           if (!(await store.getProgress(p.id)).some((e) => e.key === entry.key)) await store.recordProgress(p.id, entry);
         }
+        for (const kind of RECORD_KINDS) {
+          for (const record of await device.listRecords(p.id, kind)) await store.saveRecord(p.id, kind, record);
+        }
         count++;
       }
       await refresh();
@@ -53,10 +69,19 @@ export function Account() {
 
   async function exportData() {
     if (!store) return;
+    try { await download(); setMessage(''); }
+    catch (error) { console.error(error); setMessage('The download failed, so no file was made. Please try again.'); }
+  }
+
+  async function download() {
+    if (!store) return;
     const learners = await Promise.all((await store.listProfiles()).map(async (p) => ({
       profile: p,
       progress: await store.getProgress(p.id),
       lessons: await Promise.all((await store.listSessions(p.id)).map((s) => store.getSession(p.id, s.id))),
+      tests: await store.listRecords(p.id, 'test'),
+      writtenWork: await store.listRecords(p.id, 'work'),
+      books: await booksOf(p.id),
     })));
     const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), learners, reportedAnswers: readReports() }, null, 2)], { type: 'application/json' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: 'ai-visual-teacher-data.json' });

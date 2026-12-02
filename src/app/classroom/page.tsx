@@ -7,7 +7,15 @@ import { Classroom } from '@/components/classroom/Classroom';
 function FromAddress() {
   const params = useSearchParams();
   // Read once: the address changes as the lesson is saved, the classroom must not restart.
-  const [start] = useState(() => ({ sessionId: params.get('session') ?? undefined, topicId: params.get('topic') ?? undefined, question: params.get('q') ?? undefined }));
+  const [start] = useState(() => {
+    const book = params.get('material');
+    const page = Number(params.get('page') ?? 1);
+    return {
+      sessionId: params.get('session') ?? undefined, topicId: params.get('topic') ?? undefined,
+      question: params.get('q') ?? (book ? `Teach me page ${page} of my book` : undefined),
+      material: book && Number.isInteger(page) && page > 0 ? { id: book, page } : undefined,
+    };
+  });
   return <Classroom start={start} />;
 }
 

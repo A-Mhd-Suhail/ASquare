@@ -25,6 +25,14 @@ describe('recording the answers', () => {
     expect(env.GROQ_CHILD_APP_APPROVED).toBe('false');
   });
 
+  it('sends no photos unless that is answered yes as well', () => {
+    const read = (photos: boolean, answers = yes) => parse(apply(start, answers, 'A Parent', when, photos));
+    expect(read(false).GROQ_VISION_ENABLED).toBe('false');
+    expect(readConfig(read(false)).vision).toBeNull();
+    expect(readConfig(read(true)).vision).toMatchObject({ model: 'qwen/qwen3.8-27b' });
+    expect(readConfig(read(true, yes.map((_, i) => i !== 3))).vision).toBeNull();
+  });
+
   it('keeps Groq off without a name', () => {
     expect(readConfig(parse(apply(start, yes, '  ', when))).ai.provider).toBeNull();
   });

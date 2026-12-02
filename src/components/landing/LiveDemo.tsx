@@ -47,7 +47,7 @@ export function LiveDemo() {
     <figure className="flex flex-col gap-3" data-testid="demo">
       <div className="flex h-[26rem] flex-col">
         <Board tracks={state.tracks} activeId={director.active()?.id} animator={animator}
-          empty={<div><p className="text-2xl">What is 4 + 3?</p><button type="button" className="btn btn-sun mt-4" onClick={start}>Watch Tara explain</button></div>} />
+          empty={<div><p className="text-2xl">What is 4 + 3?</p><button type="button" className="btn btn-sun mt-4" onClick={start}>Watch Nebula explain</button></div>} />
       </div>
       <figcaption className="min-h-14" aria-live="polite">
         <p>{!started ? 'A real lesson, drawn live in your browser.' : state.phase === 'finished' ? 'Lesson finished.' : state.caption}</p>

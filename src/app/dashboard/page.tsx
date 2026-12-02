@@ -8,6 +8,8 @@ import { SessionList } from '@/components/ui/SessionList';
 import { LearnerPage } from '@/components/ui/SiteHeader';
 import { useLearner } from '@/lib/client/learner';
 import { useLearningData } from '@/lib/client/useLearningData';
+import { useStudentData } from '@/lib/client/useRecords';
+import { subjectStatus } from '@/lib/tests/completion';
 import { CURRICULUM, topicsFor } from '@/lib/curriculum';
 import { GRADES } from '@/lib/grades';
 
@@ -16,7 +18,9 @@ function Dashboard() {
   const { profile } = useLearner();
   const { sessions, progress, loading, failed, reload } = useLearningData();
   const [question, setQuestion] = useState('');
+  const { data: records } = useStudentData(profile?.id);
   if (!profile) return null;
+  const due = records ? subjectStatus(profile, records.progress, records.tests).filter((s) => s.due) : [];
   const unfinished = sessions.find((s) => s.status === 'in-progress');
   const done = new Set(progress.filter((p) => p.completed > 0).map((p) => p.key));
   const topics = topicsFor(profile.grade, profile.subjects);
@@ -29,6 +33,24 @@ function Dashboard() {
         <h1 className="text-3xl font-bold">Hello, {profile.nickname}</h1>
         <p className="text-soft">{GRADES[profile.grade].label}</p>
       </div>
+
+      <nav aria-label="Learn or test" className="grid grid-cols-2 gap-3" data-testid="learn-test">
+        <a href="#ask" className="rounded-2xl border-2 border-board bg-board px-4 py-5 text-center text-chalk">
+          <span className="block font-display text-3xl font-bold">Learn</span>
+          <span className="block text-sm">Ask Nebula or open a lesson</span>
+        </a>
+        <Link href="/test" className="rounded-2xl border-2 border-[#b87c00] bg-marigold px-4 py-5 text-center text-ink">
+          <span className="block font-display text-3xl font-bold">Test</span>
+          <span className="block text-sm">Check what you know</span>
+        </Link>
+      </nav>
+
+      {due.map((s) => (
+        <p key={s.subject} role="status" className="panel flex flex-wrap items-center gap-3 !border-marigold bg-marigold-soft" data-testid="test-due">
+          <span className="min-w-0 flex-1 font-bold">You have finished all the {s.title} lessons. Your subject test is ready.</span>
+          <Link href={`/test?subject=${s.subject}`} className="btn btn-sun">Take the {s.title} test</Link>
+        </p>
+      ))}
 
       <section aria-labelledby="ask" className="board-frame">
         <div className="rounded-2xl bg-board p-5 text-chalk sm:p-7">
@@ -53,6 +75,14 @@ function Dashboard() {
           <Link href={`/classroom?session=${unfinished.id}`} className="btn btn-sun">Continue lesson</Link>
         </section>
       )}
+
+      <section aria-labelledby="books" className="panel flex flex-wrap items-center gap-4 !border-dashed">
+        <div className="min-w-0 flex-1">
+          <h2 id="books" className="text-lg font-bold">Upload Your Books / Syllabus (Optional)</h2>
+          <p className="text-sm text-soft">PDF, JPG or PNG. Learn and be tested from your own pages. You can learn without uploading anything.</p>
+        </div>
+        <Link href="/books" className="btn btn-quiet">Open my books</Link>
+      </section>
 
       <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
         <div className="space-y-8">

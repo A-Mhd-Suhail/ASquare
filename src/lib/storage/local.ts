@@ -1,4 +1,4 @@
-import { MAX_SESSIONS, mergeProgress, type LearnerStore, type Profile, type ProgressEntry, type ProgressUpdate, type SessionRecord, type SessionSummary } from './types';
+import { MAX_RECORDS, MAX_SESSIONS, mergeProgress, RECORD_KINDS, type LearnerRecord, type LearnerStore, type Profile, type ProgressEntry, type ProgressUpdate, type RecordKind, type SessionRecord, type SessionSummary } from './types';
 
 type KeyValue = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -6,6 +6,7 @@ const PROFILES = 'avt:v1:profiles';
 const indexKey = (profileId: string) => `avt:v1:p:${profileId}:sessions`;
 const sessionKey = (profileId: string, id: string) => `avt:v1:p:${profileId}:session:${id}`;
 const progressKey = (profileId: string) => `avt:v1:p:${profileId}:progress`;
+const recordsKey = (profileId: string, kind: RecordKind) => `avt:v1:p:${profileId}:records:${kind}`;
 
 /**
  * Keeps everything in this browser. Nothing about the child leaves the device
@@ -39,6 +40,7 @@ export class LocalStore implements LearnerStore {
   async deleteProfile(profileId: string) {
     await this.clearHistory(profileId);
     this.storage.removeItem(progressKey(profileId));
+    for (const kind of RECORD_KINDS) this.storage.removeItem(recordsKey(profileId, kind));
     this.write(PROFILES, (await this.listProfiles()).filter((p) => p.id !== profileId));
   }
 
@@ -83,6 +85,17 @@ export class LocalStore implements LearnerStore {
     if (!old.length) return;
     for (const session of old) this.storage.removeItem(sessionKey(profileId, session.id));
     this.write(indexKey(profileId), sessions.filter((s) => s.updatedAt >= before));
+  }
+
+  async listRecords<T extends LearnerRecord>(profileId: string, kind: RecordKind) { return this.read<T[]>(recordsKey(profileId, kind), []); }
+
+  async saveRecord(profileId: string, kind: RecordKind, record: LearnerRecord) {
+    const others = (await this.listRecords(profileId, kind)).filter((r) => r.id !== record.id);
+    this.write(recordsKey(profileId, kind), [record, ...others].sort((a, b) => b.at.localeCompare(a.at)).slice(0, MAX_RECORDS[kind]));
+  }
+
+  async deleteRecord(profileId: string, kind: RecordKind, id: string) {
+    this.write(recordsKey(profileId, kind), (await this.listRecords(profileId, kind)).filter((r) => r.id !== id));
   }
 
   async getProgress(profileId: string) { return this.read<ProgressEntry[]>(progressKey(profileId), []); }

@@ -114,18 +114,20 @@ export function ColumnMath({ v }: VisualProps<'column_math'>) {
   ));
   return (
     <Svg w={w} h={resultY + 26} label={`${v.a} ${v.op} ${v.b} equals ${result}`} max={w * 1.2}>
-      <g data-anim="fade">{carries.map((c, i) => <Label key={i} x={(i + 1.5) * cell} y={16} size={16} color={CHALK.pink}>{c}</Label>)}</g>
       {rows.map((row, i) => (
-        <g key={i} data-anim="fade">
+        <g key={i} data-anim="write">
           {row.sign && <Label x={cell / 2} y={row.y} size={28} color={CHALK.yellow}>{row.sign}</Label>}
           {digits(row.text, row.y, row.color)}
         </g>
       ))}
       <path data-anim="draw" d={`M6 108 L${w - 6} 108`} stroke={CHALK.white} strokeWidth={3} />
       {partials.length > 0 && <path data-anim="draw" d={`M6 ${resultY - 24} L${w - 6} ${resultY - 24}`} stroke={CHALK.white} strokeWidth={3} />}
-      {/* The answer appears from the ones column leftwards. */}
+      {/* Worked from the ones column leftwards: each digit, then what it carries. */}
       {String(result).split('').reverse().map((char, i) => (
-        <g key={i} data-anim="pop"><Label x={(width + 0.5 - i) * cell} y={resultY} size={32} color={CHALK.yellow} weight={700}>{char}</Label></g>
+        <g key={i}>
+          <g data-anim="count"><Label x={(width + 0.5 - i) * cell} y={resultY} size={32} color={CHALK.yellow} weight={700}>{char}</Label></g>
+          {carries[width - 2 - i] && <g data-anim="count"><Label x={(width - 0.5 - i) * cell} y={16} size={16} color={CHALK.pink}>{carries[width - 2 - i]}</Label></g>}
+        </g>
       ))}
     </Svg>
   );

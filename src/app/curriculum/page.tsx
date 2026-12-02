@@ -29,7 +29,7 @@ function Explorer() {
       <div role="group" aria-label="Subject" className="flex flex-wrap gap-2 border-b border-line pb-3">
         {curriculum.subjects.map((s) => <button key={s.id} type="button" aria-pressed={s.id === subject.id} className="rounded-lg px-4 py-2 font-bold aria-pressed:bg-marigold-soft" onClick={() => setSubject(s.id)}>{s.title}</button>)}
       </div>
-      {otherClass && <p className="rounded-xl bg-marigold-soft px-4 py-3">These are {GRADES[grade].label} topics. {profile.nickname} is in {GRADES[profile.grade].label}, so Tara will explain them at that level.</p>}
+      {otherClass && <p className="rounded-xl bg-marigold-soft px-4 py-3">These are {GRADES[grade].label} topics. {profile.nickname} is in {GRADES[profile.grade].label}, so Nebula will explain them at that level.</p>}
       {subject.chapters.map((chapter) => (
         <section key={chapter.id} aria-labelledby={chapter.id}>
           <h2 id={chapter.id} className="text-2xl font-bold">{chapter.title}</h2>

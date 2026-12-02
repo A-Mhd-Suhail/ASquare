@@ -11,7 +11,7 @@ import { hostOf, isPrivateHost } from '../providers/policy';
  * in. It does not check identity or age, so on its own it is not the verifiable
  * consent that India's Digital Personal Data Protection Rules ask for.
  */
-export const PURPOSES = ['teaching', 'speech_to_text', 'text_to_speech'] as const;
+export const PURPOSES = ['teaching', 'speech_to_text', 'text_to_speech', 'tests', 'materials', 'written_work'] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
 /** Change this when what is sent, or to whom, is described differently: agreement is then asked again. */

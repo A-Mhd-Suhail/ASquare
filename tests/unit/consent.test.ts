@@ -95,6 +95,8 @@ describe('giving agreement', () => {
     expect(body.version).toBe(NOTICE_VERSION);
     expect(body.items.map((i: { purpose: string; provider: string }) => [i.purpose, i.provider])).toEqual([
       ['teaching', 'Anthropic Claude'], ['speech_to_text', 'Sarvam AI'], ['text_to_speech', 'Sarvam AI'],
+      // Tests and uploaded books send different things, so each is asked for on its own.
+      ['tests', 'Anthropic Claude'], ['materials', 'Anthropic Claude'],
     ]);
     expect(body.items.every((i: { data: string }) => i.data.length > 20)).toBe(true);
     expect(body.granted).toEqual([]);

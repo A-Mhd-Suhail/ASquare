@@ -12,6 +12,8 @@ import { historyCutoff } from '../storage/retention';
 import { removeReport } from '../storage/reports';
 
 const ACTIVE = 'avt:v1:active-profile';
+/** The student who has entered their PIN in this tab. */
+export const SIGNED_IN = 'avt:v1:student';
 
 interface LearnerContextValue {
   /** Null until the browser has loaded saved data. */
@@ -23,6 +25,11 @@ interface LearnerContextValue {
   problem: string | null;
   email: string | null;
   select(profileId: string): void;
+  /** The id of the student logged in here, or null. */
+  signedIn: string | null;
+  /** Call only after the student's PIN has been checked or newly chosen. */
+  signIn(profileId: string): void;
+  signOut(): void;
   save(profile: Profile): Promise<void>;
   remove(profileId: string): Promise<void>;
   refresh(): Promise<void>;
@@ -37,6 +44,7 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState<string | null>(null);
 
   useEffect(() => {
     const device = () => new LocalStore(window.localStorage);
@@ -77,6 +85,7 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
     let saved: string | null = null;
     try { saved = sessionStorage.getItem(ACTIVE) ?? localStorage.getItem(ACTIVE); } catch { /* private mode */ }
     setActiveId(saved);
+    try { setSignedIn(sessionStorage.getItem(SIGNED_IN)); } catch { /* private mode */ }
     setReady(true);
   }, [store]);
 
@@ -85,7 +94,22 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
 
   const select = useCallback((id: string) => {
     setActiveId(id);
-    try { sessionStorage.setItem(ACTIVE, id); localStorage.setItem(ACTIVE, id); } catch { /* private mode */ }
+    try {
+      sessionStorage.setItem(ACTIVE, id); localStorage.setItem(ACTIVE, id);
+      // Choosing someone else logs the last student out: coming back needs the PIN again.
+      if (sessionStorage.getItem(SIGNED_IN) !== id) { sessionStorage.removeItem(SIGNED_IN); setSignedIn(null); }
+    } catch { /* private mode */ }
+  }, []);
+
+  const signIn = useCallback((id: string) => {
+    select(id);
+    setSignedIn(id);
+    try { sessionStorage.setItem(SIGNED_IN, id); } catch { /* private mode: asked again after a reload */ }
+  }, [select]);
+
+  const signOut = useCallback(() => {
+    setSignedIn(null);
+    try { sessionStorage.removeItem(SIGNED_IN); } catch { /* private mode */ }
   }, []);
 
   const profile = profiles.find((p) => p.id === activeId) ?? profiles[0] ?? null;
@@ -97,17 +121,19 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
   }, [ready, profile]);
 
   const value = useMemo<LearnerContextValue>(() => ({
-    store, profiles, profile, ready, problem, email, select, refresh,
+    store, profiles, profile, ready, problem, email, select, refresh, signedIn, signIn, signOut,
     async save(p) { await store!.saveProfile(p); await refresh(); },
     async remove(id) {
       // Permission goes first: if it cannot be withdrawn, the learner stays so it can be tried again.
       const response = await fetch(`/api/consent?studentRef=${encodeURIComponent(id)}`, { method: 'DELETE', headers: await authHeaders() });
       if (!response.ok) throw new Error(`Permission could not be withdrawn (${response.status}).`);
+      const books = await fetch(`/api/materials?studentRef=${encodeURIComponent(id)}`, { method: 'DELETE', headers: await authHeaders() });
+      if (!books.ok) throw new Error(`Uploaded books could not be removed (${books.status}).`);
       await store!.deleteProfile(id);
       removeReport(undefined, localStorage, id);
       await refresh();
     },
-  }), [store, profiles, profile, ready, problem, email, select, refresh]);
+  }), [store, profiles, profile, ready, problem, email, select, refresh, signedIn, signIn, signOut]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

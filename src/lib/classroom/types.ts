@@ -28,6 +28,8 @@ export interface CheckState {
 /** One section of the board: the lesson, or the answer to one doubt. */
 export interface Track {
   id: string;
+  /** The uploaded page this section is taught from. */
+  material?: { id: string; page: number };
   kind: 'lesson' | 'doubt';
   request: string;
   topicId?: string;

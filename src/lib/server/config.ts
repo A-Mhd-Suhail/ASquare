@@ -87,6 +87,8 @@ export interface AppConfig {
   backup: { enabled: boolean; provider: 'anthropic' | null; model: string; apiKey?: string; baseURL?: string; missing: string[] };
   /** Extra limits on calls to the AI service. Zero means no extra limit. */
   callCaps: { perDay: number; perMinute: number };
+  /** Reading photos of written work with a Groq image model. Null unless the owner switched it on. */
+  vision: { provider: 'groq'; model: string; apiKey: string; baseURL: string } | null;
   stt: SttConfig | null;
   tts: TtsConfig | null;
   /** Why speech services are or are not in use. */
@@ -138,7 +140,20 @@ const enabled = (env: Env, key: string) => /^(1|true|yes)$/i.test(value(env, key
 
 export const GROQ_URL = 'https://api.groq.com/openai/v1';
 /** The only Groq models used in free-tier-only mode, all offered on the free plan. */
-const FREE_MODELS = { chat: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], stt: ['whisper-large-v3-turbo', 'whisper-large-v3'] };
+const FREE_MODELS = { chat: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], stt: ['whisper-large-v3-turbo', 'whisper-large-v3'], vision: ['qwen/qwen3.8-27b'] };
+/** Groq's model that can read images, listed in its documentation on 1 December 2026. */
+const GROQ_VISION_MODEL = 'qwen/qwen3.8-27b';
+
+/**
+ * Sending a photo of a child's work is a separate decision from sending words, so it
+ * has its own switch. It also needs everything Groq itself needs.
+ */
+function groqVision(env: Env, provider: ProviderId | null, apiKey?: string, baseURL?: string): AppConfig['vision'] {
+  const model = value(env, 'GROQ_VISION_MODEL') ?? GROQ_VISION_MODEL;
+  if (!enabled(env, 'GROQ_VISION_ENABLED') || provider !== 'groq' || !apiKey || !baseURL) return null;
+  if (freeTierOnly(env) && !FREE_MODELS.vision.includes(model)) return null;
+  return { provider: 'groq', model, apiKey, baseURL };
+}
 /** The most the free plan allows: requests a day and a minute, and minutes of sound a day. */
 const FREE_LIMITS = { dailyRequests: 1_000, perMinute: 30, dailySttMinutes: 480 };
 const notFree = (model: string) => `Free-tier-only mode is on: the Groq model "${model}" is not on the allowed list.`;
@@ -164,6 +179,13 @@ function groqAccuracyLanguages(env: Env): LanguageId[] {
   const named = (value(env, 'GROQ_STT_ACCURACY_LANGUAGES') ?? '').toLowerCase().split(/[\s,]+/);
   return named.includes('all') ? [...LANGUAGE_IDS] : LANGUAGE_IDS.filter((id) => named.includes(id));
 }
+
+/** Gemini's prebuilt speaking voices, as listed in Google's documentation on 2 December 2026. */
+export const GEMINI_VOICES = [
+  'Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina',
+  'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix',
+  'Sadachbia', 'Sadaltager', 'Sulafat',
+];
 
 /** Google's model IDs, as listed in its documentation on 1 December 2026. */
 function geminiModels(env: Env): AppConfig['gemini']['models'] {
@@ -209,10 +231,13 @@ function readSpeech<T extends { provider: SttProvider; baseURL: string }>(env: E
     }
   } else if (requested === 'gemini') {
     const models = geminiModels(env);
+    const voice = value(env, 'GEMINI_TTS_VOICE') ?? 'Kore';
+    // A custom voice made in Google's own tools is named voice_… .
+    if (role === 'TTS' && !GEMINI_VOICES.includes(voice) && !/^voice_/.test(voice)) missing.push(`GEMINI_TTS_VOICE "${voice}" is not one of Google's voices (for example Sulafat, Achird, Leda or Kore).`);
     service = {
       apiKey: need('GEMINI_API_KEY'), baseURL: value(env, 'GEMINI_BASE_URL') ?? '',
       model: role === 'STT' ? models.stt : models.tts,
-      ...(role === 'TTS' ? { voice: value(env, 'GEMINI_TTS_VOICE') ?? 'Kore' } : {}),
+      ...(role === 'TTS' ? { voice } : {}),
     };
   } else if (requested === 'openai-compatible') {
     service = { baseURL: need(`${role}_BASE_URL`), apiKey: need(`${role}_API_KEY`), model: need(`${role}_MODEL`), ...(role === 'TTS' ? { voice: need('TTS_VOICE') } : {}) };
@@ -362,6 +387,7 @@ export function readConfig(env: Env = process.env): AppConfig {
     },
     backup,
     callCaps: { perDay: numberValue(env, 'AI_DAILY_CALL_LIMIT', 0), perMinute: numberValue(env, 'AI_CALLS_PER_MINUTE', 0) },
+    vision: groqVision(env, provider, apiKey, baseURL),
     stt: stt.service,
     tts: tts.service,
     voice: { stt: stt.setup, tts: tts.setup },

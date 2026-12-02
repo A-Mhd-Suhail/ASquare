@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { ParentGate } from '@/components/ui/ParentGate';
 import { SiteHeader } from '@/components/ui/SiteHeader';
+import { PinField } from '@/components/ui/StudentLogin';
+import { isStudentPin, sameStudent, setStudentPin } from '@/lib/client/student-pin';
 import { useLearner } from '@/lib/client/learner';
 import { CURRICULUM, SUBJECT_TITLES, type SubjectId } from '@/lib/curriculum';
 import { CLASS_IDS, GRADES, type GradeId } from '@/lib/grades';
@@ -14,7 +16,12 @@ const AVATARS = [['🦚', 'peacock'], ['🐘', 'elephant'], ['🐯', 'tiger'], [
 
 function Form({ existing }: { existing?: Profile }) {
   const router = useRouter();
-  const { save, select } = useLearner();
+  const { save, select, signIn, signOut, profiles, store } = useLearner();
+  const [pin, setPin] = useState('');
+  const [pinAgain, setPinAgain] = useState('');
+  const [camera, setCamera] = useState(existing?.camera ?? false);
+  // Fixed when the form opens, so a second press after a failure does not make a second student.
+  const [newId] = useState(() => crypto.randomUUID());
   const [consent, setConsent] = useState(Boolean(existing));
   const [nickname, setNickname] = useState(existing?.nickname ?? '');
   const [grade, setGrade] = useState<GradeId | ''>(existing?.grade ?? '');
@@ -23,6 +30,7 @@ function Form({ existing }: { existing?: Profile }) {
   const [voice, setVoice] = useState(existing?.voiceInput ?? false);
   const [language, setLanguage] = useState(asLanguage(existing?.language));
   const [problem, setProblem] = useState('');
+  const twin = sameStudent(profiles, nickname, existing?.id);
   const [saving, setSaving] = useState(false);
 
   const available = grade ? CURRICULUM[grade].subjects.map((s) => s.id) : [];
@@ -32,16 +40,23 @@ function Form({ existing }: { existing?: Profile }) {
     event.preventDefault();
     if (!consent) return setProblem('A parent or guardian needs to tick the permission box.');
     if (!nickname.trim()) return setProblem('Enter a nickname for the child.');
+    if (twin && !existing) return setProblem(`${twin.nickname} is already set up here. Log in as ${twin.nickname} instead of making a second profile.`);
+    if (twin) return setProblem(`Another student here is already called ${twin.nickname}.`);
     if (!grade) return setProblem('Choose the class.');
     if (!subjects.length) return setProblem('Choose at least one subject.');
+    if (!existing && !isStudentPin(pin)) return setProblem('Choose a five-digit PIN for the student.');
+    if (!existing && pin !== pinAgain) return setProblem('The two PINs are not the same.');
     setSaving(true);
     try {
       const profile: Profile = {
-        id: existing?.id ?? crypto.randomUUID(), nickname: nickname.trim().slice(0, 24), grade, language, curriculum: 'cbse-ncert',
-        subjects, avatar, voiceInput: voice, createdAt: existing?.createdAt ?? new Date().toISOString(),
+        id: existing?.id ?? newId, nickname: nickname.trim().slice(0, 24), grade, language, curriculum: 'cbse-ncert',
+        subjects, avatar, voiceInput: voice, camera, createdAt: existing?.createdAt ?? new Date().toISOString(),
       };
       await save(profile);
-      select(profile.id);
+      if (!existing) {
+        await setStudentPin(store!, profile.id, pin);
+        signIn(profile.id);
+      }
       router.push(existing ? '/parent' : '/dashboard');
     } catch (error) {
       console.error(error);
@@ -66,7 +81,20 @@ function Form({ existing }: { existing?: Profile }) {
         <label htmlFor="nickname" className="font-bold">Child’s nickname</label>
         <p id="nickname-help" className="text-sm text-soft">A first name or pet name is enough. Please do not use a full name.</p>
         <input id="nickname" aria-describedby="nickname-help" className="field mt-1" value={nickname} maxLength={24} autoComplete="off" onChange={(e) => setNickname(e.target.value)} />
+        {twin && !existing && (
+          <p className="mt-2 rounded-xl bg-marigold-soft p-3" data-testid="twin">{twin.nickname} is already set up here. <button type="button" className="link" onClick={() => { signOut(); select(twin.id); router.push('/dashboard'); }}>Log in as {twin.nickname}</button></p>
+        )}
       </div>
+
+      {!existing && (
+        <div className="panel space-y-3">
+          <p id="new-pin-help">The student types this PIN to open their lessons. Five digits; 12345 is only an example, choose your own.</p>
+          <div className="flex flex-wrap gap-4">
+            <PinField id="new-pin" label="Student’s five-digit PIN" value={pin} onChange={setPin} describedBy="new-pin-help" />
+            <PinField id="new-pin-again" label="Student’s PIN again" value={pinAgain} onChange={setPinAgain} />
+          </div>
+        </div>
+      )}
 
       <fieldset>
         <legend className="font-bold">Class</legend>
@@ -120,6 +148,11 @@ function Form({ existing }: { existing?: Profile }) {
       <label className="panel flex gap-3">
         <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[var(--pen)]" checked={voice} onChange={(e) => setVoice(e.target.checked)} />
         <span><span className="font-bold">Allow asking by voice.</span> The microphone is used only while the child is asking, or when “Stop when I speak” is switched on. Recordings are not saved by this app. Speech is recognised on this device, or sent to a speech service that the person running this site has approved.</span>
+      </label>
+
+      <label className="panel flex gap-3">
+        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[var(--pen)]" checked={camera} onChange={(e) => setCamera(e.target.checked)} />
+        <span><span className="font-bold">Allow the camera for checking written work.</span> It runs only after the student presses Start camera, shows that it is on, and keeps no pictures. The paper is read on the computer running this app.</span>
       </label>
 
       {problem && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-danger">{problem}</p>}

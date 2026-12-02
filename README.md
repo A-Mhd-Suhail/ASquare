@@ -1,6 +1,6 @@
 # AI Visual Teacher
 
-A teacher on a living chalkboard for Classes 1 to 5, in English, Tamil and Telugu. A child types or speaks a question, Tara explains it step by step with speech and drawings, can be interrupted at any moment, answers on the same board and then continues the first lesson from where it stopped.
+A teacher on a living chalkboard for Classes 1 to 5, in English, Tamil and Telugu. A child types or speaks a question, Nebula explains it step by step with speech and drawings, can be interrupted at any moment, answers on the same board and then continues the first lesson from where it stopped.
 
 **Status:** the platform runs and its automated tests pass. **Groq was first tested against the real service on 1 December 2026** with made-up questions ([results](docs/LIVE-GROQ-TEST.md)): teaching and transcription work after fixes, Telugu speech was misheard in the final check, and the account's limits allow about three questions a minute. Groq is still switched off in the app. Ready for adults to try the built-in lessons. **Not ready for children to use any AI, or for production.**
 

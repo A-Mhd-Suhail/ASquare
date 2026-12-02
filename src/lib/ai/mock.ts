@@ -20,6 +20,12 @@ export class MockProvider implements AIProvider {
     const grade = /Class: ([^(]+) \(/.exec(prompt)?.[1] ?? 'unknown class';
     yield { type: 'usage', inputTokens: Math.ceil(prompt.length / 4), outputTokens: 0 };
     if (question.includes('mock-down')) throw new AIError('unavailable', 'The AI service returned an error (503).');
+    if (prompt.startsWith('<test_request>') || prompt.startsWith('<mark_request>')) {
+      await wait(this.delayMs, signal);
+      yield { type: 'text', text: (prompt.startsWith('<test_request>') ? mockPaper(prompt) : mockMarks(prompt)).join('\n') };
+      yield { type: 'usage', inputTokens: Math.ceil(prompt.length / 4), outputTokens: 100 };
+      return;
+    }
 
     const lines = this.script(question, grade);
     const delay = question.includes('mock-slow') ? 1500 : this.delayMs;
@@ -59,6 +65,25 @@ export class MockProvider implements AIProvider {
     }
     return lines;
   }
+}
+
+/** Five obviously made-up questions on the topics asked for. */
+function mockPaper(prompt: string): string[] {
+  const topics = /^Topics: (.+)$/m.exec(prompt)?.[1].split('; ') ?? ['topic'];
+  const pages = [...prompt.matchAll(/^\[page (\d+)\]$/gm)].map((m) => Number(m[1]));
+  return [0, 1, 2, 3, 4].map((i) => {
+    const base = { topic: topics[i % topics.length], prompt: `Test question ${i + 1} about ${topics[i % topics.length]}`, explanation: `Test explanation ${i + 1}.`, ...(pages.length ? { page: pages[i % pages.length] } : {}) };
+    return JSON.stringify(i < 4 ? { ...base, type: 'choice', choices: [`Right ${i + 1}`, `Other ${i + 1}`, `Third ${i + 1}`], answerIndex: 0 } : { ...base, type: 'written', answer: 'a green leaf' });
+  });
+}
+
+/** Marks an answer right when it mentions the expected last word. */
+function mockMarks(prompt: string): string[] {
+  return prompt.split('\n').filter((l) => l.startsWith('{')).map((l) => {
+    const item = JSON.parse(l) as { id: string; expected: string; childWrote: string };
+    const right = item.childWrote.toLowerCase().includes(item.expected.split(' ').at(-1)!.toLowerCase());
+    return JSON.stringify({ id: item.id, verdict: right ? 'correct' : 'wrong', feedback: right ? 'Test feedback: well done.' : 'Test feedback: look again.' });
+  });
 }
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {

@@ -94,3 +94,7 @@
 
 - Browser coverage is Playwright's engines on macOS, not real iPhones, Android tablets or Windows.
 - Accessibility was checked with automated rules only.
+
+## Tests, books and written work
+
+See "Limits" at the top of [FINAL-REPORT.md](FINAL-REPORT.md).

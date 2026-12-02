@@ -5,11 +5,15 @@ import { SiteHeader } from '@/components/ui/SiteHeader';
 export const metadata: Metadata = { title: 'About' };
 
 const SECTIONS: [string, string[]][] = [
-  ['What it is', ['AI Visual Teacher teaches Classes 1 to 5 on an animated chalkboard. The teacher, Tara, speaks and draws one small step at a time.', 'Questions and answers can be in English, Tamil or Telugu. The app’s own screens are in English.']],
+  ['What it is', ['AI Visual Teacher teaches Classes 1 to 5 on an animated chalkboard. The teacher, Nebula, speaks and draws one small step at a time.', 'Questions and answers can be in English, Tamil or Telugu. The app’s own screens are in English.']],
+  ['Getting started', ['A parent sets up each student once, with a name, a class and a five-digit PIN. The student types that PIN to open their own lessons and results. A parent can reset it in the Parent area, under Children.', 'The first screen has two choices: Learn and Test.']],
   ['Asking a doubt', ['Press “I have a doubt”, then type the question or press the microphone. The lesson stops where it is, the answer gets its own space on the board, and the lesson then carries on from the same place.']],
-  ['What works without AI', ['Built-in lessons on letters, counting, sums, shapes and fractions are in English and need no AI service.', 'Other questions, and lessons in Tamil or Telugu, need an AI teacher. A grown-up has to switch it on and give permission for each child.']],
-  ['Voices', ['Tara speaks with the voices installed on this device. If the device has no voice for a language, the words are shown on screen instead.']],
-  ['Please remember', ['Tara is a computer and can be wrong. Listening to Tamil and Telugu speech makes more mistakes than English. A grown-up should stay involved.', 'The lessons follow the CBSE and NCERT approach. They are not endorsed by either.']],
+  ['Tests and study reports', ['Take a test at any time with the Test button. A subject test is also offered when all of a subject’s lessons are finished.', 'Maths tests are made and marked by the app. Other tests need the AI teacher. After each test a study report shows every answer, what went well and what to practise. Parents see the same results under Parent area, View student.']],
+  ['Check My Written Work', ['Solve a sum on paper and show it to the camera, or upload a photo. The app reads the lines, checks each step of the arithmetic and marks the one that is wrong. It checks a picture when you ask, not while you write. It checks arithmetic only, and reading handwriting can go wrong, so you can correct what it read. A parent has to allow the camera, and pictures are not kept.']],
+  ['Your books and syllabus', ['Uploading is optional. From a PDF, JPG or PNG the app reads the words, and the AI teacher can teach or test from a page you choose. Pictures and scanned pages can only be read in English.']],
+  ['What works without AI', ['Built-in lessons on letters, counting, sums, shapes and fractions are in English and need no AI service. Maths tests and checking typed or photographed sums need none either.', 'Other questions, and lessons in Tamil or Telugu, need an AI teacher. A grown-up has to switch it on and give permission for each child.']],
+  ['Voices', ['Nebula speaks with the voices installed on this device. If the device has no voice for a language, the words are shown on screen instead.']],
+  ['Please remember', ['Nebula is a computer and can be wrong. Listening to Tamil and Telugu speech makes more mistakes than English. A grown-up should stay involved.', 'The lessons follow the CBSE and NCERT approach. They are not endorsed by either.']],
 ];
 
 export default function About() {

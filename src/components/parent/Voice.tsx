@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ServerStatus } from '@/lib/client/status';
 import { readSettings, writeSettings, type DeviceSettings } from '@/lib/client/settings';
 import { browserSpeechSupported, browserNarrator } from '@/lib/speech/narrators';
@@ -17,9 +17,23 @@ const NAMES: Record<string, string> = {
 };
 
 /** What the teacher says to test the voice. Tamil and Telugu await a native speaker's check. */
-const GREETING = { en: 'Namaste! I am Tara, your teacher.', ta: 'வணக்கம்! நான் தாரா, உங்கள் ஆசிரியர்.', te: 'నమస్తే! నేను తారను, మీ టీచర్‌ను.' };
+const GREETING = { en: 'Namaste! I am Nebula, your teacher.', ta: 'வணக்கம்! நான் நெபுலா, உங்கள் ஆசிரியர்.', te: 'నమస్తే! నేను నెబ్యులాను, మీ టీచర్‌ను.' };
 
 const subscribe = () => () => undefined;
+
+/** The voices this device offers. Some browsers list them a moment after the page opens. */
+function useDeviceVoices(): SpeechSynthesisVoice[] {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    if (!browserSpeechSupported()) return;
+    const synth = window.speechSynthesis;
+    const read = () => setVoices(synth.getVoices());
+    read();
+    synth.addEventListener?.('voiceschanged', read);
+    return () => synth.removeEventListener?.('voiceschanged', read);
+  }, []);
+  return voices;
+}
 
 export function Voice({ status }: { status: ServerStatus }) {
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
@@ -29,10 +43,15 @@ export function Voice({ status }: { status: ServerStatus }) {
   const { profile } = useLearner();
   const language = asLanguage(profile?.language);
   const [checked, setChecked] = useState('');
+  const voices = useDeviceVoices();
   if (!mounted) return null;
   const settings = override ?? readSettings();
   const update = (patch: Partial<DeviceSettings>) => { const next = { ...settings, ...patch }; writeSettings(next); setSettings(next); };
   const tag = languageTag(language);
+  const family = tag.split('-')[0];
+  // Voices sent to the browser maker are offered only where a grown-up has allowed that.
+  const offered = voices.filter((v) => v.lang.startsWith(family) && (v.localService || status.voice.browserCloud)).sort((a, b) => a.name.localeCompare(b.name));
+  const chosenVoice = settings.voices?.[tag] ?? '';
   const onDevice = settings.onDevice.includes(tag);
   const browserListening = browserRecognitionSupported() && (onDevice || status.voice.browserCloud);
   const support = [
@@ -50,6 +69,14 @@ export function Voice({ status }: { status: ServerStatus }) {
             <option value="server" disabled={!status.voice.serverTts}>Server speech{status.voice.serverTts ? '' : ' (not set up)'}</option>
             <option value="captions">Silent, words only</option>
           </select>
+        </label>
+        <label className="block">Voice on this device ({LANGUAGES[language].name})
+          <select className="field mt-1" value={offered.some((v) => v.name === chosenVoice) ? chosenVoice : ''} data-testid="device-voice"
+            onChange={(e) => update({ voices: { ...settings.voices, [tag]: e.target.value } })}>
+            <option value="">Automatic</option>
+            {offered.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+          </select>
+          <span className="mt-1 block text-sm text-soft">{offered.length ? 'Press “Test the voice” to hear your choice. It is used for lessons on this device.' : `This device lists no ${LANGUAGES[language].name} voice. Install one in the system’s speech settings.`}</span>
         </label>
         {status.voice.serverTts && status.voice.ttsLanguages && (
           <p className="text-sm text-soft" data-testid="server-voice-languages">Server speech is available in {status.voice.ttsLanguages.map((id) => LANGUAGES[asLanguage(id)].name).join(', ')} only. Other languages are spoken by the voices on this device.</p>
@@ -76,7 +103,7 @@ export function Voice({ status }: { status: ServerStatus }) {
           <button type="button" className="btn btn-quiet" onClick={() => {
             let failed = false;
             setSound('Playing…');
-            const narrator = browserNarrator(0.9, () => { failed = true; setSound(`No sound could be played. Check the volume and that ${language === 'en' ? 'an English' : `a ${LANGUAGES[language].name}`} voice is installed on this device.`); }, { language, allowRemote: status.voice.browserCloud });
+            const narrator = browserNarrator(0.9, () => { failed = true; setSound(`No sound could be played. Check the volume and that ${language === 'en' ? 'an English' : `a ${LANGUAGES[language].name}`} voice is installed on this device.`); }, { language, allowRemote: status.voice.browserCloud, voiceName: chosenVoice || undefined });
             const handle = narrator.speak(GREETING[language], { onStart: () => { if (!failed) setSound('You should be hearing the teacher now.'); } });
             void handle.done.then(() => { if (!failed) setSound('Test finished.'); });
           }}>Test the voice</button>

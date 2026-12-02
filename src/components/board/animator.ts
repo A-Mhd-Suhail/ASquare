@@ -4,6 +4,8 @@ import type { Animator, PlaybackHandle } from '@/lib/classroom/ports';
 /** Longest a single new drawing may take, so it keeps pace with the narration. */
 const MAX_SECONDS = 3.8;
 const MAX_TRACE_SECONDS = 6;
+/** Longest a whole step may take, teaching animations included. */
+const MAX_STEP_SECONDS = 8;
 
 /** Draws one path as if with chalk, with a chalk tip moving along it. */
 function draw(timeline: gsap.core.Timeline, element: SVGGeometryElement) {
@@ -51,7 +53,14 @@ function animateNodes(nodes: Element[]): gsap.core.Timeline {
     const kind = (node as HTMLElement).dataset.anim;
     if (kind === 'pop') { pops.push(node); continue; }
     flush();
+    const data = (node as HTMLElement).dataset;
     if (kind === 'draw' || kind === 'trace') draw(timeline, node as SVGGeometryElement);
+    // One at a time, slowly enough to count along.
+    else if (kind === 'count') timeline.from(node, { scale: 0, opacity: 0, transformOrigin: '50% 50%', duration: 0.28, ease: 'back.out(2.5)' });
+    // Several travel together, each setting off a moment after the one before.
+    else if (kind === 'move') timeline.from(node, { x: Number(data.dx), y: Number(data.dy), opacity: 0, duration: 0.7, ease: 'power2.out' }, timeline.duration() > 0.5 ? '-=0.5' : undefined);
+    else if (kind === 'grow') timeline.from(node, { scale: 0, svgOrigin: data.origin, duration: 0.8, ease: 'power2.out' }, '-=0.1');
+    else if (kind === 'turn') timeline.from(node, { rotation: Number(data.turn), opacity: 0, svgOrigin: data.origin, duration: 1, ease: 'power1.inOut' }, '-=0.1');
     else if (kind === 'fade') timeline.from(node, { opacity: 0, duration: 0.3 }, '-=0.1');
     else if (kind === 'write') timeline.fromTo(node, { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.8, ease: 'power1.inOut' });
   }
@@ -63,18 +72,24 @@ function animateNodes(nodes: Element[]): gsap.core.Timeline {
 
 function buildTimeline(root: Element, step: number): gsap.core.Timeline {
   const timeline = gsap.timeline({ paused: true });
+  // About how long the sentence takes to say, so parts appear as they are named.
+  const spoken = Number((root as HTMLElement).dataset?.say) || 0;
   for (const born of root.querySelectorAll<HTMLElement>(`[data-born="${step}"]`)) {
-    if (born.dataset.element !== undefined) {
+    // Only what belongs to this group: anything born inside it has its own turn.
+    const own = [born, ...born.querySelectorAll('[data-anim]')].filter((n) => n.matches('[data-anim]') && n.closest('[data-born]') === born);
+    const at = born.dataset.at === undefined ? null : Number(born.dataset.at) * spoken;
+    if (born.dataset.element !== undefined || born.dataset.card !== undefined) {
       timeline.fromTo(born, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.25 });
-      timeline.add(animateNodes([...born.querySelectorAll('[data-anim]')].filter((n) => !n.closest('[data-born]:not([data-element])'))));
+      timeline.add(animateNodes(own));
     } else {
-      timeline.add(animateNodes(born.matches('[data-anim]') ? [born] : [...born.querySelectorAll('[data-anim]')]));
+      timeline.add(animateNodes(own), at === null ? undefined : Math.max(timeline.duration(), at));
     }
   }
   const highlighted = root.querySelectorAll(`[data-hl="${step}"]`);
   if (highlighted.length) {
     timeline.fromTo(highlighted, { scale: 1, transformOrigin: '50% 50%' }, { scale: 1.08, duration: 0.45, yoyo: true, repeat: 3, ease: 'sine.inOut' });
   }
+  if (timeline.duration() > MAX_STEP_SECONDS) timeline.timeScale(timeline.duration() / MAX_STEP_SECONDS);
   // Hidden starting states apply at once, so nothing flashes before its turn.
   timeline.progress(0.00001).progress(0);
   return timeline;

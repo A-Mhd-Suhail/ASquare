@@ -5,7 +5,7 @@ import { CLASS_IDS, GRADES } from '@/lib/grades';
 
 const FLOW = [
   ['Ask', 'Type or say what you want to learn, or what is puzzling you.'],
-  ['Watch', 'Tara speaks and draws on the board, one small step at a time.'],
+  ['Watch', 'Nebula speaks and draws on the board, one small step at a time.'],
   ['Interrupt', 'Stop her whenever you like. The board freezes right there and your question gets its own space.'],
   ['Carry on', 'The first lesson continues from the exact spot where you stopped it.'],
 ];
@@ -31,7 +31,8 @@ export default function Home() {
             <h1 className="ruled py-2 text-4xl font-bold sm:text-5xl lg:text-[3.4rem]">A teacher who stops when you ask why</h1>
             <p className="mt-6 max-w-xl text-xl text-soft">AI Visual Teacher teaches Classes 1 to 5 on a living chalkboard. It speaks, draws and answers doubts in the middle of a lesson, then picks up where it left off.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/onboarding" className="btn btn-sun !px-7 !text-lg">Start learning</Link>
+              <Link href="/dashboard" className="btn btn-sun !px-9 !text-xl">Learn</Link>
+              <Link href="/test" className="btn btn-primary !px-9 !text-xl">Test</Link>
               <Link href="/curriculum" className="btn btn-quiet !text-lg">See the lessons</Link>
             </div>
           </div>
@@ -70,7 +71,7 @@ export default function Home() {
         <section aria-labelledby="parents" className="border-t border-line bg-marigold-soft">
           <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
             <h2 id="parents" className="text-3xl font-bold">Made for children, run by grown-ups</h2>
-            <p className="mt-4 max-w-2xl">We ask only for a nickname and a class. There are no advertisements and no tracking. Voice recordings are not saved. Parents decide whether the microphone is used, can delete everything, and set spending limits.</p>
+            <p className="mt-4 max-w-2xl">We ask only for a nickname and a class. There are no advertisements and no tracking. Voice recordings and camera pictures are not saved. Parents decide whether the microphone and camera are used, can delete everything, and set spending limits.</p>
             <Link href="/privacy" className="link mt-4 inline-block">Read how information is handled</Link>
           </div>
         </section>

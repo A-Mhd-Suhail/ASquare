@@ -27,6 +27,8 @@ export interface EngineDeps {
   /** Whether this caller may spend money. Only asked when the AI is needed. */
   authorise: () => Promise<boolean>;
   clientKey: string;
+  /** The page of an uploaded book this request is about, read on the server. */
+  book?: { title: string; page: number; text: string };
   /** Whether a parent agreed to this provider receiving this child's words. With `sending`, the use is logged. */
   consent?: (provider: AIProvider['id'], sending: boolean) => Promise<boolean>;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -51,7 +53,7 @@ const LONGEST_WAIT_MS = 8_000;
 
 const fail = (code: ErrorCode, message: string, retryable: boolean): TeachEvent => ({ type: 'error', code, message, retryable });
 
-const QUOTA_MESSAGE = 'Tara has answered all the questions she can for today. Lessons on letters, numbers, sums, shapes and fractions still work. Please try other questions again later.';
+const QUOTA_MESSAGE = 'Nebula has answered all the questions she can for today. Lessons on letters, numbers, sums, shapes and fractions still work. Please try other questions again later.';
 const BUSY_MESSAGE = 'Lots of questions right now! Wait a minute and ask again.';
 const quotaError = () => fail('quota_exhausted', QUOTA_MESSAGE, false);
 const busyError = () => fail('rate_limited', BUSY_MESSAGE, true);
@@ -82,7 +84,7 @@ function replyKey(request: TeachRequest, identity: string): string {
   const tidy = (value = '') => value.toLowerCase().replace(/\s+/g, ' ').replace(/[?!.\s]+$/, '').trim();
   return createHash('sha256').update(JSON.stringify([
     identity, request.studentRef, request.grade, request.language, request.mode, tidy(request.message), request.topicId ?? '',
-    request.lesson?.title ?? '', request.lesson?.currentNarration ?? '', request.subjects ?? [],
+    request.lesson?.title ?? '', request.lesson?.currentNarration ?? '', request.subjects ?? [], request.material ?? '',
   ])).digest('hex');
 }
 
@@ -117,22 +119,24 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
   // A vague "why?" is better answered by the AI, which sees the whole lesson. Built-in
   // lessons and questions are English, so other languages go to the AI as well.
   const english = request.language === 'en';
-  const preferAI = deps.provider !== null && (!english || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
+  // A question about an uploaded page can only be answered by the AI, which is given the page.
+  const preferAI = deps.provider !== null && (!english || Boolean(request.material) || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
 
-  if (intent.kind === 'builtin' && !preferAI) {
+  if (intent.kind === 'builtin' && !preferAI && !request.material) {
     yield* builtin(intent.lesson, request.language);
     await note(deps.ledger.recordBuiltin(request.studentRef, Date.now() - started));
     yield done({ firstStepMs: Date.now() - started });
     return;
   }
-  if (intent.kind === 'clarify' && (english || !preferAI)) {
+  if (intent.kind === 'clarify' && !request.material && (english || !preferAI)) {
     yield { type: 'clarify', question: intent.question, options: intent.options };
     yield done();
     return;
   }
 
   // From here on the AI teacher is needed. A built-in lesson stands in if it cannot be used.
-  const fallback = intent.kind === 'builtin' ? intent.lesson : null;
+  // Nothing built in can stand for a page of the student's own book.
+  const fallback = intent.kind === 'builtin' && !request.material ? intent.lesson : null;
   function* instead(error: TeachEvent): Generator<TeachEvent> {
     if (fallback) yield* builtin(fallback, request.language);
     else yield error;
@@ -153,7 +157,8 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
   }
 
   if (deps.consent && !(await deps.consent(primary.id, false))) {
-    yield* instead(fail('consent_required', 'A grown-up needs to give permission for the AI teacher in the Parent area.', false));
+    const what = request.material ? 'the AI teacher and uploaded books' : 'the AI teacher';
+    yield* instead(fail('consent_required', `A grown-up needs to give permission for ${what} in the Parent area.`, false));
     return;
   }
 
@@ -249,6 +254,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
           outcomes: topic?.goals,
           retryNote: unreadable ? rejected[0] ?? 'no readable steps' : undefined,
           localDrawing: deps.config.animationPlanner === 'local',
+          book: deps.book,
         });
         rejected = [];
         const system = systemPrompt(provider.replyRules);

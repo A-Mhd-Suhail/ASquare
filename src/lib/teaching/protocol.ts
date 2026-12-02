@@ -11,6 +11,8 @@ export const TeachRequestSchema = z.object({
   mode: z.enum(['lesson', 'doubt']),
   message: z.string().trim().min(1).max(500),
   topicId: z.string().max(80).optional(),
+  /** A page of an uploaded book to teach from. The server reads the text itself. */
+  material: z.object({ id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/), page: z.number().int().min(1).max(2000) }).optional(),
   /** Subjects a grown-up approved. All school subjects when absent. */
   subjects: z.array(z.enum(SUBJECT_IDS)).max(SUBJECT_IDS.length).optional(),
   /** Context of the lesson that was interrupted. */

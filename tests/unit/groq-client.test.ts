@@ -225,7 +225,8 @@ describe('what a parent is told, and the health check', () => {
 
   it('tells a parent who receives the data and where it goes', async () => {
     const body = await (await consentNotice(new Request('http://localhost/api/consent?studentRef=child-000001'))).json();
-    expect(body.items).toHaveLength(3);
+    // Teaching, voice questions, and (asked separately) tests and uploaded books. No photos unless switched on.
+    expect(body.items.map((i: { purpose: string }) => i.purpose)).toEqual(['teaching', 'speech_to_text', 'text_to_speech', 'tests', 'materials']);
     for (const item of body.items) {
       expect(item.provider).toBe('Groq');
       expect(item.data).toContain('United States');

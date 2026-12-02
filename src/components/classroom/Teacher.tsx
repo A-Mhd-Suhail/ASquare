@@ -1,10 +1,10 @@
 export type TeacherMood = 'speaking' | 'listening' | 'thinking' | 'waiting' | 'paused';
 
 const MOOD_TEXT: Record<TeacherMood, string> = {
-  speaking: 'Tara is speaking', listening: 'Tara is listening', thinking: 'Tara is getting ready', waiting: 'Tara is waiting for you', paused: 'Lesson paused',
+  speaking: 'Nebula is speaking', listening: 'Nebula is listening', thinking: 'Nebula is getting ready', waiting: 'Nebula is waiting for you', paused: 'Lesson paused',
 };
 
-/** Tara, the teacher's face. Its movement shows what the teacher is doing. */
+/** Nebula, the teacher's face. Its movement shows what the teacher is doing. */
 export function Teacher({ mood }: { mood: TeacherMood }) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1" data-teacher={mood} data-testid="teacher">

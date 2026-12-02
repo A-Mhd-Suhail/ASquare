@@ -15,10 +15,13 @@ export const QUESTIONS = [
   'Have you yourself looked into your duties for children’s data (in India, the DPDP Act,\n  including parents’ verifiable consent), and do you approve sending a child’s typed and\n  spoken questions and lesson text to Groq in the United States?',
 ];
 
+/** Asked only after four yeses. Answering no changes nothing else. */
+export const PHOTO_QUESTION = 'Optional. May a photo of a child’s written work also be sent to Groq, to read the handwriting?\n  If no, photos are read only on this computer (English letters and digits).';
+
 const TOKEN = 'groq';
 
 /** The new file. Approval is recorded only if every answer is yes and a name is given. */
-export function apply(text, answers, name, now = new Date()) {
+export function apply(text, answers, name, now = new Date(), photos = false) {
   const who = name.replace(/[\r\n"'`$\\#]/g, ' ').trim().slice(0, 60);
   const approved = answers.length === QUESTIONS.length && answers.every(Boolean) && who.length > 0;
   const current = (key) => new RegExp(`^${key}=(.*)$`, 'm').exec(text)?.[1].replace(/^["']|["']$/g, '').trim() ?? '';
@@ -31,6 +34,7 @@ export function apply(text, answers, name, now = new Date()) {
     GROQ_CHILD_USE_REVIEW: approved ? `"${who}, ${now.toISOString().slice(0, 10)}: confirmed age 18+, free plan, Groq agreement and children’s data duties"` : '',
     PRIVACY_APPROVED_PROVIDERS: [...others('PRIVACY_APPROVED_PROVIDERS'), ...(approved ? [TOKEN] : [])].join(','),
     PAID_APPROVED_PROVIDERS: others('PAID_APPROVED_PROVIDERS').join(','),
+    GROQ_VISION_ENABLED: String(approved && photos === true),
   };
   let result = text;
   for (const [key, value] of Object.entries(changes)) {
@@ -61,9 +65,10 @@ async function main() {
     if (!answers.at(-1)) break;
   }
   const all = answers.length === QUESTIONS.length && answers.every(Boolean);
-  const name = all ? await ask.question('Your name, to record that you answered these: ') : '';
+  const photos = all && /^\s*yes\s*$/i.test(await ask.question(`5. ${PHOTO_QUESTION}\n  Type yes or no: `));
+  const name = all ? await ask.question('\nYour name, to record that you answered these: ') : '';
   ask.close();
-  const next = apply(readFileSync(file, 'utf8'), answers, name);
+  const next = apply(readFileSync(file, 'utf8'), answers, name, new Date(), photos);
   writeFileSync(file, next, { mode: 0o600 });
   chmodSync(file, 0o600);
   console.log(all && name.trim()

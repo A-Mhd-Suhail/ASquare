@@ -115,10 +115,10 @@ export class Director {
   }
 
   /** Starts a new lesson on a clean board. */
-  startLesson(message: string, topicId?: string) {
+  startLesson(message: string, topicId?: string, material?: Track['material']) {
     if (this.isPending(message, topicId) && this.state.tracks.length === 1) return;
     this.reset();
-    this.open({ kind: 'lesson', request: message, topicId });
+    this.open({ kind: 'lesson', request: message, topicId, material });
   }
 
   /** A question. While a lesson exists it interrupts it and adds a new section. */
@@ -150,10 +150,10 @@ export class Director {
     else this.ask(message);
   }
 
-  private open(input: { kind: Track['kind']; request: string; topicId?: string; parentId?: string }) {
+  private open(input: { kind: Track['kind']; request: string; topicId?: string; parentId?: string; material?: Track['material'] }) {
     const id = `s${++this.sequence}`;
     const track: Track = {
-      id, kind: input.kind, request: input.request, topicId: input.topicId, parentId: input.parentId,
+      id, kind: input.kind, request: input.request, topicId: input.topicId, parentId: input.parentId, material: input.material,
       title: input.request, steps: [], cursor: -1, stream: 'loading', finished: false, notices: [],
     };
     this.update({ tracks: [...this.state.tracks, track], stack: [...this.state.stack, id], phase: 'preparing', caption: '' });
@@ -183,6 +183,8 @@ export class Director {
       mode: track.kind,
       message: track.request.slice(0, 500),
       topicId: track.topicId,
+      // A doubt during a book lesson is asked with the same page in view.
+      material: track.material ?? parent?.material,
       lesson,
       history: this.state.tracks
         .filter((t) => t.kind === 'doubt' && t.id !== track.id && t.steps.length > 0)

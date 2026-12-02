@@ -6,6 +6,9 @@ export const CONSENT_NEEDED = {
   teaching: 'A grown-up needs to give permission for the AI teacher in the Parent area.',
   speech_to_text: 'A grown-up needs to give permission for voice questions in the Parent area. You can type your question.',
   text_to_speech: 'A grown-up needs to give permission for the cloud voice in the Parent area.',
+  tests: 'A grown-up needs to give permission for AI tests in the Parent area.',
+  materials: 'A grown-up needs to give permission for the AI teacher to use uploaded books in the Parent area.',
+  written_work: 'A grown-up needs to give permission for AI reading of written work in the Parent area.',
 } satisfies Record<Purpose, string>;
 
 /** Whether this child's data may go to this provider. With `sending`, the use is logged. */

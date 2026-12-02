@@ -197,3 +197,13 @@ cd "/Users/suhail/Desktop/AI TEACHER" && git ls-files | grep -i "\.env"
 ```
 
 If a key ever reaches GitHub or a chat, **delete or disable it at the provider immediately** and make a new one. Removing the file from the repository is not enough: the history keeps it.
+
+## Gemini beside Groq (2 December 2026)
+
+Groq stays the teacher and the listener. Gemini is set up to speak for the teacher (`TTS_PROVIDER=gemini`, voice `GEMINI_TTS_VOICE`). It stays off until every step below is done by the owner:
+
+1. Put the key after `GEMINI_API_KEY=` in `.env.local` yourself (no quotes, no spaces). The key is never typed into a chat or into the app.
+2. Double-click `Gemini Setup.command` and answer its questions. They cover a billing-enabled Google project (Google's unpaid tier may use content to improve its products), accepting charges (the daily limit `LIMIT_DAILY_USD` still applies), Google's written permission for an app that children may use (its terms, effective 23 March 2026, otherwise forbid it), and your duties for children's data. Say yes only to what is true.
+3. In the app: Parent area, Permission and privacy, give permission for the cloud voice for each student.
+
+Gemini's own prebuilt voices are listed in `GEMINI_VOICES` in `src/lib/server/config.ts`. Tamil and Telugu are listed by Google for its speech models; how well they sound has not been heard here.

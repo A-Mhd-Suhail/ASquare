@@ -100,3 +100,64 @@ test('a doubt asked before permission can be sent again once it is given, withou
   await expect(sections(page)).toHaveCount(2);
   expect(await sent(request)).toHaveLength(1);
 });
+
+test('the permission screen shows what is saved: ticks stay after saving, reloading and a failed save', async ({ page, request }) => {
+  await request.get(`${FAKE_FREE_URL}/__reset`);
+  await withLearners(page, [{ grade: 'c3', nickname: 'Divya' }]);
+  await page.goto('/parent?tab=privacy');
+  await page.getByLabel('PIN', { exact: true }).fill('2468');
+  await page.getByLabel('PIN again').fill('2468');
+  await page.getByRole('button', { name: 'Create PIN' }).click();
+  const panel = page.getByRole('region', { name: 'Permission for Divya' });
+  const box = (name: RegExp) => panel.getByRole('checkbox', { name });
+  const state = (purpose: string) => panel.getByTestId(`state-${purpose}`);
+  await expect(panel.getByTestId('permission-overall')).toHaveAttribute('data-state', 'none');
+
+  await box(/AI teacher: Groq/).check();
+  // A tick alone is never shown as granted.
+  await expect(state('teaching')).toHaveAttribute('data-state', 'pending');
+  await box(/AI tests: Groq/).check();
+  await panel.getByLabel(/I am 18 or older/).check();
+  await panel.getByLabel('Family access code').fill(FAMILY_CODE);
+  await panel.getByRole('button', { name: 'Give permission' }).click();
+  await expect(panel).toContainText('Permission saved.');
+  for (const purpose of ['teaching', 'tests']) await expect(state(purpose)).toHaveText('✓ Granted');
+  await expect(box(/AI teacher: Groq/)).toBeChecked();
+  await expect(box(/AI tests: Groq/)).toBeChecked();
+  await expect(state('materials')).toHaveAttribute('data-state', 'not-granted');
+  await expect(box(/Uploaded books: Groq/)).not.toBeChecked();
+
+  await page.reload();
+  await expect(state('teaching')).toHaveAttribute('data-state', 'granted');
+  await expect(box(/AI teacher: Groq/)).toBeChecked();
+  await expect(box(/Uploaded books: Groq/)).not.toBeChecked();
+  await expect(panel.getByTestId('permission-overall')).toHaveAttribute('data-state', 'some');
+  await page.getByRole('tab', { name: 'Children' }).click();
+  await expect(page.getByTestId('child-permission').getByTestId('permission-overall')).toHaveText('Partly granted');
+  await page.getByRole('tab', { name: 'Permission and privacy' }).click();
+
+  // A save that fails shows an error, and no green tick.
+  await box(/Uploaded books: Groq/).check();
+  await panel.getByLabel(/I am 18 or older/).check();
+  await panel.getByLabel('Family access code').fill('wrong-code');
+  await panel.getByRole('button', { name: 'Give permission' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Not saved');
+  await expect(state('materials')).toHaveAttribute('data-state', 'error');
+  await page.reload();
+  await expect(state('materials')).toHaveAttribute('data-state', 'not-granted');
+
+  // And one that cannot be read shows an error rather than an old answer.
+  await page.route('**/api/consent?*', (route) => route.abort());
+  await page.reload();
+  await expect(panel.getByRole('alert')).toContainText('could not be loaded');
+  await expect(panel.getByTestId('state-all')).toHaveAttribute('data-state', 'error');
+  await page.unroute('**/api/consent?*');
+  await panel.getByRole('button', { name: 'Check again' }).click();
+  await expect(state('teaching')).toHaveAttribute('data-state', 'granted');
+
+  await panel.getByRole('button', { name: 'Withdraw permission' }).click();
+  await expect(panel).toContainText('Permission withdrawn');
+  await expect(state('teaching')).toHaveAttribute('data-state', 'not-granted');
+  await expect(box(/AI teacher: Groq/)).not.toBeChecked();
+  expect(await sent(request)).toEqual([]);
+});

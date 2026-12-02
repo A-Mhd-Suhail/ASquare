@@ -22,12 +22,14 @@ test('onboarding collects only what is needed and leads to the dashboard', async
   await page.getByText('I am this child’s parent or guardian').click();
   await page.getByLabel('Child’s nickname').fill('Meena');
   await page.getByText('Class 2', { exact: true }).click();
+  await page.getByLabel('Student’s five-digit PIN').fill('48213');
+  await page.getByLabel('Student’s PIN again').fill('48213');
   await page.getByRole('button', { name: 'Start learning' }).click();
 
   await expect(page.getByRole('heading', { name: 'Hello, Meena' })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('avt:v1:profiles')!));
-  expect(Object.keys(saved[0]).sort()).toEqual(['avatar', 'createdAt', 'curriculum', 'grade', 'id', 'language', 'nickname', 'subjects', 'voiceInput']);
-  expect(saved[0]).toMatchObject({ grade: 'c2', voiceInput: false });
+  expect(Object.keys(saved[0]).sort()).toEqual(['avatar', 'camera', 'createdAt', 'curriculum', 'grade', 'id', 'language', 'nickname', 'subjects', 'voiceInput']);
+  expect(saved[0]).toMatchObject({ grade: 'c2', voiceInput: false, camera: false });
 });
 
 test('a lesson survives a reload and continues from the dashboard', async ({ page }) => {

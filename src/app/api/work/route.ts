@@ -1,0 +1,81 @@
+import { readHandwriting } from '@/lib/ai/groq-vision';
+import { AIError } from '@/lib/ai/types';
+import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
+import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
+import { fileKind, readDocument, ReaderError, type ReadResult } from '@/lib/server/reader';
+import { json, runtime } from '@/lib/server/runtime';
+import type { SeenLine } from '@/lib/work/check';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+const MAX_BYTES = 8 * 1024 * 1024;
+const REF = /^[A-Za-z0-9_-]{8,64}$/;
+
+/**
+ * Reads the writing in one captured picture, on this computer, or with the AI reader
+ * when the parent allowed it and the student asked for it. The picture is not kept.
+ */
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES + 100_000) return json({ error: 'That picture is too large.' }, 413);
+  const { config, ledger } = runtime();
+  if (!(await mayUsePaidServices(config, request))) return json({ error: 'A grown-up needs to unlock this in the Parent area first.', code: 'access_required' }, 403);
+  const form = await request.formData().catch(() => null);
+  const file = form?.get('image');
+  const studentRef = String(form?.get('studentRef') ?? '');
+  const wantsAI = form?.get('ai') === '1';
+  if (!(file instanceof Blob) || !REF.test(studentRef) || file.size > MAX_BYTES) return json({ error: 'No picture arrived.' }, 400);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const kind = fileKind(bytes);
+  if (kind !== 'jpeg' && kind !== 'png') return json({ error: 'Only JPG and PNG pictures can be read.' }, 415);
+
+  const vision = config.vision;
+  if (wantsAI) {
+    if (!vision) return json({ error: 'The AI reader is not switched on.', code: 'ai_not_configured' }, 503);
+    if (!(await permission(request, studentRef)('written_work', vision.provider, vision.baseURL))) return json({ error: CONSENT_NEEDED.written_work, code: 'consent_required' }, 403);
+  }
+
+  // Read on this computer first: it also finds the paper and where each line is.
+  let local: ReadResult | null = null;
+  let localProblem = '';
+  try {
+    local = await readDocument('image', bytes, config.dataDir);
+  } catch (error) {
+    if (!(error instanceof ReaderError)) throw error;
+    localProblem = error.message;
+  }
+  const lines: SeenLine[] = local?.pages[0]?.lines?.map((l) => ({ text: l.text, confidence: l.confidence, box: l.box })) ?? [];
+  const paper = local?.paper ?? null;
+  if (!wantsAI || !vision) {
+    if (!local) return json({ error: `${localProblem} You can type your steps instead.`, code: 'reader_unavailable' }, 503);
+    return json({ lines, paper, reader: 'device' });
+  }
+
+  const verdict = await ledger.reserve({ kind: 'ai', studentRef, sessionRef: `work-${studentRef}`.slice(0, 64), clientKey: clientKey(config, request) });
+  if (!verdict.ok) return json({ error: verdict.message, code: verdict.code }, 429);
+  const started = Date.now();
+  let used = { inputTokens: 0, outputTokens: 0 };
+  let ok = false;
+  try {
+    if ((await ledger.countCall(config.callCaps)) !== 'ok') return json({ error: 'The AI reader is busy. Wait a minute, or use the reader on this computer.', code: 'rate_limited' }, 429);
+    await permission(request, studentRef)('written_work', vision.provider, vision.baseURL, true);
+    const read = await readHandwriting({
+      apiKey: vision.apiKey, baseURL: vision.baseURL, model: vision.model, image: bytes, mime: kind === 'png' ? 'image/png' : 'image/jpeg',
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]), ...(config.groq.setup.freeTierOnly ? { serviceTier: 'on_demand' as const } : {}),
+    });
+    used = read;
+    ok = true;
+    // Places are known only from the local reader, and only trusted when the lines match up.
+    const boxes = lines.length === read.lines.length ? lines.map((l) => l.box) : [];
+    return json({ lines: read.lines.map((l, i) => ({ text: l.text, confidence: l.unclear ? 0.2 : 0.9, box: boxes[i] })), paper, reader: 'ai' });
+  } catch (error) {
+    if (!(error instanceof AIError)) throw error;
+    console.error(`AI reader failed (${error.kind}): ${error.message}`);
+    if (local) return json({ lines, paper, reader: 'device', note: 'The AI reader did not answer, so this was read on this computer.' });
+    return json({ error: 'The picture could not be read. Please try again.', code: 'ai_unavailable' }, 502);
+  } finally {
+    await ledger.recordProvider({ inputTokens: used.inputTokens, outputTokens: used.outputTokens });
+    await ledger.settle(verdict.reservation, { model: vision.model, ...used, ok, totalMs: Date.now() - started });
+  }
+}

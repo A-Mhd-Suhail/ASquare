@@ -17,6 +17,8 @@ export interface ServerStatus {
   };
   gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
   mock: boolean;
+  /** An AI model is switched on for reading photos of written work. */
+  vision: boolean;
   teachingMode: 'hybrid' | 'ai-first';
   voice: { serverStt: boolean; serverTts: boolean; browserCloud: boolean; stt: SpeechSetup; tts: SpeechSetup; ttsLanguages: string[] | null };
   access: { unlocked: boolean; codeRequired: boolean; codeAccepted: boolean; closedWithoutSetup: boolean };

@@ -14,6 +14,8 @@ export interface Profile {
   avatar: string;
   /** A parent or guardian allowed the microphone for this child. */
   voiceInput: boolean;
+  /** A parent or guardian allowed the camera for checking written work. */
+  camera?: boolean;
   createdAt: string;
 }
 
@@ -47,6 +49,13 @@ export interface ProgressEntry {
 export type ProgressUpdate = Pick<ProgressEntry, 'key' | 'title' | 'topicId' | 'subject'> &
   Partial<Pick<ProgressEntry, 'explored' | 'completed' | 'checksAsked' | 'checksCorrect'>>;
 
+/** Other things kept about one student. A "pin" record holds a hash, never the PIN. */
+export const RECORD_KINDS = ['pin', 'test', 'work'] as const;
+export type RecordKind = (typeof RECORD_KINDS)[number];
+export interface LearnerRecord { id: string; at: string }
+/** How many of each are kept per student; the oldest make room. */
+export const MAX_RECORDS: Record<RecordKind, number> = { pin: 1, test: 100, work: 50 };
+
 export interface LearnerStore {
   readonly kind: 'device' | 'cloud';
   listProfiles(): Promise<Profile[]>;
@@ -61,6 +70,11 @@ export interface LearnerStore {
   pruneHistory(profileId: string, before: string): Promise<void>;
   getProgress(profileId: string): Promise<ProgressEntry[]>;
   recordProgress(profileId: string, update: ProgressUpdate): Promise<void>;
+  /** Newest first. */
+  listRecords<T extends LearnerRecord>(profileId: string, kind: RecordKind): Promise<T[]>;
+  /** Adds the record, or replaces the one with the same id. */
+  saveRecord(profileId: string, kind: RecordKind, record: LearnerRecord): Promise<void>;
+  deleteRecord(profileId: string, kind: RecordKind, id: string): Promise<void>;
 }
 
 export const MAX_SESSIONS = 30;

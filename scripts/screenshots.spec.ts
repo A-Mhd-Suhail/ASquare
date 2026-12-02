@@ -17,7 +17,7 @@ const skipTo = async (page: import('@playwright/test').Page, n: number) => {
 test('screens', async ({ page, browser }) => {
   test.setTimeout(180_000);
   await withLearners(page, [{ grade: 'lkg', nickname: 'Asha' }]);
-  await page.goto('/'); await page.getByRole('button', { name: 'Watch Tara explain' }).click(); await page.waitForTimeout(9000); await shot(page, '01-landing', true);
+  await page.goto('/'); await page.getByRole('button', { name: 'Watch Nebula explain' }).click(); await page.waitForTimeout(9000); await shot(page, '01-landing', true);
   await open(page, 'Teach me A, B, C'); await skipTo(page, 3); await shot(page, '02-letters');
   await page.goto('/dashboard'); await page.waitForTimeout(600); await shot(page, '03-dashboard', true);
 

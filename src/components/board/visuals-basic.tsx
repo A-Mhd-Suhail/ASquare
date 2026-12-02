@@ -102,13 +102,17 @@ export function Objects({ v, element }: VisualProps<'objects'>) {
         const x = (i % columns) * cell + cell / 2;
         const y = Math.floor(i / columns) * (cell + 8) + cell / 2 - 4;
         const number = item.removed === null ? ++counter : null;
+        // Once the teacher asks to look again, each object left is ringed in turn.
+        const counting = element.highlight && number !== null;
         return (
           <g key={i} data-born={item.born ?? undefined}>
-            <g data-anim="pop">
+            {/* Those who join walk in from the side. */}
+            <g data-anim={item.born === null ? 'pop' : 'move'} data-dx={item.born === null ? undefined : 150} data-dy={item.born === null ? undefined : 0}>
               {item.color && <circle cx={x} cy={y} r={27} fill="none" stroke={CHALK.green} strokeWidth={2} strokeDasharray="4 4" />}
               <g opacity={item.removed === null ? 1 : 0.45}><Emoji x={x} y={y} size={38} char={item.char} /></g>
               {number !== null && <Label x={x} y={y + 31} size={13} color={CHALK.yellow}>{number}</Label>}
             </g>
+            {counting && <g data-born={element.highlight!.step}><circle data-anim="count" cx={x} cy={y} r={27} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
             {item.removed !== null && (
               <g data-born={item.removed}>
                 <path data-anim="draw" d={`M${x - 22} ${y - 22} L${x + 22} ${y + 22} M${x + 22} ${y - 22} L${x - 22} ${y + 22}`} stroke={CHALK.pink} strokeWidth={5} strokeLinecap="round" />
@@ -212,7 +216,8 @@ export function Sharing({ v }: VisualProps<'sharing'>) {
         const n = Math.floor(i / v.groups);
         const x = (g % perRow) * (boxW + 12) + 12 + (n % inner) * 30 + 14;
         const y = Math.floor(g / perRow) * (boxH + 12) + 18 + Math.floor(n / inner) * 30 + 6;
-        return <g key={i} data-anim="pop"><Emoji x={x} y={y} size={22} char={iconChar(v.object)} /></g>;
+        // Each one travels from the middle to its group.
+        return <g key={i} data-anim="move" data-dx={w / 2 - x} data-dy={-y}><Emoji x={x} y={y} size={22} char={iconChar(v.object)} /></g>;
       })}
       {Array.from({ length: v.groups }, (_, g) => (
         <g key={g} data-anim="fade"><Label x={(g % perRow) * (boxW + 12) + boxW / 2} y={Math.floor(g / perRow) * (boxH + 12) + boxH - 10} size={14} color={CHALK.yellow}>{each}</Label></g>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLearner } from '@/lib/client/learner';
 import { GRADES } from '@/lib/grades';
+import { StudentLogin } from './StudentLogin';
 
 export function Logo() {
   return (
@@ -20,6 +21,7 @@ export function Logo() {
 
 const LINKS = [
   { href: '/dashboard', label: 'My learning' },
+  { href: '/test', label: 'Test' },
   { href: '/curriculum', label: 'Lessons' },
   { href: '/progress', label: 'Progress' },
   { href: '/parent', label: 'Parent area' },
@@ -28,7 +30,7 @@ const LINKS = [
 
 export function SiteHeader() {
   const path = usePathname();
-  const { profiles, profile, select, ready } = useLearner();
+  const { profiles, profile, select, ready, signedIn, signOut } = useLearner();
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
@@ -43,13 +45,16 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto">
           {ready && profile && (
-            <label className="flex items-center gap-2">
-              <span aria-hidden="true" className="text-2xl">{profile.avatar}</span>
-              <span className="sr-only">Who is learning</span>
-              <select className="field w-auto" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
-                {profiles.map((p) => <option key={p.id} value={p.id}>{p.nickname}, {GRADES[p.grade].label}</option>)}
-              </select>
-            </label>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-2">
+                <span aria-hidden="true" className="text-2xl">{profile.avatar}</span>
+                <span className="sr-only">Who is learning</span>
+                <select className="field w-auto" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
+                  {profiles.map((p) => <option key={p.id} value={p.id}>{p.nickname}, {GRADES[p.grade].label}</option>)}
+                </select>
+              </label>
+              {signedIn && <button type="button" className="link whitespace-nowrap text-sm" onClick={signOut}>Log out</button>}
+            </div>
           )}
         </div>
       </div>
@@ -59,13 +64,13 @@ export function SiteHeader() {
 
 /** A page that needs to know which child is learning. */
 export function LearnerPage({ children }: { children: React.ReactNode }) {
-  const { ready, profile, problem } = useLearner();
+  const { ready, profile, problem, signedIn } = useLearner();
   return (
     <>
       <SiteHeader />
       <main id="main" className="page">
         {problem && <p role="alert" className="panel mb-6 border-danger">{problem}</p>}
-        {!ready ? <p role="status" className="text-soft">Loading your lessons…</p> : profile ? children : (
+        {!ready ? <p role="status" className="text-soft">Loading your lessons…</p> : profile ? (signedIn === profile.id ? children : <StudentLogin />) : (
           <div className="panel mx-auto max-w-xl text-center">
             <h1 className="text-2xl font-bold">Who is learning?</h1>
             <p className="mt-2 text-soft">A parent or guardian can set up a child in about a minute.</p>

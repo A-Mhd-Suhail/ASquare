@@ -11,6 +11,8 @@ export interface DeviceSettings {
   historyDays: number;
   /** Languages a grown-up has checked this device can recognise by itself. */
   onDevice: string[];
+  /** The voice chosen on this device for each language tag, such as "en-IN". Automatic when absent. */
+  voices: Record<string, string>;
 }
 
 export const PACES = { slow: 0.82, normal: 1, fast: 1.18 } as const;
@@ -18,7 +20,7 @@ export type Pace = keyof typeof PACES;
 const NEXT: Record<Pace, Pace> = { normal: 'slow', slow: 'fast', fast: 'normal' };
 export const nextPace = (pace: Pace): Pace => NEXT[pace];
 const KEY = 'avt:v1:settings';
-export const DEFAULT_SETTINGS: DeviceSettings = { narrator: 'browser', listen: 'auto', pace: 'normal', historyDays: 0, onDevice: [] };
+export const DEFAULT_SETTINGS: DeviceSettings = { narrator: 'browser', listen: 'auto', pace: 'normal', historyDays: 0, onDevice: [], voices: {} };
 
 export function readSettings(): DeviceSettings {
   try {

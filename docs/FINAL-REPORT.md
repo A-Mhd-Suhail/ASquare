@@ -1,3 +1,63 @@
+# Learning, testing and parent features (1 December 2026)
+
+Not complete for acceptance: real-AI checks of the new features are still to be done. Changes are not committed.
+
+Owner check (2 December 2026): after being given the steps for checking a handwritten sum with their own camera, the owner reported "it worked". Which camera was used, whether Desk View was offered and the exact lines read were not reported.
+
+## What was broken
+
+- Parent permission ticks disappeared after saving: the form cleared every box instead of showing what was saved.
+- No student PIN, tests, study report, book upload or written-work check existed. View Student showed only lesson totals.
+- The site's security header blocked the camera completely (`camera=()` in `next.config.ts`).
+
+## What was changed
+
+| Area | Where |
+|---|---|
+| Permission states (Granted, Not granted, Pending, Error) read from the server | `src/components/parent/Consent.tsx`, `src/lib/client/permission-view.ts` |
+| One profile per student, five-digit PIN (salted hash), five tries then a growing wait, parent reset | `src/lib/client/student-pin.ts`, `src/components/ui/StudentLogin.tsx` |
+| Learn and Test, subject test offered when all its lessons are finished, study report | `src/app/test`, `src/lib/tests` |
+| View Student dashboard, Parent area sections all visible | `src/components/parent` |
+| Optional PDF/JPG/PNG upload, learning and tests from a page | `src/app/books`, `src/app/api/materials`, `scripts/reader` |
+| Check My Written Work (camera or photo) | `src/app/test/written`, `src/lib/work/check.ts` |
+| Optional Groq image reader, off by default | `src/lib/ai/groq-vision.ts`, `GROQ_VISION_ENABLED` |
+| About and privacy text | `src/app/about`, `src/app/privacy` |
+
+## Test results
+
+- `npm run check` (types, lint, 793 unit tests, build): passed.
+- Browser tests: 101 passed, 2 skipped (not counted as passed).
+- Database access rules: 40 passed.
+- On the running app at port 3000: camera header, one PDF upload and removal, and one picture read, using made-up files.
+
+## What was real and what was imitated
+
+- Real: Apple's PDF and text reader on this Mac, with computer-made PDFs and handwriting-style pictures.
+- Imitated: all AI tests, marking, teaching from books and the AI photo reader (mock or local imitation of Groq).
+- Camera: Chromium's fake camera in automated tests, then the owner's own check above. Desk View is untested, and one successful sum does not show how well other handwriting is read.
+- One Groq model-list request was made (no student data). `qwen/qwen3.8-27b` is listed for the account. No other Groq request was made for these features.
+
+## Limits
+
+- The app checks written work when a button is pressed, not while the student writes. Arithmetic only.
+- Pictures and scanned pages are read in English only. A test Tamil/Telugu PDF came out scrambled; the app rejects text it can tell is scrambled, but cannot catch every case.
+- Reading files needs the app to run on a Mac with Apple's command line tools.
+- Maths tests are built in. Other subjects and book tests need the AI teacher and the parent's permission, and AI questions can be wrong.
+- The student PIN is checked in the browser. It separates brothers and sisters; it is not protection against developer tools.
+- The camera permission is enforced by the app's screen; the server cannot see it.
+- Cloud accounts need the new migration `supabase/migrations/20261203000000_student_records.sql`.
+- macOS lists a "MacBook Air Desk View Camera" to apps; whether a browser offers it has not been checked.
+
+## Owner's steps
+
+1. **My learning**: each existing student chooses a five-digit PIN.
+2. **Parent area → Children**: tick **Camera** for each student who may use it.
+3. **Parent area → Permission and privacy**: tick **AI tests: Groq** and **Uploaded books: Groq**, tick **I am 18 or older and I agree to what I have ticked above**, press **Give permission**.
+4. **Test → Check My Written Work → Start camera**, then **Allow**.
+5. Optional, to send paper photos to Groq: double-click `Groq Setup.command` and answer every question yourself.
+
+---
+
 # Final report: Groq integration, 1 December 2026
 
 ## First real answer through the website (1 December 2026, 22:20 IST)

@@ -1,0 +1,88 @@
+import { mayUsePaidServices, sameOrigin, supabaseUserId } from '@/lib/server/auth';
+import { garbled, MAX_MATERIALS, materialStore, type Material } from '@/lib/server/materials';
+import { fileKind, readDocument, ReaderError } from '@/lib/server/reader';
+import { json, runtime } from '@/lib/server/runtime';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_CHARACTERS = 600_000;
+const REF = /^[A-Za-z0-9_-]{8,64}$/;
+
+async function caller(request: Request) {
+  const { config } = runtime();
+  return { config, owner: (await supabaseUserId(config, request)) ?? undefined };
+}
+
+const locked = () => json({ error: 'A grown-up needs to unlock this in the Parent area first.', code: 'access_required' }, 403);
+
+/** One student's books, or with an id, the words of one of them. */
+export async function GET(request: Request) {
+  if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
+  const query = new URL(request.url).searchParams;
+  const studentRef = query.get('studentRef') ?? '';
+  if (!REF.test(studentRef)) return json({ error: 'The request was incomplete.' }, 400);
+  const { config, owner } = await caller(request);
+  if (!(await mayUsePaidServices(config, request))) return locked();
+  const id = query.get('id');
+  if (!id) return json({ materials: await materialStore().list(studentRef, owner) });
+  const material = await materialStore().get(studentRef, id, owner);
+  if (!material) return json({ error: 'That book was not found.' }, 404);
+  const { owner: _owner, ...visible } = material;
+  void _owner;
+  return json({ material: visible });
+}
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES + 100_000) return json({ error: 'That file is too large. The limit is 15 MB.' }, 413);
+  const { config, owner } = await caller(request);
+  if (!(await mayUsePaidServices(config, request))) return locked();
+  const form = await request.formData().catch(() => null);
+  const file = form?.get('file');
+  const studentRef = String(form?.get('studentRef') ?? '');
+  if (!(file instanceof Blob) || !REF.test(studentRef)) return json({ error: 'Choose a file to upload.' }, 400);
+  if (file.size > MAX_BYTES) return json({ error: 'That file is too large. The limit is 15 MB.' }, 413);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const kind = fileKind(bytes);
+  if (!kind) return json({ error: 'Only PDF, JPG and PNG files can be read.' }, 415);
+  const store = materialStore();
+  if ((await store.list(studentRef, owner)).length >= MAX_MATERIALS) return json({ error: `This student already has ${MAX_MATERIALS} books. Remove one first.` }, 409);
+
+  let read;
+  try {
+    read = await readDocument(kind === 'pdf' ? 'pdf' : 'image', bytes, config.dataDir);
+  } catch (error) {
+    if (!(error instanceof ReaderError)) throw error;
+    return json({ error: error.message, code: error.reason }, error.reason === 'unavailable' ? 503 : 422);
+  }
+  let room = MAX_CHARACTERS;
+  const pages = read.pages.map((page) => {
+    const text = garbled(page.text) ? '' : page.text.slice(0, room);
+    room -= text.length;
+    return { n: page.n, text, method: page.method };
+  });
+  if (pages.reduce((total, p) => total + p.text.trim().length, 0) < 20) {
+    const why = read.pages.some((p) => garbled(p.text)) ? 'The words in this file came out scrambled, which often happens with Tamil and Telugu PDFs. ' : '';
+    return json({ error: `No words could be read from this file, so it was not saved. ${why}Pictures and scanned pages can only be read in English; try a clearer copy, or a PDF with selectable English text.`, code: 'no_text' }, 422);
+  }
+  const fileName = (file instanceof File ? file.name : 'upload').slice(0, 120);
+  const title = (String(form?.get('title') ?? '').trim() || fileName.replace(/\.[^.]+$/, '') || 'Book').slice(0, 80);
+  const material: Material = { id: crypto.randomUUID(), title, fileName, kind: kind === 'pdf' ? 'pdf' : 'image', at: new Date().toISOString(), totalPages: read.totalPages, pages, owner };
+  await store.add(studentRef, material);
+  return json({ ok: true, id: material.id, title, totalPages: read.totalPages, readablePages: pages.filter((p) => p.text.trim()).map((p) => p.n), ocrPages: pages.filter((p) => p.method === 'ocr').length });
+}
+
+/** Removes one book, or all of a student's when no id is given. */
+export async function DELETE(request: Request) {
+  if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
+  const query = new URL(request.url).searchParams;
+  const studentRef = query.get('studentRef') ?? '';
+  if (!REF.test(studentRef)) return json({ error: 'The request was incomplete.' }, 400);
+  const { owner } = await caller(request);
+  const id = query.get('id');
+  if (id) return (await materialStore().remove(studentRef, id, owner)) ? json({ ok: true }) : json({ error: 'That book was not found.' }, 404);
+  await materialStore().removeAll(studentRef, owner);
+  return json({ ok: true });
+}

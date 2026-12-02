@@ -66,7 +66,7 @@ export function speechDoubles() {
 }
 
 /** Saves learners in this browser as onboarding would, then makes the first one active. */
-export async function withLearners(page: Page, learners: (Partial<Learner> & { grade: Grade })[], options: { speech?: boolean; voice?: boolean } = {}): Promise<Learner[]> {
+export async function withLearners(page: Page, learners: (Partial<Learner> & { grade: Grade })[], options: { speech?: boolean; voice?: boolean; as?: string } = {}): Promise<Learner[]> {
   const profiles = learners.map((l, i) => ({
     id: l.id ?? randomUUID(), nickname: l.nickname ?? `Child ${i + 1}`, grade: l.grade, language: l.language ?? 'en', curriculum: 'cbse-ncert',
     subjects: ['literacy', 'english', 'maths', 'evs'], avatar: '🦚', voiceInput: options.voice ?? true, createdAt: new Date(2026, 0, i + 1).toISOString(),
@@ -74,6 +74,8 @@ export async function withLearners(page: Page, learners: (Partial<Learner> & { g
   await page.addInitScript((data) => {
     if (!localStorage.getItem('avt:v1:profiles')) localStorage.setItem('avt:v1:profiles', data);
   }, JSON.stringify(profiles));
+  // One learner (the first, unless named) has already typed their PIN in this tab. Logging in is tested on its own.
+  await page.addInitScript((id) => { if (!sessionStorage.getItem('avt:v1:student')) sessionStorage.setItem('avt:v1:student', id); }, options.as ?? profiles[0].id);
   if (options.speech ?? true) await page.addInitScript(speechDoubles);
   return profiles;
 }

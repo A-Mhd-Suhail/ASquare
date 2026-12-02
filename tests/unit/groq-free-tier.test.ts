@@ -51,6 +51,19 @@ describe('what free-tier-only mode refuses, whatever else is approved', () => {
     expect(config.ai.blocked.join(' ')).toContain('Free-tier-only');
   });
 
+  it('Gemini, unless its own approvals and the approval to be charged are all given', () => {
+    const voice = { ...free, TTS_PROVIDER: 'gemini', GEMINI_API_KEY: 'g', GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'Google letter ref 123, 2027-02-01', PRIVACY_APPROVED_PROVIDERS: 'groq,gemini' };
+    expect(readConfig({ ...voice, PAID_APPROVED_PROVIDERS: 'gemini' }).tts).toMatchObject({ provider: 'gemini' });
+    // Groq stays the free teacher meanwhile.
+    expect(readConfig({ ...voice, PAID_APPROVED_PROVIDERS: 'gemini' }).ai.provider).toBe('groq');
+    for (const missing of ['GEMINI_API_KEY', 'GEMINI_CHILD_APP_APPROVED', 'GEMINI_CHILD_USE_PERMISSION', 'PAID_APPROVED_PROVIDERS']) {
+      expect(readConfig({ ...voice, PAID_APPROVED_PROVIDERS: 'gemini', [missing]: '' }).tts, missing).toBeNull();
+    }
+    expect(readConfig({ ...voice, PAID_APPROVED_PROVIDERS: 'gemini', PRIVACY_APPROVED_PROVIDERS: 'groq' }).tts).toBeNull();
+    expect(readConfig({ ...voice, PAID_APPROVED_PROVIDERS: 'gemini', GEMINI_TTS_VOICE: 'Nobody' }).tts).toBeNull();
+    expect(readConfig({ ...voice, PAID_APPROVED_PROVIDERS: 'gemini', GEMINI_TTS_VOICE: 'Sulafat' }).tts).toMatchObject({ voice: 'Sulafat' });
+  });
+
   it('a Claude backup', () => {
     const config = readConfig({ ...free, ...all, AI_BACKUP_ENABLED: 'true', ANTHROPIC_API_KEY: 'k', ANTHROPIC_ENABLED: 'true' });
     expect(config.backup.provider).toBeNull();

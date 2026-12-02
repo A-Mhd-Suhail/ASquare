@@ -14,6 +14,9 @@ import { Teacher, type TeacherMood } from './Teacher';
 import { useClassroom } from './useClassroom';
 import { useListening } from './useListening';
 import { addReport } from '@/lib/storage/reports';
+import { SiteHeader } from '@/components/ui/SiteHeader';
+import { StudentLogin } from '@/components/ui/StudentLogin';
+import { TestOffer } from './TestOffer';
 
 export const suggestions = (grade: GradeId) => (isEarlyYears(grade)
   ? ['Teach me A, B, C', 'Teach me numbers from 1 to 10', 'Teach me shapes']
@@ -26,7 +29,7 @@ const NO_VOICE: Record<string, string> = {
   te: 'ఈ పరికరంలో తెలుగు గొంతు లేదు, అందుకే మాటలు చూపిస్తున్నాం. (This device has no Telugu voice, so the words are shown instead.)',
 };
 
-export interface Start { sessionId?: string; topicId?: string; question?: string }
+export interface Start { sessionId?: string; topicId?: string; question?: string; material?: { id: string; page: number } }
 
 const icon = (d: string) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const ICON = {
@@ -100,7 +103,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     // Deferred so React's development double mount does not start two lessons.
     const timer = setTimeout(() => {
       if (topic) startLesson(topic.prompt, topic.id);
-      else if (start.question) startLesson(start.question.slice(0, 500));
+      else if (start.question) startLesson(start.question.slice(0, 500), undefined, start.material);
     }, 0);
     return () => { clearTimeout(timer); begun.current = false; };
   }, [start, store, profile.id, startLesson, restore]);
@@ -172,6 +175,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             tracks={state.tracks}
             activeId={active?.id}
             animator={room.animator}
+            grade={profile.grade}
             empty={(
               <div className="max-w-md">
                 <p className="text-2xl">{loadProblem ?? `Namaste, ${profile.nickname}! What shall we learn?`}</p>
@@ -215,6 +219,8 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </div>
         )}
 
+        {state.tracks[0]?.material && <p className="rounded-xl bg-paper px-3 py-2 text-sm" data-testid="from-book">Teaching from your uploaded book, page {state.tracks[0].material.page}. <Link href={`/books?open=${state.tracks[0].material.id}&page=${state.tracks[0].material.page}`} className="link">See the page</Link></p>}
+        <TestOffer profile={profile} store={store} topicId={state.tracks[0]?.topicId} finished={finished && state.tracks[0]?.stream === 'complete'} />
         <div className="flex items-start gap-3">
           <Teacher mood={mood} />
           <div className="min-w-0 flex-1">
@@ -224,7 +230,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             {phase === 'preparing' && !mic.listening && (
               <p role="status" className="mt-1 flex items-center gap-2 text-soft" data-testid="thinking">
                 <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-[var(--pen)] motion-reduce:animate-none" />
-                Tara is thinking
+                Nebula is thinking
               </p>
             )}
 
@@ -288,7 +294,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           <button type="submit" className="btn btn-primary" disabled={!text.trim()}>Ask</button>
         </form>
         <p className="flex flex-wrap items-center gap-x-3 text-xs leading-snug text-soft sm:text-sm" data-testid="ai-notice">
-          <span>Tara is a computer and can be wrong. Keep your full name, address and phone number private.</span>
+          <span>Nebula is a computer and can be wrong. Keep your full name, address and phone number private.</span>
           {latest && latest.steps.length > 0 && (reported === latest.id
             ? <span role="status">Saved for a grown-up to read.</span>
             : <button type="button" className="link" onClick={() => { if (addReport({ profileId: profile.id, title: latest.title, question: latest.request, answer: latest.steps.map((s) => s.say).join(' ') })) setReported(latest.id); }}>Report this answer</button>)}
@@ -299,7 +305,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
 }
 
 export function Classroom({ start }: { start: Start }) {
-  const { ready, store, profile } = useLearner();
+  const { ready, store, profile, signedIn } = useLearner();
   const { status, failed, refresh } = useServerStatus();
   if (!ready || !store || (!status && !failed)) return <main id="main" className="grid h-dvh place-items-center"><p role="status">Opening the classroom…</p></main>;
   if (!profile) {
@@ -309,6 +315,7 @@ export function Classroom({ start }: { start: Start }) {
       </main>
     );
   }
+  if (signedIn !== profile.id) return <><SiteHeader /><main id="main" className="page"><StudentLogin /></main></>;
   if (!status) {
     return (
       <main id="main" className="page grid min-h-dvh place-items-center">

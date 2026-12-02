@@ -12,8 +12,11 @@ const DATA: Record<Purpose, string> = {
   teaching: 'The child’s questions, class, language, approved subjects and the text of the current lesson. Common phone numbers, email addresses and ID numbers are removed first. The nickname is not sent.',
   speech_to_text: 'A recording of the child’s voice for each spoken question, and its language. Details spoken aloud cannot be removed from a recording.',
   text_to_speech: 'The teacher’s words, one sentence at a time, to be turned into speech. They may repeat part of the child’s question.',
+  tests: 'To make a test: the class, language, subject and topic names. To mark written answers: the question and what the child typed. The nickname is not sent.',
+  materials: 'Text from the pages of an uploaded book or syllabus that the child asks to learn or be tested from. Common phone numbers, email addresses and ID numbers are removed first. The file itself is not sent.',
+  written_work: 'A photo of the paper the child captured, to read the handwriting. Anything else in the picture is sent too, so frame only the paper.',
 };
-const WHAT: Record<Purpose, string> = { teaching: 'AI teacher', speech_to_text: 'Voice questions', text_to_speech: 'Cloud voice' };
+const WHAT: Record<Purpose, string> = { teaching: 'AI teacher', speech_to_text: 'Voice questions', text_to_speech: 'Cloud voice', tests: 'AI tests', materials: 'Uploaded books', written_work: 'AI reading of written work' };
 
 /** What is switched on now and would receive a child's data. */
 function services(config: AppConfig) {
@@ -22,12 +25,16 @@ function services(config: AppConfig) {
     const vendors = list.filter((v): v is { id: string; baseURL?: string } => v !== null && needsConsent(v.id, v.baseURL));
     if (vendors.length) found.push({ purpose, vendors });
   };
-  add('teaching', [
+  const teachers = [
     config.ai.provider ? { id: config.ai.provider, baseURL: config.ai.baseURL } : null,
     config.backup.provider ? { id: config.backup.provider, baseURL: config.backup.baseURL } : null,
-  ]);
+  ];
+  add('teaching', teachers);
   add('speech_to_text', [config.stt ? { id: config.stt.provider, baseURL: config.stt.baseURL } : null]);
   add('text_to_speech', [config.tts ? { id: config.tts.provider, baseURL: config.tts.baseURL } : null]);
+  add('tests', teachers);
+  add('materials', teachers);
+  add('written_work', [config.vision ? { id: config.vision.provider, baseURL: config.vision.baseURL } : null]);
   return found.map(({ purpose, vendors }) => {
     const known = vendors.map((v) => VENDORS[v.id as Vendor]);
     return {
@@ -48,12 +55,15 @@ export async function GET(request: Request) {
   const record = await consents.get(studentRef.data);
   const owner = (await supabaseUserId(config, request)) ?? undefined;
   const granted: Purpose[] = [];
+  // Given before, but not for what is sent or who receives it now.
+  const stale: Purpose[] = [];
   for (const item of items) {
     const covered = await Promise.all(item.vendor.split('+').map((v) => consents.allows(studentRef.data, item.purpose, v, owner)));
     if (covered.every(Boolean)) granted.push(item.purpose);
+    else if (record?.purposes[item.purpose]) stale.push(item.purpose);
   }
   return json({
-    version: NOTICE_VERSION, items, granted, grantedAt: record?.grantedAt ?? null,
+    version: NOTICE_VERSION, items, granted, stale, grantedAt: record?.grantedAt ?? null,
     codeRequired: codeRequired(config) && !owner,
     canGrant: Boolean(owner) || codeRequired(config) || !config.production,
   });

@@ -167,7 +167,8 @@ test('9. Two students stay completely separate, even in two tabs of one browser'
   const first = await context.newPage();
   const [asha, ravi] = await withLearners(first, [{ grade: 'lkg', nickname: 'Asha' }, { grade: 'c4', nickname: 'Ravi' }]);
   const second = await context.newPage();
-  await withLearners(second, [asha, ravi]);
+  // Each tab is logged in as its own child.
+  await withLearners(second, [asha, ravi], { as: ravi.id });
 
   await first.goto('/dashboard');
   await first.getByTestId('profile-switcher').selectOption(asha.id);

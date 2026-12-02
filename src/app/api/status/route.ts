@@ -24,6 +24,7 @@ export async function GET(request: Request) {
     groq: config.groq,
     gemini: config.gemini,
     mock: config.ai.provider === 'mock',
+    vision: config.vision !== null,
     teachingMode: config.teachingMode,
     voice: {
       serverStt: config.stt !== null, serverTts: config.tts !== null, browserCloud: config.browserCloudSpeech, stt: speech(config.voice.stt), tts: speech(config.voice.tts),
