@@ -1,6 +1,7 @@
 import { LANGUAGE_IDS } from '../languages';
 import type { SttConfig, TtsConfig } from '../server/config';
 import { joinWav } from './audio';
+import { recognitionHint, withoutHintEcho } from './transcript';
 import { endpoint, fileName, voiceRequest } from './request';
 import { VoiceError, type HeardLanguage, type SpeechToText, type TextToSpeech } from './types';
 
@@ -37,12 +38,15 @@ export const transcribe: SpeechToText<SttConfig, HeardLanguage> = async (config,
   // Carries each segment's likelihood of being silence. Word timings are not asked for: nothing here uses them.
   form.append('response_format', 'verbose_json');
   form.append('temperature', '0');
+  // Keeps Tamil and Telugu in their own script and spelling; never a translation.
+  const hint = recognitionHint(language);
+  if (hint) form.append('prompt', hint);
   const response = await voiceRequest('transcription', endpoint(config.baseURL, '/audio/transcriptions'), { headers: { authorization: `Bearer ${config.apiKey}` }, body: form }, signal);
   const body = (await response.json().catch(() => null)) as { text?: unknown; segments?: Segment[] } | null;
   if (typeof body?.text !== 'string') throw new VoiceError('unavailable', 'transcription returned no text');
   const segments = Array.isArray(body.segments) ? body.segments : [];
-  if (!segments.some(silent)) return body.text.trim();
-  return segments.filter((s) => !silent(s)).map((s) => s.text ?? '').join('').trim();
+  const heard = segments.some(silent) ? segments.filter((s) => !silent(s)).map((s) => s.text ?? '').join('') : body.text;
+  return withoutHintEcho(heard.trim(), language);
 };
 
 /** The most characters Groq's voice takes at once. */

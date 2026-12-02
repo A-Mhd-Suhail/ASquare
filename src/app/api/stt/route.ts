@@ -6,6 +6,7 @@ import { json, runtime } from '@/lib/server/runtime';
 import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
 import { busy, paused, voiceFailure } from '@/lib/server/voice-guard';
 import { redactPersonal } from '@/lib/teaching/safety';
+import { judgeTranscript, UNCLEAR_MESSAGE } from '@/lib/voice/transcript';
 import { transcribe, VoiceError } from '@/lib/voice/server';
 
 export const dynamic = 'force-dynamic';
@@ -70,6 +71,8 @@ export async function POST(request: Request) {
       sent = !request.signal.aborted;
       const text = await transcribe(stt, audio, language, request.signal, (usage) => { used = usage; });
       await settle(true);
+      // Garbled output is never sent on as a question: the child is asked to say it again.
+      if (judgeTranscript(text, language) === 'unclear') return json({ text: '', unclear: true, message: UNCLEAR_MESSAGE[language === 'ta' || language === 'te' ? language : 'en'], ms: Date.now() - started });
       return json({ text: redactPersonal(text), ms: Date.now() - started });
     } catch (error) {
       // Cancelled or timed out after it was sent: the service may bill it all the same.

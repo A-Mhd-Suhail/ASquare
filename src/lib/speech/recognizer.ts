@@ -234,12 +234,12 @@ async function deliver(events: ListenEvents, options: ServerOptions, question: Q
     form.append('seconds', String(question.seconds));
     const signal = AbortSignal.any([cancelled, AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS)]);
     const response = await fetch('/api/stt', { method: 'POST', body: form, signal, headers: await options.headers?.() });
-    const body = (await response.json().catch(() => ({}))) as { text?: string; error?: string; code?: string };
+    const body = (await response.json().catch(() => ({}))) as { text?: string; error?: string; code?: string; unclear?: boolean; message?: string };
     if (cancelled.aborted) return events.onEnd();
     if (!response.ok) {
       if (response.status >= 500 || (response.status === 429 && !LASTING.has(body.code ?? ''))) keep();
       events.onError('failed', body.error);
-    } else if (!body.text) events.onError('no-speech');
+    } else if (!body.text) events.onError('no-speech', body.unclear ? body.message : undefined);
     else events.onResult(body.text, performance.now() - question.stoppedAt);
   } catch {
     if (!cancelled.aborted) { keep(); events.onError('network'); }

@@ -65,9 +65,9 @@ describe('listening with Whisper on Groq', () => {
       expect(fake.log).toHaveLength(1);
       expect(fake.log[0].path).toBe('/audio/transcriptions');
       expect(fake.log[0].headers.authorization).toBe(`Bearer ${KEY}`);
-      expect(fake.log[0].body).toMatchObject({ model: 'whisper-large-v3-turbo', language, response_format: 'verbose_json', temperature: '0' });
+      expect(fake.log[0].body).toMatchObject({ model: language === 'en' ? 'whisper-large-v3-turbo' : 'whisper-large-v3', language, response_format: 'verbose_json', temperature: '0' });
       expect(fake.log[0].body.file).toMatchObject({ filename: 'question.wav' });
-      expect(fake.log[0].body).not.toHaveProperty('prompt');
+      if (language === 'en') expect(fake.log[0].body).not.toHaveProperty('prompt'); else expect(fake.log[0].body).toHaveProperty('prompt');
     });
 
   it('always sends a language: the learner’s, and English for "auto" or a language not offered', async () => {
@@ -98,6 +98,32 @@ describe('listening with Whisper on Groq', () => {
     await record({ language: 'auto', studentRef: child(2) });
     expect(fake.log.map((e) => e.body.model)).toEqual(['whisper-large-v3-turbo', 'whisper-large-v3']);
     expect(fake.log.map((e) => e.body.language)).toEqual(['en', 'en']);
+  });
+
+  it('sends Tamil and Telugu with their language, the larger model by default and a spelling hint, and never translates', async () => {
+    await start();
+    await record({ language: 'ta' });
+    await record({ language: 'te', studentRef: child(2) });
+    expect(fake.log.map((e) => e.path)).toEqual(['/audio/transcriptions', '/audio/transcriptions']);
+    expect(fake.log.map((e) => e.body.language)).toEqual(['ta', 'te']);
+    expect(fake.log.map((e) => e.body.model)).toEqual(['whisper-large-v3', 'whisper-large-v3']);
+    expect(String(fake.log[0].body.prompt)).toMatch(/\p{Script=Tamil}/u);
+    expect(String(fake.log[1].body.prompt)).toMatch(/\p{Script=Telugu}/u);
+  });
+
+  it('keeps Tamil mixed with English exactly as heard', async () => {
+    await start();
+    fake.queue.push({ heard: 'photosynthesis என்றால் என்ன' });
+    expect((await (await record({ language: 'ta' })).json()).text).toBe('photosynthesis என்றால் என்ன');
+  });
+
+  it('does not pass on a transcript in the wrong script: the child is asked to repeat, in Tamil', async () => {
+    await start();
+    fake.queue.push({ heard: 'ما هو الكسر في الرياضيات' });
+    const body = await (await record({ language: 'ta' })).json();
+    expect(body.text).toBe('');
+    expect(body.unclear).toBe(true);
+    expect(body.message).toMatch(/\p{Script=Tamil}/u);
   });
 
   it('removes personal details from what was heard', async () => {
@@ -171,7 +197,7 @@ describe('listening with Whisper on Groq', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const stop = new AbortController();
     fake.hooks.onRequest = () => stop.abort();
-    await record({}, speech(), stop.signal);
+    await record({ language: 'en' }, speech(), stop.signal);
     expect(fake.log).toHaveLength(1);
     // The service had the recording: it may well bill it.
     expect((await usage()).costUsd).toBeCloseTo((10 / 60) * (0.04 / 60), 10);

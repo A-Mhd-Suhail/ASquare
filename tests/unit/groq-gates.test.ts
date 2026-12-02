@@ -25,7 +25,7 @@ describe('Groq is the planned provider', () => {
     expect(config.groq).toEqual({
       childUseApproved: false, ttsEnabled: false,
       models: { chat: 'openai/gpt-oss-120b', fallback: 'openai/gpt-oss-20b', stt: 'whisper-large-v3-turbo', sttAccuracy: 'whisper-large-v3', tts: 'canopylabs/orpheus-v1-english' },
-      sttAccuracyLanguages: [],
+      sttAccuracyLanguages: ['ta', 'te'],
       setup: { key: false, freeTierOnly: false, adult: false, childUse: false, privacy: false, spending: false },
     });
   });
@@ -62,7 +62,9 @@ describe('Groq is the planned provider', () => {
     expect(config.stt).toMatchObject({ provider: 'groq', model: 'whisper-large-v3-turbo', baseURL: 'https://api.groq.com/openai/v1', checkRecording: true });
     // Speech language is always given to the service: detection is not offered.
     expect(config.stt?.canDetect).toBeFalsy();
-    expect(config.stt?.accuracy).toBeUndefined();
+    // Tamil and Telugu use the larger model unless turned off.
+    expect(config.stt?.accuracy).toMatchObject({ model: 'whisper-large-v3', languages: ['ta', 'te'] });
+    expect(readConfig({ ...permitted, GROQ_STT_ACCURACY_LANGUAGES: 'none' }).stt?.accuracy).toBeUndefined();
     expect(config.tts).toBeNull();
   });
 

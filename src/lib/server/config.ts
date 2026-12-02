@@ -192,7 +192,8 @@ function groqModels(env: Env): AppConfig['groq']['models'] {
 const listedIn = (env: Env, key: string) => (value(env, key) ?? '').toLowerCase().split(/[\s,]+/).includes('groq');
 
 function groqAccuracyLanguages(env: Env): LanguageId[] {
-  const named = (value(env, 'GROQ_STT_ACCURACY_LANGUAGES') ?? '').toLowerCase().split(/[\s,]+/);
+  // Unset: Tamil and Telugu use the larger model, because the fast one mishears them. Set it to "none" to turn that off.
+  const named = (value(env, 'GROQ_STT_ACCURACY_LANGUAGES') ?? 'ta te').toLowerCase().split(/[\s,]+/);
   return named.includes('all') ? [...LANGUAGE_IDS] : LANGUAGE_IDS.filter((id) => named.includes(id));
 }
 
