@@ -17,12 +17,17 @@ export const availableTeachers = (config: AppConfig): TeacherId[] => TEACHERS.fi
 export interface Teacher { config: AppConfig; provider: AIProvider | null; backup: AIProvider | null }
 
 export async function teacherFor(request: Request, studentRef: string): Promise<Teacher> {
-  const { config, consents } = runtime();
+  const { config, consents, ledger } = runtime();
   const record = await consents.get(studentRef);
   const owner = (await supabaseUserId(config, request)) ?? undefined;
   const saved = record && (!record.owner || record.owner === owner) ? record.purposes.teaching?.split('+') : undefined;
-  const chosen = TEACHERS.find((id) => saved?.includes(id) && config.teachers[id].provider !== null);
+  let chosen = TEACHERS.find((id) => saved?.includes(id) && config.teachers[id].provider !== null);
+  // Gemini's free allowance is used up for today: the same child, if the parent also allowed Groq, goes to Groq.
+  const groqAllowed = Boolean(saved?.includes('groq') && config.teachers.groq.provider !== null);
+  if (chosen === 'gemini' && groqAllowed && (await ledger.pause(config.teachers.gemini.identity))) chosen = 'groq';
   if (!chosen || chosen === config.ai.provider) return { config, provider: createProvider(config), backup: createBackupProvider(config) };
   const own = { ...config, ai: config.teachers[chosen] };
-  return { config: own, provider: createTeacher(config, chosen), backup: createBackupProvider(own) };
+  // One controlled fallback: a Gemini child who is also allowed Groq falls back to Groq, never to a paid service.
+  const backup = chosen === 'gemini' && groqAllowed ? createTeacher(config, 'groq') : createBackupProvider(own);
+  return { config: own, provider: createTeacher(config, chosen), backup };
 }
