@@ -168,7 +168,7 @@ async function main() {
     PRIVACY_APPROVED_PROVIDERS: 'groq', PAID_APPROVED_PROVIDERS: 'groq',
   } : {
     AI_PRIMARY_PROVIDER: 'gemini', STT_PROVIDER: 'gemini', TTS_PROVIDER: 'gemini', GEMINI_BASE_URL: fakeURL, GEMINI_API_KEY: 'load-test-not-a-key',
-    GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'load run against a local imitation, not Google',
+    GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_FREE_PLAN: 'false', GEMINI_CHILD_USE_PERMISSION: 'load run against a local imitation, not Google',
     PRIVACY_APPROVED_PROVIDERS: 'gemini', PAID_APPROVED_PROVIDERS: 'gemini',
   };
 

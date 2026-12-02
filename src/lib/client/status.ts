@@ -15,7 +15,7 @@ export interface ServerStatus {
   groq: { childUseApproved: boolean; ttsEnabled: boolean; models: { chat: string; fallback: string; stt: string; sttAccuracy: string; tts: string }; sttAccuracyLanguages: string[];
     setup: { key: boolean; freeTierOnly: boolean; adult: boolean; childUse: boolean; privacy: boolean; spending: boolean };
   };
-  gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
+  gemini: { childUseApproved: boolean; models: { teaching: string; teachingFallback: string; stt: string; sttLive: string; tts: string } };
   mock: boolean;
   /** An AI model is switched on for reading photos of written work. */
   vision: boolean;

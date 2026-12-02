@@ -43,7 +43,7 @@ test('teaches a complete lesson and draws it', async ({ page, request }) => {
   await expect(page.locator('[data-element="sum"] annotation')).toHaveText('3 + 2 = 5', { timeout: 40_000 });
   await fastForward(page);
   const [first] = await generated(request, 'why rain falls');
-  expect(first.body).toMatchObject({ model: 'gemini-3.8-flash', store: false });
+  expect(first.body).toMatchObject({ model: 'gemini-3.1-flash-lite', store: false });
   expect(first.body!.input).toContain('Class: Class 3');
 });
 
@@ -84,7 +84,7 @@ test('asking the same thing again does not call the AI again', async ({ page, re
   expect(await generated(request, 'the sea salty')).toHaveLength(1);
 });
 
-test('an unavailable model is reported clearly, with no substitute', async ({ page, request }) => {
+test('an unavailable model is reported clearly; only the Gemini standby model is tried, never another company', async ({ page, request }) => {
   await permitted(page, [{ grade: 'c3' }]);
   await page.goto('/classroom');
   await ask(page, 'Why do leaves fall fake-404');
@@ -92,11 +92,12 @@ test('an unavailable model is reported clearly, with no substitute', async ({ pa
   await expect(page.getByRole('link', { name: 'Open setup' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   const attempts = await generated(request, 'leaves fall');
-  expect(attempts).toHaveLength(1);
-  expect(attempts.every((c) => c.body!.model === 'gemini-3.8-flash')).toBe(true);
+  // The main model, then Gemini's standby model. Nothing else is called.
+  expect(attempts.map((c) => c.body!.model)).toEqual(['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']);
   await request.post('/api/admin/session', { data: { passcode: 'e2e-admin-passcode' } });
   const status = await (await request.get('/api/status')).json();
-  expect(status.ai.problem.message).toContain('"gemini-3.8-flash" is not available');
+  // The standby failed too, so the grown-up is told the last model that was not available.
+  expect(status.ai.problem.message).toMatch(/"gemini-3\.[158]-flash(-lite)?" is not available/);
 });
 
 test('rate limiting backs off, then asks the child to wait', async ({ page, request }) => {
@@ -125,11 +126,11 @@ test('the parent area checks the connection, shows the terms warning and that Cl
   await expect(page.getByTestId('usage-stats')).toContainText('AI service calls since the daily reset');
   await page.getByRole('tab', { name: 'Setup and status' }).click();
   await expect(page.getByTestId('gemini-terms')).toContainText('under 18');
-  await expect(page.getByTestId('system-status')).toContainText('model gemini-3.8-flash');
+  await expect(page.getByTestId('system-status')).toContainText('model gemini-3.1-flash-lite');
   await expect(page.getByTestId('system-status')).toContainText('Switched off. No Claude calls are made.');
   const before = (await generated(request)).length;
   await page.getByRole('button', { name: 'Check AI connection' }).click();
-  await expect(page.getByTestId('ai-check')).toHaveText('The key works and gemini-3.8-flash is available to it.');
+  await expect(page.getByTestId('ai-check')).toHaveText('The key works and gemini-3.1-flash-lite is available to it.');
   expect((await generated(request)).length, 'checking must not generate anything').toBe(before);
 });
 

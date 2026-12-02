@@ -2,6 +2,7 @@ import type { BoardElement } from '@/lib/scene/reduce';
 import type { Visual, VisualKind } from '@/lib/scene/schema';
 import { CHALK } from './chalk';
 import { ArrayGrid, Compare, Equation, Fraction, Letter, NumberCard, NumberLine, Objects, Pattern, Shape, Sharing, WordPicture, type VisualProps } from './visuals-basic';
+import { Stage } from './visuals-stage';
 import { Animal, BarChart, Body, Clock, ColumnMath, Flow, IconRow, Money, Note, PlaceValue, Plant, Ruler, WaterCycle } from './visuals-world';
 
 /** The component registry: every visual the teacher can draw. */
@@ -10,12 +11,12 @@ export const REGISTRY: { [K in VisualKind]: (props: VisualProps<K>) => React.Rea
   number_line: NumberLine, array: ArrayGrid, sharing: Sharing, fraction: Fraction, shape: Shape, pattern: Pattern,
   compare: Compare, clock: Clock, money: Money, ruler: Ruler, place_value: PlaceValue, column_math: ColumnMath,
   bar_chart: BarChart, flow: Flow, plant: Plant, water_cycle: WaterCycle, body: Body, animal: Animal,
-  icon_row: IconRow, note: Note,
+  icon_row: IconRow, note: Note, stage: Stage,
 };
 
-const WIDE: VisualKind[] = ['number_line', 'note', 'flow'];
+const WIDE: VisualKind[] = ['number_line', 'note', 'flow', 'stage'];
 /** These show their own highlighted part; the others are ringed as a whole. */
-const HAS_PARTS: VisualKind[] = ['plant', 'water_cycle', 'body', 'flow'];
+const HAS_PARTS: VisualKind[] = ['plant', 'water_cycle', 'body', 'flow', 'stage'];
 const OWN_LABELS: VisualKind[] = ['fraction'];
 
 export function ElementView({ element, cursor, compact }: { element: BoardElement; cursor: number; compact?: boolean }) {

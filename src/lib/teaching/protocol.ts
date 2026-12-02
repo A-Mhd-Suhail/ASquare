@@ -3,6 +3,7 @@ import { SUBJECT_IDS } from '../curriculum/types';
 import { asClass, GRADE_IDS } from '../grades';
 import { LANGUAGE_IDS } from '../languages';
 import { FocusSchema, StepSchema } from '../scene/schema';
+import { INTENTS } from './pedagogy';
 
 /** What the browser sends. The server keeps no lesson state between requests. */
 export const TeachRequestSchema = z.object({
@@ -25,6 +26,14 @@ export const TeachRequestSchema = z.object({
     focus: FocusSchema.optional(),
   }).optional(),
   history: z.array(z.object({ question: z.string().max(500), answer: z.string().max(600) })).max(6).default([]),
+  /** What the child is asking of the teacher, and which ways of teaching this idea have already been used. */
+  teaching: z.object({
+    intent: z.enum(INTENTS),
+    attempt: z.number().int().min(0).max(12),
+    tried: z.array(z.object({ name: z.string().max(60), method: z.string().max(30).optional(), visuals: z.array(z.string().max(20)).max(8).default([]) })).max(4).default([]),
+    /** For a wrong answer to a check question: what was asked, what was chosen, what is right, and what the teacher had just said. */
+    answer: z.object({ question: z.string().max(160), chosen: z.string().max(80), correct: z.string().max(80), said: z.string().max(300) }).optional(),
+  }).optional(),
   studentRef: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   sessionRef: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
 });
@@ -40,7 +49,11 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 
 /** One line of the newline-delimited JSON response stream. */
 export const TeachEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('meta'), source: z.enum(['builtin', 'ai', 'safety']), title: z.string(), model: z.string().optional() }),
+  z.object({
+    type: z.literal('meta'), source: z.enum(['builtin', 'ai', 'safety']), title: z.string(), model: z.string().optional(),
+    /** How the teacher chose to teach this: remembered, so an unsuccessful way is not used again. */
+    strategy: z.object({ name: z.string().min(1).max(60), method: z.string().max(30), why: z.string().max(160).optional() }).optional(),
+  }),
   z.object({ type: z.literal('step'), step: StepSchema }),
   z.object({ type: z.literal('clarify'), question: z.string(), options: z.array(z.string()).max(4) }),
   z.object({ type: z.literal('notice'), message: z.string() }),

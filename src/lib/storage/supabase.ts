@@ -14,7 +14,7 @@ type Row = Record<string, unknown>;
 
 const profileFrom = (row: Row): Profile => ({
   id: row.id as string, nickname: row.nickname as string, grade: row.grade as GradeId, language: asLanguage(row.language), curriculum: 'cbse-ncert',
-  subjects: (row.subjects as SubjectId[]) ?? [], avatar: row.avatar as string, voiceInput: Boolean(row.voice_input), camera: Boolean(row.camera), createdAt: row.created_at as string,
+  subjects: (row.subjects as SubjectId[]) ?? [], avatar: row.avatar as string, voiceInput: Boolean(row.voice_input), camera: Boolean(row.camera), voice: (row.teacher_voice as Profile['voice']) ?? undefined, createdAt: row.created_at as string,
 });
 
 const summaryFrom = (row: Row): SessionSummary => ({
@@ -43,7 +43,7 @@ export class SupabaseStore implements LearnerStore {
     // guardian_id defaults to the signed-in parent in the database.
     check(await this.client.from('students').upsert({
       id: p.id, nickname: p.nickname, grade: p.grade, language: p.language, curriculum: p.curriculum,
-      subjects: p.subjects, avatar: p.avatar, voice_input: p.voiceInput, camera: Boolean(p.camera), created_at: p.createdAt,
+      subjects: p.subjects, avatar: p.avatar, voice_input: p.voiceInput, camera: Boolean(p.camera), teacher_voice: p.voice ?? null, created_at: p.createdAt,
     }));
   }
 

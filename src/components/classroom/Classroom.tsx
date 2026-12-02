@@ -17,6 +17,7 @@ import { addReport } from '@/lib/storage/reports';
 import { SiteHeader } from '@/components/ui/SiteHeader';
 import { StudentLogin } from '@/components/ui/StudentLogin';
 import { TestOffer } from './TestOffer';
+import { TeacherVoice } from './TeacherVoice';
 
 export const suggestions = (grade: GradeId) => (isEarlyYears(grade)
   ? ['Teach me A, B, C', 'Teach me numbers from 1 to 10', 'Teach me shapes']
@@ -53,6 +54,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   const { state, director, startLesson, restore } = room;
   const [text, setText] = useState('');
   const [notes, setNotes] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [reported, setReported] = useState<string | null>(null);
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const begun = useRef(false);
@@ -166,6 +168,12 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{LANGUAGES[id].own}</option>)}
         </select>
         {state.tracks.length > 0 && <button type="button" className="btn btn-quiet !px-3" onClick={() => { mic.cancel(); room.clear(); setTimeout(() => input.current?.focus(), 0); }}>{icon(ICON.new)}<span className="hidden sm:inline">New lesson</span></button>}
+        <button type="button" className="btn btn-quiet !px-3" aria-expanded={voiceOpen} aria-controls="teacher-voice-panel" data-testid="voice-button"
+          onClick={() => {
+            // The lesson waits while a voice is chosen, so the preview is not talked over.
+            if (!voiceOpen && director.getState().phase === 'teaching') { mic.cancel(); director.interrupt(); }
+            setVoiceOpen((v) => !v);
+          }}>{icon(ICON.sound)}<span className="hidden sm:inline">Teacher voice</span></button>
         <button type="button" className="btn btn-quiet !px-3" aria-expanded={notes} aria-controls="lesson-notes" onClick={() => setNotes((v) => !v)}>{icon(ICON.notes)}<span className="hidden sm:inline">Lesson notes</span></button>
       </header>
 
@@ -186,6 +194,12 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             )}
           />
         </main>
+        {voiceOpen && (
+          <aside id="teacher-voice-panel" aria-label="Teacher voice" className="panel absolute inset-y-0 right-0 z-30 w-[min(24rem,100%)] overflow-y-auto !p-4 shadow-xl lg:static lg:shadow-none">
+            <div className="mb-2 flex justify-end"><button type="button" className="btn btn-quiet !min-h-9" onClick={() => setVoiceOpen(false)}>Close</button></div>
+            <TeacherVoice profile={profile} allowRemote={status.voice.browserCloud} onChoose={(id) => void save({ ...profile, voice: id }).catch(() => setLoadProblem('The voice could not be saved.'))} />
+          </aside>
+        )}
         {notes && (
           <aside id="lesson-notes" aria-label="Lesson notes" className="panel absolute inset-y-0 right-0 z-20 w-[min(22rem,100%)] overflow-y-auto !p-4 shadow-xl lg:static lg:shadow-none">
             <div className="flex items-center justify-between">

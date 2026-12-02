@@ -1,4 +1,5 @@
 import type { LanguageId } from '../languages';
+import { resolveTeacherVoices, type TeacherVoiceId } from './voices';
 import { systemClock, timerHandle, type Clock, type Narrator, type PlaybackHandle } from '../classroom/ports';
 
 export function splitSentences(text: string): string[] {
@@ -148,7 +149,7 @@ export const browserSpeechSupported = () => typeof window !== 'undefined' && 'sp
  * of the sentence from the word reached, because the native pause() is unreliable
  * in several browsers. Voices that report no words repeat the sentence.
  */
-export function browserNarrator(rate: number, onFailure: (reason: string, language?: string) => void, options: { language?: LanguageId; allowRemote?: boolean; voiceName?: string } = {}): Narrator {
+export function browserNarrator(rate: number, onFailure: (reason: string, language?: string) => void, options: { language?: LanguageId; allowRemote?: boolean; voiceName?: string; teacherVoice?: TeacherVoiceId } = {}): Narrator {
   const fallback = new CaptionNarrator(rate);
   if (!browserSpeechSupported()) {
     onFailure('unsupported');
@@ -185,7 +186,12 @@ export function browserNarrator(rate: number, onFailure: (reason: string, langua
         return;
       }
       // A remote voice sends the words to the browser maker, so it needs approval.
-      const voice = pickVoice(voices, language, { localOnly: !options.allowRemote, name: options.voiceName });
+      let voice = pickVoice(voices, language, { localOnly: !options.allowRemote, name: options.voiceName });
+      // The student's own choice of voice, matched to what this device has.
+      let pitch = 1.05;
+      let pace = 1;
+      const chosen = options.teacherVoice ? resolveTeacherVoices(voices, language, { localOnly: !options.allowRemote }).find((r) => r.choice.id === options.teacherVoice) : undefined;
+      if (chosen?.voice) { voice = chosen.voice; pitch = chosen.choice.pitch; pace = chosen.choice.rate; }
       // Another language's voice is never used in its place: the words are shown instead. Only
       // a browser that lists no voices at all is left to find an English one by itself.
       if (!voice && !(options.allowRemote && !voices.length && language === 'en-IN')) {
@@ -199,8 +205,8 @@ export function browserNarrator(rate: number, onFailure: (reason: string, langua
       utterance = new SpeechSynthesisUtterance(rest);
       if (voice) utterance.voice = voice;
       utterance.lang = voice?.lang ?? language;
-      utterance.rate = rate;
-      utterance.pitch = 1.05;
+      utterance.rate = rate * pace;
+      utterance.pitch = pitch;
       began = false;
       utterance.onstart = () => {
         began = true;

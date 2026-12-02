@@ -264,3 +264,38 @@ test('the new screens fit a phone', async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('the parent chooses Groq or Gemini for each student (server answers imitated)', async ({ page }) => {
+  await withLearners(page, [{ grade: 'c3', nickname: 'Asha' }]);
+  const notice = (teacher: string) => ({
+    version: '2026-12-01', granted: teacher === 'gemini' ? [] : ['teaching'], stale: [], grantedAt: teacher === 'gemini' ? null : '2026-12-02T00:00:00Z', codeRequired: false, canGrant: true,
+    teachers: [{ id: 'groq', name: 'Groq' }, { id: 'gemini', name: 'Google Gemini' }], teacher,
+    items: [{ purpose: 'teaching', title: 'AI teacher', provider: teacher === 'gemini' ? 'Google Gemini' : 'Groq', data: 'Imitation text for this test.', terms: [] }],
+  });
+  const asked: string[] = [];
+  let posted: Record<string, unknown> | null = null;
+  await page.route('**/api/consent**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') { posted = request.postDataJSON() as Record<string, unknown>; return route.fulfill({ json: { ok: true, grantedAt: '2026-12-02T00:00:00Z' } }); }
+    const teacher = new URL(request.url()).searchParams.get('teacher') ?? 'groq';
+    asked.push(teacher);
+    return route.fulfill({ json: notice(teacher) });
+  });
+  await parentArea(page, '?tab=privacy');
+  const panel = page.getByRole('region', { name: 'Permission for Asha' });
+  const choice = panel.getByTestId('teacher-choice');
+  await expect(choice).toHaveValue('groq');
+  await expect(panel.getByTestId('state-teaching')).toHaveAttribute('data-state', 'granted');
+
+  await choice.selectOption('gemini');
+  await expect(panel).toContainText('AI teacher: Google Gemini');
+  // Nothing is saved by choosing; the other teacher's permission is not carried over.
+  await expect(panel.getByTestId('state-teaching')).toHaveAttribute('data-state', 'not-granted');
+  expect(posted).toBeNull();
+  expect(asked.at(-1)).toBe('gemini');
+
+  await panel.getByRole('checkbox', { name: /AI teacher: Google Gemini/ }).check();
+  await panel.getByLabel(/I am 18 or older/).check();
+  await panel.getByRole('button', { name: 'Give permission' }).click();
+  await expect.poll(() => posted).toMatchObject({ studentRef: expect.any(String), teacher: 'gemini', purposes: ['teaching'], adult: true });
+});

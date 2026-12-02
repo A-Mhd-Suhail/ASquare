@@ -56,6 +56,33 @@ function onlyKnown(raw: Raw): boolean {
 type Raw = { say: string; actions?: unknown; check?: unknown; focus?: unknown };
 const spoken = (raw: unknown): raw is Raw => Boolean(raw) && typeof (raw as Raw).say === 'string';
 
+/** The sentence itself, written on the board. Used instead of a drawing that could not be trusted. */
+function noteStep(raw: Raw, section: SectionIndex): StepResult {
+  let n = 1;
+  while (section.has(`words${n}`)) n++;
+  return validateStep({ say: raw.say, check: raw.check, focus: raw.focus, actions: [{ do: 'show', id: `words${n}`, visual: { kind: 'note', text: shorten(raw.say.split(/(?<=[.!?।])\s+/)[0]?.trim() || raw.say, 120), style: 'note' } }] }, section);
+}
+
+/** The sentence changes the count (adds, takes away, totals), so a count in it is not the count drawn. */
+const CHANGES = /\b(more|another|add|adds|added|plus|take|takes|taken|away|left|remain|altogether|in all|total|together|join|joins|joined|eat|eats|ate|give|gives|gave|lose|lost|fly|flew)\b/i;
+
+/**
+ * The picture and the words must say the same thing. When the narration states how many of
+ * something there are and the picture shows a different number, the picture would teach the
+ * wrong thing, so it is not used.
+ */
+export function pictureDisagrees(step: { say: string; actions: { do: string; visual?: Visual }[] }): string | null {
+  if (CHANGES.test(step.say)) return null;
+  const words = wordsToDigits(step.say).toLowerCase();
+  for (const action of step.actions) {
+    if (action.do !== 'show' || action.visual?.kind !== 'objects') continue;
+    const noun = iconNoun(action.visual.object, 2);
+    const mentioned = [...words.matchAll(new RegExp(`\\b(\\d{1,2}) ${noun}\\b`, 'g'))].map((m) => Number(m[1]));
+    if (mentioned.length === 1 && mentioned[0] !== action.visual.count) return `the words say ${mentioned[0]} ${noun} but the picture shows ${action.visual.count}`;
+  }
+  return null;
+}
+
 /** A step whose picture is planned locally. */
 export function localStep(raw: Raw, section: SectionIndex): StepResult {
   const visual = drawingFor(raw.say);
@@ -70,12 +97,19 @@ export function stepFromReply(raw: unknown, section: SectionIndex, mode: Planner
   const trial: SectionIndex = new Map(section);
   const result = validateStep(raw, trial);
   if (result.ok) {
+    // A picture that disagrees with its own sentence is replaced by the sentence, not shown.
+    if (spoken(raw) && pictureDisagrees(result.step)) {
+      const rescued = noteStep(raw, section);
+      return rescued.ok ? { ...rescued, replaced: true } : result;
+    }
     for (const [id, kind] of trial) section.set(id, kind);
     return result;
   }
   // Only a known drawing with a mistake in it is rescued. Wrong sums, links, wrong
   // answer keys and anything the board never offers stay rejected.
   if (!spoken(raw) || !result.reason.startsWith('invalid step: actions') || !onlyKnown(raw)) return result;
-  const rescued = localStep(raw, section);
+  // The model's drawing could not be used. Guessing another picture from the sentence could show something that
+  // is not what is being said, so the sentence is written on the board instead.
+  const rescued = noteStep(raw, section);
   return rescued.ok ? { ...rescued, replaced: true } : result;
 }

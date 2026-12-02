@@ -1,5 +1,6 @@
 import type { Step } from '../scene/schema';
 import type { ErrorCode } from '../teaching/protocol';
+import type { TeachingIntent } from '../teaching/pedagogy';
 
 export type Phase =
   | 'idle'
@@ -30,6 +31,14 @@ export interface Track {
   id: string;
   /** The uploaded page this section is taught from. */
   material?: { id: string; page: number };
+  /** How the teacher chose to teach this section. Remembered so another way is used if it did not work. */
+  strategy?: { name: string; method: string; why?: string };
+  /** The idea this section is about. A follow-up joins the thread of what it follows; a new question starts one. */
+  thread?: string;
+  /** What the child asked of the teacher. */
+  intent?: TeachingIntent;
+  /** For a wrong answer to a check question: what the teacher is being asked to put right. */
+  answer?: { question: string; chosen: string; correct: string; said: string };
   kind: 'lesson' | 'doubt';
   request: string;
   topicId?: string;

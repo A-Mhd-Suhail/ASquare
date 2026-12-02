@@ -64,7 +64,7 @@ function maker(topic: Topic, grade: GradeId): ((r: Random, lang: Lang) => Made) 
   if (title === 'division') return grade === 'c3'
     ? (r) => { const b = between(r, 2, 9); const q = between(r, 2, 9); return sum(r, `${b * q} ÷ ${b}`, q); }
     : (r, lang) => { const b = between(r, 3, 9); const q = between(r, 3, 12); const rest = between(r, 1, b - 1); return written(REMAINDER(b * q + rest, b)[lang], rest, `${b} × ${q} = ${b * q}, ${b * q} + ${rest} = ${b * q + rest}`); };
-  if (title.startsWith('numbers 1 to') ) return (r, lang) => { const n = between(r, 1, 19); return written(AFTER(n)[lang], n + 1, `${n} + 1 = ${n + 1}`); };
+  if (title.startsWith('numbers 1 to') || title.startsWith('counting')) return (r, lang) => { const n = between(r, 1, 19); return written(AFTER(n)[lang], n + 1, `${n} + 1 = ${n + 1}`); };
   if (title === 'place value') return (r, lang) => { const n = between(r, 11, 99); return written(TENS(n)[lang], Math.floor(n / 10), `${n} = ${Math.floor(n / 10) * 10} + ${n % 10}`); };
   if (title.startsWith('numbers to') || title === 'large numbers') return (r, lang) => {
     const high = grade === 'c3' ? 999 : grade === 'c4' ? 9999 : 999999;

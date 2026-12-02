@@ -3,7 +3,8 @@ import { TeachRequestSchema, type ErrorCode, type TeachEvent } from '@/lib/teach
 import { clientKey, mayUsePaidServices, sameOrigin, supabaseUserId } from '@/lib/server/auth';
 import { materialStore } from '@/lib/server/materials';
 import { permission } from '@/lib/server/consent-guard';
-import { backupProvider, json, provider, reportProblem, runtime } from '@/lib/server/runtime';
+import { json, reportProblem, runtime } from '@/lib/server/runtime';
+import { teacherFor } from '@/lib/server/teacher';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -23,7 +24,10 @@ export async function POST(request: Request) {
   const parsed = TeachRequestSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'The request was incomplete.', details: parsed.error.issues.map((i) => i.path.join('.')) }, 400);
 
-  const { config, ledger, replies, slots } = runtime();
+  const { ledger, replies, slots } = runtime();
+  // The AI teacher this student's parent chose, with its own settings.
+  const teacher = await teacherFor(request, parsed.data.studentRef);
+  const { config } = teacher;
   const abort = new AbortController();
   request.signal.addEventListener('abort', () => abort.abort(), { once: true });
   const permitted = permission(request, parsed.data.studentRef);
@@ -40,8 +44,8 @@ export async function POST(request: Request) {
   const events = teach(parsed.data, {
     config,
     ledger,
-    provider: provider(),
-    backup: backupProvider(),
+    provider: teacher.provider,
+    backup: teacher.backup,
     replies,
     slots: slots.ai,
     onProblem: reportProblem,

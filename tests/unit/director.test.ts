@@ -294,10 +294,10 @@ describe('repeated questions', () => {
 describe('check questions', () => {
   const withCheck = () => reply('Lesson', [step('Q', { check: { question: 'What is 1 + 1?', choices: ['1', '2'], answerIndex: 1, hint: 'Count' } }), step('After')]);
 
-  it('waits for an answer, encourages a retry, then continues', async () => {
+  it('waits for an answer, encourages a retry, then continues (the plain hint, when teaching again is switched off)', async () => {
     script.Lesson = { events: withCheck() };
     const results: boolean[] = [];
-    const d = new Director({ grade: 'c2', studentRef: 'student-aaaaaaa', sessionRef: 'session-aaaaaaa', animator, narrator, stream, stepGapMs: 10, onCheck: (r) => results.push(r.correct) });
+    const d = new Director({ grade: 'c2', studentRef: 'student-aaaaaaa', sessionRef: 'session-aaaaaaa', animator, narrator, stream, stepGapMs: 10, reteachWrongAnswers: false, onCheck: (r) => results.push(r.correct) });
     d.startLesson('Lesson');
     await run(d, () => d.getState().phase === 'checking');
     await tick(20_000);

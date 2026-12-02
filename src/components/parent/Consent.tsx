@@ -59,10 +59,19 @@ function Permission({ child }: { child: Profile }) {
           <p>{notice.granted.length
             ? `Permission given${notice.grantedAt ? ` on ${new Date(notice.grantedAt).toLocaleDateString('en-IN')}` : ''} for: ${notice.items.filter((i) => notice.granted.includes(i.purpose)).map((i) => i.title).join(', ')}.`
             : 'No permission given. Nothing is sent to these services.'}</p>
+          {notice.teachers.length > 1 && (
+            <label className="block">AI teacher for {child.nickname}
+              <select className="field ml-2 mt-1 w-auto" value={notice.teacher ?? ''} disabled={saving} data-testid="teacher-choice"
+                onChange={(e) => { setEdits(null); setDone(''); setProblem(''); void load(e.target.value); }}>
+                {notice.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <span className="block text-sm text-soft">Questions, tests and uploaded books go to this one. Choose, tick what may be sent, then press Give permission. Nothing changes until you do.</span>
+            </label>
+          )}
           {notice.stale.length > 0 && <p className="rounded-xl bg-marigold-soft p-3">Permission was given before, but the service or what is sent has changed since. Tick it and give permission again.</p>}
           <form className="space-y-3" onSubmit={(e) => {
             e.preventDefault();
-            void send('/api/consent', { method: 'POST', body: JSON.stringify({ studentRef: child.id, purposes: draft, relationship, adult, version: notice.version, code: code || undefined }) }, 'Permission saved.');
+            void send('/api/consent', { method: 'POST', body: JSON.stringify({ studentRef: child.id, purposes: draft, relationship, adult, version: notice.version, code: code || undefined, teacher: notice.teacher ?? undefined }) }, 'Permission saved.');
           }}>
             <fieldset className="space-y-2" disabled={saving}>
               <legend className="font-bold">Choose what may be sent</legend>

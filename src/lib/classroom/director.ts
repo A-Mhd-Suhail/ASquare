@@ -3,10 +3,13 @@ import type { GradeId } from '../grades';
 import { asLanguage, type LanguageId } from '../languages';
 import type { SubjectId } from '../curriculum/types';
 import type { TeachEvent, TeachRequestInput } from '../teaching/protocol';
+import { classifyIntent, isFollowUp, type TeachingIntent } from '../teaching/pedagogy';
 import { systemClock, timerHandle, type Animator, type Clock, type Narrator, type PlaybackHandle, type TeachStream } from './ports';
 import type { ClassroomState, Metric, Phase, Snapshot, Track } from './types';
 
 export interface DirectorOptions {
+  /** On by default: a wrong answer to an AI check question is taught again another way. Off keeps the plain hint. */
+  reteachWrongAnswers?: boolean;
   grade: GradeId;
   language?: LanguageId;
   /** Subjects a grown-up approved for this child. */
@@ -122,12 +125,15 @@ export class Director {
   }
 
   /** A question. While a lesson exists it interrupts it and adds a new section. */
-  ask(message: string, interruptedAt?: number) {
+  ask(message: string, interruptedAt?: number, extra?: { intent: TeachingIntent; answer?: Track['answer'] }) {
     if (this.state.tracks.length === 0) return this.startLesson(message);
     // Asked twice while the first answer is still coming: keep waiting for that one.
     if (this.isPending(message)) return this.resume();
     /** The child has seen all that arrived of this section, and that it failed. */
     const errorShown = this.state.phase === 'error';
+    // Hearing the last sentence again needs no new answer: it is said again where it was.
+    const intent = extra?.intent ?? classifyIntent(message);
+    if (intent === 'repeat' && this.state.tracks.some((t) => t.cursor >= 0)) { this.interrupt(interruptedAt); this.replayStep(); return; }
     this.interrupt(interruptedAt);
     this.cancelTransition();
     // A question that never produced anything is replaced, not stacked. A lesson still on its
@@ -136,7 +142,10 @@ export class Director {
     if (current && current.steps.length === 0 && (current.kind === 'doubt' || current.stream === 'failed' || current.clarify)) this.discard(current.id);
     else if (errorShown && current?.kind === 'doubt') this.setAside(current.id);
     if (this.state.tracks.length === 0) return this.startLesson(message);
-    this.open({ kind: 'doubt', request: message, parentId: this.active()?.id });
+    // A follow-up joins the idea it follows, so what has been tried is known; a new question starts its own.
+    const latest = [...this.state.tracks].reverse().find((t) => t.steps.length > 0);
+    const thread = isFollowUp(intent) && latest ? latest.thread ?? latest.id : undefined;
+    this.open({ kind: 'doubt', request: message, parentId: this.active()?.id, intent, thread, answer: extra?.answer });
   }
 
   answerClarification(option: string) {
@@ -150,14 +159,28 @@ export class Director {
     else this.ask(message);
   }
 
-  private open(input: { kind: Track['kind']; request: string; topicId?: string; parentId?: string; material?: Track['material'] }) {
+  private open(input: { kind: Track['kind']; request: string; topicId?: string; parentId?: string; material?: Track['material']; intent?: TeachingIntent; thread?: string; answer?: Track['answer'] }) {
     const id = `s${++this.sequence}`;
     const track: Track = {
       id, kind: input.kind, request: input.request, topicId: input.topicId, parentId: input.parentId, material: input.material,
+      intent: input.intent, thread: input.thread ?? id, answer: input.answer,
       title: input.request, steps: [], cursor: -1, stream: 'loading', finished: false, notices: [],
     };
     this.update({ tracks: [...this.state.tracks, track], stack: [...this.state.stack, id], phase: 'preparing', caption: '' });
     void this.consume(id);
+  }
+
+  /** What the child asked of the teacher, and which ways of teaching this idea have already been used. */
+  private teachingFor(track: Track): TeachRequestInput['teaching'] {
+    const thread = track.thread ?? track.id;
+    const tried = this.state.tracks
+      .filter((t) => (t.thread ?? t.id) === thread && t.id !== track.id && t.steps.length > 0)
+      .map((t) => ({
+        name: (t.strategy?.name ?? t.title).slice(0, 60), method: t.strategy?.method,
+        visuals: [...new Set(t.steps.flatMap((s) => s.actions).flatMap((a) => (a.do === 'show' ? [a.visual.kind] : [])))].slice(0, 8),
+      }));
+    const intent = track.intent ?? 'question';
+    return intent === 'question' && !tried.length ? undefined : { intent, attempt: tried.length, tried: tried.slice(-4), ...(track.answer ? { answer: track.answer } : {}) };
   }
 
   private buildRequest(track: Track): TeachRequestInput {
@@ -183,6 +206,7 @@ export class Director {
       mode: track.kind,
       message: track.request.slice(0, 500),
       topicId: track.topicId,
+      teaching: this.teachingFor(track),
       // A doubt during a book lesson is asked with the same page in view.
       material: track.material ?? parent?.material,
       lesson,
@@ -247,7 +271,7 @@ export class Director {
     if (!track || track.stream !== 'loading') return;
     switch (event.type) {
       case 'meta':
-        this.patchTrack(id, { title: event.title, source: event.source });
+        this.patchTrack(id, { title: event.title, source: event.source, ...(event.strategy ? { strategy: event.strategy } : {}) });
         this.measure(id, 'first_response');
         return;
       case 'step':
@@ -466,6 +490,17 @@ export class Director {
     const updated = this.patchTrack(track.id, { check: { ...track.check, attempts, resolved, chosen: choice, correct, feedback } })!;
     // Progress records how the child did on the first try.
     if (attempts === 1) this.options.onCheck?.({ track: updated, correct, attempts });
+    // A wrong answer to a question the AI asked is not answered with a hint: the teacher is asked
+    // what the child probably misunderstood, and teaches that part another way.
+    if (!correct && !resolved && track.source === 'ai' && this.options.reteachWrongAnswers !== false) {
+      const said = track.steps[track.check.stepIndex].say;
+      this.cancelRun(track.id);
+      this.ask(`I chose "${check.choices[choice]}".`.slice(0, 200), undefined, {
+        intent: 'wrong_answer',
+        answer: { question: check.question.slice(0, 160), chosen: check.choices[choice].slice(0, 80), correct: check.choices[check.answerIndex].slice(0, 80), said: said.slice(0, 300) },
+      });
+      return;
+    }
     this.cancelRun(track.id);
     this.update({ caption: feedback, phase: resolved ? 'teaching' : 'checking' });
     this.runs.set(track.id, this.startRun(track.id, [this.options.narrator.speak(feedback)], resolved ? () => this.advance(track.id) : () => undefined));

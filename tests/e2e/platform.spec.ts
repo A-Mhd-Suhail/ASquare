@@ -105,8 +105,8 @@ test('keyboard, typing and zoom controls', async ({ page }) => {
 test('curriculum explorer goes from class to subject to topic', async ({ page }) => {
   await withLearners(page, [{ grade: 'lkg' }]);
   await page.goto('/curriculum');
-  // A saved LKG profile is shown as Class 1, the youngest class offered.
-  await expect(page.getByRole('button', { name: 'Class 1' })).toHaveAttribute('aria-pressed', 'true');
+  // A saved LKG profile opens on LKG, its own class.
+  await expect(page.getByRole('button', { name: 'LKG' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Class 4' }).click();
   await page.getByRole('button', { name: 'Mathematics' }).click();
   await expect(page.getByRole('heading', { name: 'Number and space' })).toBeVisible();

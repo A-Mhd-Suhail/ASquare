@@ -72,7 +72,7 @@ test('nothing reaches Gemini until a parent unlocks it and gives permission, and
     await expect(room(page)).toHaveAttribute('data-phase', 'paused');
     await expect(sections(page)).toHaveCount(2, { timeout: 40_000 });
     await expect(page.locator('[data-section="s2"]')).toContainText('why does ice melt');
-    expect(new Set(await models(request))).toEqual(new Set(['gemini-3.8-flash', 'gemini-3.5-transcribe', 'gemini-3.8-flash-lite-tts']));
+    expect(new Set(await models(request))).toEqual(new Set(['gemini-3.1-flash-lite', 'gemini-3.5-transcribe', 'gemini-3.8-flash-lite-tts']));
     expect((await sent(request)).every((r) => r.body?.store === false)).toBe(true);
     await expect(page.getByTestId('sound-problem')).toHaveCount(0);
 

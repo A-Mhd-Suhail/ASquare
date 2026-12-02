@@ -38,6 +38,11 @@ const PRICES: Record<string, [number, number]> = {
   'openai/gpt-oss-120b': [0.15, 0.6],
   'openai/gpt-oss-20b': [0.075, 0.3],
   'gemini-3.8-flash': [1.5, 7.5],
+  // The standby model for Gemini outages. Counted at the same rate, so the spending limit is never understated.
+  'gemini-3.5-flash': [1.5, 7.5],
+  // Free-tier models. A free project is not billed; these rates only keep the spending limit from being understated. Not Google's prices: counted at the highest rate so the limit is never understated.
+  'gemini-3.1-flash-lite': [1.5, 7.5],
+  'gemini-3.5-flash-lite': [1.5, 7.5],
   'claude-opus-5-5': [4, 20],
   'claude-sonnet-5-5': [2, 10],
   'claude-haiku-5-5': [0.1, 0.5],
@@ -61,7 +66,7 @@ export interface AppConfig {
     setup: { key: boolean; freeTierOnly: boolean; adult: boolean; childUse: boolean; privacy: boolean; spending: boolean };
   };
   /** Google Gemini: whether use for children is recorded as permitted, and the model for each task. */
-  gemini: { childUseApproved: boolean; models: { teaching: string; stt: string; sttLive: string; tts: string } };
+  gemini: { childUseApproved: boolean; models: { teaching: string; teachingFallback: string; stt: string; sttLive: string; tts: string } };
   /** Who plans the drawings for AI answers: the teaching model, or the local planner. */
   animationPlanner: 'model' | 'local';
   ai: {
@@ -83,6 +88,11 @@ export interface AppConfig {
     /** Changes with the provider, model or key. Contains no secret. */
     identity: string;
   };
+  /**
+   * Each teacher a parent may choose for a student, whatever AI_PRIMARY_PROVIDER says.
+   * A teacher is usable only when its provider is not null, which needs its own key and approvals.
+   */
+  teachers: Record<'groq' | 'gemini', AppConfig['ai']>;
   /** A second provider for outages only. Off unless switched on. */
   backup: { enabled: boolean; provider: 'anthropic' | null; model: string; apiKey?: string; baseURL?: string; missing: string[] };
   /** Extra limits on calls to the AI service. Zero means no extra limit. */
@@ -190,7 +200,9 @@ export const GEMINI_VOICES = [
 /** Google's model IDs, as listed in its documentation on 1 December 2026. */
 function geminiModels(env: Env): AppConfig['gemini']['models'] {
   return {
-    teaching: value(env, 'GEMINI_TEACHING_MODEL') ?? value(env, 'GEMINI_MODEL') ?? 'gemini-3.8-flash',
+    teaching: value(env, 'GEMINI_TEACHING_MODEL') ?? value(env, 'GEMINI_MODEL') ?? 'gemini-3.1-flash-lite',
+    // Stands in when the main Gemini model is overloaded (seen live: "currently experiencing high demand"). "none" switches it off.
+    teachingFallback: value(env, 'GEMINI_TEACHING_FALLBACK_MODEL') ?? 'gemini-3.5-flash-lite',
     stt: value(env, 'GEMINI_STT_MODEL') ?? 'gemini-3.5-transcribe',
     // Recorded for later: real-time transcription is not used by this app.
     sttLive: value(env, 'GEMINI_STT_LIVE_MODEL') ?? 'gemini-3.5-transcribe-live',
@@ -280,6 +292,23 @@ function speechPrice(env: Env, provider: SttProvider | undefined, baseURL: strin
   return { perMinute: 0.006, perMChar: 15 };
 }
 
+/** One of the teachers a parent can choose, set up on its own approvals. The main one is reused as it is. */
+function teacherOf(env: Env, main: AppConfig['ai'], vendor: 'groq' | 'gemini'): AppConfig['ai'] {
+  if (main.requested === vendor) return main;
+  const keyName = vendor === 'groq' ? 'GROQ_API_KEY' : 'GEMINI_API_KEY';
+  const apiKey = value(env, keyName);
+  const baseURL = vendor === 'groq' ? value(env, 'GROQ_BASE_URL') ?? GROQ_URL : value(env, 'GEMINI_BASE_URL');
+  const model = vendor === 'groq' ? groqModels(env).chat : geminiModels(env).teaching;
+  const blocked = blockers(vendor, env, baseURL);
+  if (vendor === 'groq' && freeTierOnly(env) && !FREE_MODELS.chat.includes(model)) blocked.push(notFree(model));
+  const provider = apiKey && !blocked.length ? vendor : null;
+  return {
+    ...main, requested: vendor, provider, model, apiKey, baseURL, missing: apiKey ? [] : [keyName], blocked,
+    timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', vendor === 'groq' ? 20_000 : 45_000),
+    identity: `${provider ?? 'none'}:${model}:${createHash('sha256').update(apiKey ?? '').digest('hex').slice(0, 10)}`,
+  };
+}
+
 export function readConfig(env: Env = process.env): AppConfig {
   const production = env.NODE_ENV === 'production';
   // Groq is the planned teacher. Choosing it, or holding a key, sends nothing: approvals do that.
@@ -366,6 +395,14 @@ export function readConfig(env: Env = process.env): AppConfig {
   const atMost = (limit: number, ceiling: number) => (free ? Math.min(limit, ceiling) : limit);
   const priceOverridden = value(env, 'PRICE_INPUT_PER_MTOK') !== undefined && value(env, 'PRICE_OUTPUT_PER_MTOK') !== undefined;
 
+  const mainAi: AppConfig['ai'] = {
+    requested, provider, model, effort, apiKey, baseURL, missing, blocked,
+    // Groq answers in seconds: a silent one is given up early enough for the second model.
+    timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', requested === 'groq' ? 20_000 : 45_000),
+    maxOutputTokens: numberValue(env, 'GROQ_MAX_COMPLETION_TOKENS', 4_096) || 4_096,
+    identity: `${provider ?? 'none'}:${model}:${createHash('sha256').update(apiKey ?? '').digest('hex').slice(0, 10)}`,
+  };
+
   return {
     production,
     teachingMode: value(env, 'TEACHING_MODE') === 'ai-first' ? 'ai-first' : 'hybrid',
@@ -378,13 +415,8 @@ export function readConfig(env: Env = process.env): AppConfig {
     },
     gemini: { childUseApproved: geminiChildUseApproved(env), models: geminiModels(env) },
     animationPlanner: value(env, 'ANIMATION_PLANNER') === 'local' ? 'local' : 'model',
-    ai: {
-      requested, provider, model, effort, apiKey, baseURL, missing, blocked,
-      // Groq answers in seconds: a silent one is given up early enough for the second model.
-      timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', requested === 'groq' ? 20_000 : 45_000),
-      maxOutputTokens: numberValue(env, 'GROQ_MAX_COMPLETION_TOKENS', 4_096) || 4_096,
-      identity: `${provider ?? 'none'}:${model}:${createHash('sha256').update(apiKey ?? '').digest('hex').slice(0, 10)}`,
-    },
+    ai: mainAi,
+    teachers: { groq: teacherOf(env, mainAi, 'groq'), gemini: teacherOf(env, mainAi, 'gemini') },
     backup,
     callCaps: { perDay: numberValue(env, 'AI_DAILY_CALL_LIMIT', 0), perMinute: numberValue(env, 'AI_CALLS_PER_MINUTE', 0) },
     vision: groqVision(env, provider, apiKey, baseURL),
@@ -434,6 +466,13 @@ function groqProvider({ ai, groq }: AppConfig, model: string) {
   });
 }
 
+/** The provider for one of the teachers a parent may choose, or null when it is not usable. */
+export function createTeacher(config: AppConfig, vendor: 'groq' | 'gemini'): AIProvider | null {
+  const ai = config.teachers[vendor];
+  if (ai.provider === null) return null;
+  return createProvider({ ...config, ai });
+}
+
 export function createProvider(config: AppConfig): AIProvider | null {
   const { ai } = config;
   if (ai.provider === 'groq') return groqProvider(config, ai.model);
@@ -449,7 +488,12 @@ export function createProvider(config: AppConfig): AIProvider | null {
  * Groq's own smaller model, which exists only where Groq itself passed every approval.
  */
 export function createBackupProvider(config: AppConfig): AIProvider | null {
-  const { backup, ai, groq } = config;
+  const { backup, ai, groq, gemini } = config;
+  // A Gemini student's backup is another Gemini model, never another company's.
+  if (ai.provider === 'gemini' && !backup.enabled) {
+    const fallback = gemini.models.teachingFallback;
+    return fallback === 'none' || fallback === ai.model ? null : new GeminiProvider(fallback, { apiKey: ai.apiKey!, baseURL: ai.baseURL, thinkingLevel: ai.effort });
+  }
   if (!backup.enabled || backup.provider !== 'anthropic') {
     const { fallback } = groq.models;
     if (ai.provider !== 'groq' || fallback === 'none' || fallback === ai.model) return null;

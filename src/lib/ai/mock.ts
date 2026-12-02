@@ -27,7 +27,7 @@ export class MockProvider implements AIProvider {
       return;
     }
 
-    const lines = this.script(question, grade);
+    const lines = this.script(question, grade, prompt);
     const delay = question.includes('mock-slow') ? 1500 : this.delayMs;
     let output = 0;
     for (const line of lines) {
@@ -43,7 +43,9 @@ export class MockProvider implements AIProvider {
     yield { type: 'usage', inputTokens: Math.ceil(prompt.length / 4), outputTokens: Math.ceil(output / 4) };
   }
 
-  private script(question: string, grade: string): string[] {
+  private script(question: string, grade: string, prompt = ''): string[] {
+    // An adaptive test lesson: it names its method, builds a stage for it, and moves to a method not yet tried.
+    if (prompt.includes('mock-adaptive') || prompt.includes('What the child is asking:')) return adaptiveLesson(prompt);
     if (question.includes('mock-invalid')) return ['This is not the format you asked for.', '{"say": 12}'];
     if (question.includes('mock-clarify')) return [JSON.stringify({ clarify: 'Do you mean the plant or the animal?', options: ['The plant', 'The animal'] })];
     const topic = question.replace(/mock-\w+/g, '').trim().slice(0, 60) || 'your question';
@@ -65,6 +67,55 @@ export class MockProvider implements AIProvider {
     }
     return lines;
   }
+}
+
+type Item = Record<string, unknown>;
+const icon = (id: string, name: string, x: number, y: number, extra: Item = {}): Item => ({ id, type: 'icon', icon: name, x, y, ...extra });
+
+/** Test double for a teacher that chooses a method, skips the ones already tried, and builds a stage for it. */
+const MOCK_METHODS: Record<string, { name: string; first: Item[]; then: Item[]; say: [string, string] }> = {
+  objects: {
+    name: 'counting real things',
+    first: [icon('a1', 'apple', 20, 30, { label: 'one' }), icon('a2', 'apple', 34, 30), icon('a3', 'apple', 48, 30)],
+    then: [icon('a1', 'apple', 20, 30), icon('a2', 'apple', 34, 30), icon('a3', 'apple', 48, 30), icon('a4', 'apple', 62, 30), icon('a5', 'apple', 76, 30, { label: 'five in all' })],
+    say: ['Here are three apples on the board.', 'Two more apples come in, so now we have five.'],
+  },
+  parts_and_whole: {
+    name: 'a pizza cut into parts',
+    first: [{ id: 'p', type: 'pie', parts: 4, filled: 1, x: 50, y: 30, size: 24, label: 'one part of four' }],
+    then: [{ id: 'p', type: 'pie', parts: 4, filled: 3, x: 50, y: 30, size: 24, label: 'three parts of four' }],
+    say: ['This round pizza is cut into four equal parts, and one part is shaded.', 'Now three of the four parts are shaded.'],
+  },
+  story: {
+    name: 'a sharing story',
+    first: [icon('c1', 'child', 20, 28, { label: 'Asha' }), icon('c2', 'child', 70, 28, { label: 'Ravi' }), icon('m1', 'mango', 45, 28)],
+    then: [icon('c1', 'child', 20, 28, { label: 'Asha' }), icon('c2', 'child', 70, 28, { label: 'Ravi' }), icon('m1', 'mango', 25, 28), { id: 'ar', type: 'arrow', x: 40, y: 18, toX: 60, toY: 18, label: 'shares' }],
+    say: ['Asha has one mango and Ravi has none.', 'Asha shares, and each friend gets a fair turn.'],
+  },
+  steps: {
+    name: 'one small step at a time',
+    first: [{ id: 't1', type: 'text', text: 'Step 1: look', x: 50, y: 15, size: 9 }],
+    then: [{ id: 't1', type: 'text', text: 'Step 1: look', x: 50, y: 15, size: 9 }, { id: 't2', type: 'text', text: 'Step 2: think', x: 50, y: 30, size: 9 }, { id: 'ar', type: 'arrow', x: 50, y: 18, toX: 50, toY: 26 }],
+    say: ['We take it in one small step. First we look.', 'Then we think about what we saw.'],
+  },
+};
+
+function adaptiveLesson(prompt: string): string[] {
+  const tried = [...prompt.matchAll(/^- .*\[(\w+)\], drawn with:/gm)].map((m) => m[1]);
+  const method = Object.keys(MOCK_METHODS).find((m) => !tried.includes(m)) ?? 'steps';
+  const plan = MOCK_METHODS[method];
+  const intent = /What the child is asking: (.*)/.exec(prompt)?.[1] ?? '';
+  const chose = /The child chose: (.*) \(wrong\)/.exec(prompt)?.[1];
+  const opening = chose ? `You chose ${chose}, which is an easy slip: you may have counted the same one twice. That part did not come across, so let us look at it another way.` : plan.say[0];
+  return [
+    JSON.stringify({ title: `Adaptive lesson (${method})`, strategy: { name: plan.name, method, why: intent.includes('did not understand') ? 'The first way did not work, so this is a new one.' : 'This suits the question.' } }),
+    JSON.stringify({ say: opening, actions: [{ do: 'show', id: 'scene', visual: { kind: 'stage', title: plan.name, objects: plan.first } }] }),
+    JSON.stringify({
+      say: plan.say[1], actions: [{ do: 'stage', target: 'scene', objects: plan.then, focus: [String(plan.then[plan.then.length - 1].id)] }],
+      // A check question; after a wrong answer it is a simpler one.
+      check: chose ? { question: 'Is the last picture one more than the one before?', choices: ['Yes', 'No'], answerIndex: 0 } : { question: 'How many are there in all now?', choices: ['four', 'five', 'six'], answerIndex: 1, hint: 'Count them again.' },
+    }),
+  ];
 }
 
 /** Five obviously made-up questions on the topics asked for. */

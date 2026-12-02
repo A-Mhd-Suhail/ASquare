@@ -1,5 +1,5 @@
 import type { IconName } from './icons';
-import type { Step, Visual } from './schema';
+import type { StageObject, Step, Visual } from './schema';
 
 /** One element on a board section, as it looks after some number of steps. */
 export interface BoardElement {
@@ -13,6 +13,8 @@ export interface BoardElement {
   labels: { text: string; step: number }[];
   /** Highlight applied by the most recent step that touched it. */
   highlight: { part?: string; step: number } | null;
+  /** For a stage: how it looked after each step that gave it, oldest first. */
+  frames?: { step: number; objects: StageObject[]; focus: string[] }[];
 }
 
 /**
@@ -27,13 +29,18 @@ export function boardAt(steps: Step[], cursor: number): BoardElement[] {
     for (const action of steps[index].actions) {
       if (action.do === 'show') {
         if (!elements.has(action.id)) {
-          elements.set(action.id, { id: action.id, visual: action.visual, bornAt: index, additions: [], removals: [], jumps: [], labels: [], highlight: null });
+          elements.set(action.id, {
+            id: action.id, visual: action.visual, bornAt: index, additions: [], removals: [], jumps: [], labels: [], highlight: null,
+            ...(action.visual.kind === 'stage' ? { frames: [{ step: index, objects: action.visual.objects, focus: action.visual.focus }] } : {}),
+          });
         }
         continue;
       }
       const element = elements.get(action.target);
       if (!element) continue;
-      if (action.do === 'add' && element.visual.kind === 'objects') {
+      if (action.do === 'stage') {
+        element.frames?.push({ step: index, objects: action.objects, focus: action.focus });
+      } else if (action.do === 'add' && element.visual.kind === 'objects') {
         element.additions.push({ count: action.count, object: action.object ?? element.visual.object, step: index });
       } else if (action.do === 'remove') {
         element.removals.push({ count: action.count, step: index });
@@ -53,6 +60,9 @@ export function boardAt(steps: Step[], cursor: number): BoardElement[] {
 export function describeBoard(steps: Step[], cursor: number): string {
   return boardAt(steps, cursor)
     .map((element) => {
+      const now = element.frames?.at(-1);
+      // A stage is described by what is on it now, so a doubt about "that" can be answered.
+      if (now) return `${element.id}: stage with ${now.objects.map((o) => `${o.id} (${o.type}${o.label ? ` "${o.label}"` : ''})`).join(', ')}`.slice(0, 400);
       const { kind, ...rest } = element.visual;
       const extra = element.additions.length ? ` +${element.additions.map((a) => a.count).join('+')}` : '';
       return `${element.id}: ${kind} ${JSON.stringify(rest).slice(0, 120)}${extra}`;

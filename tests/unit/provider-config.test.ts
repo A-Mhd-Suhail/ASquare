@@ -11,13 +11,13 @@ describe('choosing the AI provider', () => {
     expect(readConfig({}).ai).toMatchObject({ requested: 'groq', provider: null, missing: ['GROQ_API_KEY'] });
     expect(readConfig({ AI_PRIMARY_PROVIDER: 'none' }).ai).toMatchObject({ provider: null, missing: ['AI_PRIMARY_PROVIDER'] });
     const config = gemini({});
-    expect(config.ai).toMatchObject({ provider: null, model: 'gemini-3.8-flash', missing: ['GEMINI_API_KEY'] });
+    expect(config.ai).toMatchObject({ provider: null, model: 'gemini-3.1-flash-lite', missing: ['GEMINI_API_KEY'] });
     expect(createProvider(config)).toBeNull();
   });
 
   it('uses Gemini once its key is set, with a configurable model', () => {
     const config = gemini({ GEMINI_API_KEY: 'g' });
-    expect(config.ai).toMatchObject({ provider: 'gemini', model: 'gemini-3.8-flash', effort: 'low' });
+    expect(config.ai).toMatchObject({ provider: 'gemini', model: 'gemini-3.1-flash-lite', effort: 'low' });
     expect(createProvider(config)?.id).toBe('gemini');
     expect(gemini({ GEMINI_API_KEY: 'g', GEMINI_MODEL: 'gemini-3.6-flash', AI_EFFORT: 'medium' }).ai).toMatchObject({ model: 'gemini-3.6-flash', effort: 'medium' });
   });

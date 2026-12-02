@@ -23,7 +23,7 @@ describe('Gemini, when chosen', () => {
     expect(config.gemini).toEqual({
       childUseApproved: false,
       models: {
-        teaching: 'gemini-3.8-flash', stt: 'gemini-3.5-transcribe',
+        teaching: 'gemini-3.1-flash-lite', teachingFallback: 'gemini-3.5-flash-lite', stt: 'gemini-3.5-transcribe',
         sttLive: 'gemini-3.5-transcribe-live', tts: 'gemini-3.8-flash-lite-tts',
       },
     });
@@ -50,7 +50,7 @@ describe('Gemini, when chosen', () => {
   it('opens all three tasks only with the switch, the record and both approvals', () => {
     const config = readConfig(permitted);
     expect(config.gemini.childUseApproved).toBe(true);
-    expect(config.ai).toMatchObject({ provider: 'gemini', model: 'gemini-3.8-flash' });
+    expect(config.ai).toMatchObject({ provider: 'gemini', model: 'gemini-3.1-flash-lite' });
     expect(config.stt).toMatchObject({ provider: 'gemini', model: 'gemini-3.5-transcribe' });
     expect(config.tts).toMatchObject({ provider: 'gemini', model: 'gemini-3.8-flash-lite-tts', voice: 'Kore' });
   });
@@ -107,5 +107,19 @@ describe('Claude is kept and switched off', () => {
     const backup = { AI_BACKUP_ENABLED: 'true', ANTHROPIC_API_KEY: 'a', ...approve('anthropic') };
     expect(createBackupProvider(readConfig(backup))).toBeNull();
     expect(createBackupProvider(readConfig({ ...backup, ANTHROPIC_ENABLED: 'true' }))?.id).toBe('anthropic');
+  });
+});
+
+describe('Gemini on the free plan', () => {
+  it('stays off for children even with every approval, until the flag is removed', () => {
+    expect(readConfig({ ...permitted }).ai.provider).toBe('gemini');
+    expect(readConfig({ ...permitted, GEMINI_FREE_PLAN: 'true' }).ai.provider).toBeNull();
+  });
+});
+
+describe('Gemini free-tier-only allowlist', () => {
+  it('blocks a model whose free tier is not verified, and allows the verified defaults', () => {
+    expect(readConfig({ ...permitted, GEMINI_FREE_TIER_ONLY: 'true' }).ai.provider).toBe('gemini');
+    expect(readConfig({ ...permitted, GEMINI_FREE_TIER_ONLY: 'true', GEMINI_TEACHING_MODEL: 'gemini-9-ultra' }).ai.provider).toBeNull();
   });
 });

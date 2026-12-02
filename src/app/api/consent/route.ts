@@ -3,6 +3,7 @@ import { VENDORS, type Vendor } from '@/lib/providers/policy';
 import { clientKey, codeMatches, sameOrigin, supabaseUserId } from '@/lib/server/auth';
 import { needsConsent, NOTICE_VERSION, PURPOSES, type ConsentRecord, type Purpose } from '@/lib/server/consent';
 import { json, runtime } from '@/lib/server/runtime';
+import { availableTeachers, TEACHERS, type TeacherId } from '@/lib/server/teacher';
 import type { AppConfig } from '@/lib/server/config';
 
 export const dynamic = 'force-dynamic';
@@ -19,16 +20,19 @@ const DATA: Record<Purpose, string> = {
 const WHAT: Record<Purpose, string> = { teaching: 'AI teacher', speech_to_text: 'Voice questions', text_to_speech: 'Cloud voice', tests: 'AI tests', materials: 'Uploaded books', written_work: 'AI reading of written work' };
 
 /** What is switched on now and would receive a child's data. */
-function services(config: AppConfig) {
+function services(config: AppConfig, teacher?: TeacherId) {
   const found: { purpose: Purpose; vendors: { id: string; baseURL?: string }[] }[] = [];
   const add = (purpose: Purpose, list: ({ id: string; baseURL?: string } | null)[]) => {
     const vendors = list.filter((v): v is { id: string; baseURL?: string } => v !== null && needsConsent(v.id, v.baseURL));
     if (vendors.length) found.push({ purpose, vendors });
   };
-  const teachers = [
-    config.ai.provider ? { id: config.ai.provider, baseURL: config.ai.baseURL } : null,
-    config.backup.provider ? { id: config.backup.provider, baseURL: config.backup.baseURL } : null,
-  ];
+  // A chosen teacher other than the main one receives the teaching, tests and books on its own.
+  const teachers = teacher && teacher !== config.ai.provider
+    ? [{ id: teacher, baseURL: config.teachers[teacher].baseURL }]
+    : [
+      config.ai.provider ? { id: config.ai.provider, baseURL: config.ai.baseURL } : null,
+      config.backup.provider ? { id: config.backup.provider, baseURL: config.backup.baseURL } : null,
+    ];
   add('teaching', teachers);
   add('speech_to_text', [config.stt ? { id: config.stt.provider, baseURL: config.stt.baseURL } : null]);
   add('text_to_speech', [config.tts ? { id: config.tts.provider, baseURL: config.tts.baseURL } : null]);
@@ -48,12 +52,18 @@ const codeRequired = (config: AppConfig) => Boolean(config.accessCode || config.
 
 /** The notice a parent reads, and what they have agreed to for this child. */
 export async function GET(request: Request) {
-  const studentRef = REF.safeParse(new URL(request.url).searchParams.get('studentRef'));
+  const query = new URL(request.url).searchParams;
+  const studentRef = REF.safeParse(query.get('studentRef'));
   if (!studentRef.success) return json({ error: 'The request was incomplete.' }, 400);
   const { config, consents } = runtime();
-  const items = services(config);
   const record = await consents.get(studentRef.data);
   const owner = (await supabaseUserId(config, request)) ?? undefined;
+  // Which AI teacher is shown: the one asked about, else the one saved for this student, else the main one.
+  const available = availableTeachers(config);
+  const asked = TEACHERS.find((id) => id === query.get('teacher'));
+  const saved = TEACHERS.find((id) => record?.purposes.teaching?.split('+').includes(id));
+  const current = [asked, saved, config.ai.provider as TeacherId | null].find((id): id is TeacherId => Boolean(id) && available.includes(id as TeacherId)) ?? available[0];
+  const items = services(config, current);
   const granted: Purpose[] = [];
   // Given before, but not for what is sent or who receives it now.
   const stale: Purpose[] = [];
@@ -64,6 +74,9 @@ export async function GET(request: Request) {
   }
   return json({
     version: NOTICE_VERSION, items, granted, stale, grantedAt: record?.grantedAt ?? null,
+    // Offered only when there is a real choice.
+    teachers: available.length > 1 ? available.map((id) => ({ id, name: VENDORS[id].name })) : [],
+    teacher: available.length > 1 ? current ?? null : null,
     codeRequired: codeRequired(config) && !owner,
     canGrant: Boolean(owner) || codeRequired(config) || !config.production,
   });
@@ -76,6 +89,7 @@ const Agreement = z.object({
   adult: z.literal(true),
   version: z.literal(NOTICE_VERSION),
   code: z.string().max(200).optional(),
+  teacher: z.enum(TEACHERS).optional(),
 });
 
 export async function POST(request: Request) {
@@ -83,7 +97,8 @@ export async function POST(request: Request) {
   const parsed = Agreement.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: 'Read the current notice, choose what to allow, and confirm you are the child’s parent or guardian and 18 or older.' }, 400);
   const { config, consents, attempts } = runtime();
-  const { studentRef, purposes, relationship, code } = parsed.data;
+  const { studentRef, purposes, relationship, code, teacher } = parsed.data;
+  if (teacher && !availableTeachers(runtime().config).includes(teacher)) return json({ error: 'That AI teacher is not set up and approved on this site.' }, 400);
 
   const owner = (await supabaseUserId(config, request)) ?? undefined;
   let method: ConsentRecord['method'];
@@ -99,7 +114,7 @@ export async function POST(request: Request) {
 
   const current = await consents.get(studentRef);
   if (current?.owner && current.owner !== owner) return json({ error: 'Permission for this learner belongs to another account.' }, 403);
-  const chosen = services(config).filter((s) => purposes.includes(s.purpose));
+  const chosen = services(config, teacher).filter((s) => purposes.includes(s.purpose));
   if (!chosen.length) return json({ error: 'Nothing chosen here is switched on.' }, 400);
   const record = await consents.grant({ studentRef, relationship, method, owner, purposes: Object.fromEntries(chosen.map((s) => [s.purpose, s.vendor])) });
   return json({ ok: true, grantedAt: record.grantedAt });

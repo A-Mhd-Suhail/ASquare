@@ -96,3 +96,12 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-he
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
+
+/* Particles on a teaching stage: ambient motion that is switched off for anyone who asks for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage-jiggle { animation: stage-shake 0.18s ease-in-out infinite alternate; }
+  .stage-drift { animation: stage-wander 1.6s ease-in-out infinite alternate; }
+  .stage-fast { animation: stage-shake 0.08s linear infinite alternate; }
+}
+@keyframes stage-shake { from { transform: translate(-1.5px, 1px); } to { transform: translate(1.5px, -1px); } }
+@keyframes stage-wander { from { transform: translate(-7px, 3px); } to { transform: translate(7px, -4px); } }

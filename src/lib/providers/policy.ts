@@ -80,6 +80,9 @@ function recordedForChildren(env: Env, onKey: string, recordKey: string): boolea
   return isOn(env, onKey) && (value(env, recordKey)?.length ?? 0) >= 12;
 }
 
+/** Gemini models whose free tier is listed on Google's pricing page (3 December 2026). Anything else is treated as possibly paid. */
+export const FREE_TIER_MODELS = new Set(['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash']);
+
 /** Providers kept for later use. Each needs its own switch as well as the approvals. */
 const SWITCHES: Partial<Record<Vendor, string>> = { azure: 'AZURE_SPEECH_ENABLED', anthropic: 'ANTHROPIC_ENABLED' };
 
@@ -130,6 +133,16 @@ export function blockers(vendor: Vendor, env: Env, baseURL?: string): string[] {
     if (vendor === 'groq' && !groqHolderIsAdult(env)) {
       reasons.push('Groq requires the account holder to be 18 or older. It stays off until that person confirms it (GROQ_ACCOUNT_HOLDER_ADULT).');
     }
+  }
+  if (actual === 'gemini' && isOn(env, 'GEMINI_FREE_TIER_ONLY')) {
+    // Fail closed: only models whose free tier Google's pricing page lists (checked 3 December 2026) may teach.
+    const teaching = [value(env, 'GEMINI_TEACHING_MODEL') ?? value(env, 'GEMINI_MODEL') ?? 'gemini-3.1-flash-lite', value(env, 'GEMINI_TEACHING_FALLBACK_MODEL') ?? 'gemini-3.5-flash-lite']
+      .filter((m) => m !== 'none');
+    const unverified = teaching.filter((m) => !FREE_TIER_MODELS.has(m));
+    if (unverified.length) reasons.push(`GEMINI_FREE_TIER_ONLY is on and ${unverified.join(', ')} is not a model whose free tier is verified, so Gemini stays off rather than risk a charge.`);
+  }
+  if (actual === 'gemini' && isOn(env, 'GEMINI_FREE_PLAN')) {
+    reasons.push('Gemini is on Google’s free plan (GEMINI_FREE_PLAN=true). Google may use free-plan content to improve its products, so no child’s words are sent. Move the Google project to paid billing, then remove GEMINI_FREE_PLAN.');
   }
   if (actual === 'gemini' && !geminiChildUseApproved(env)) {
     reasons.push('Google’s Gemini API terms do not allow use by or for under-18s. It stays off until GEMINI_CHILD_APP_APPROVED=true and GEMINI_CHILD_USE_PERMISSION records Google’s written permission or the updated terms (a reference and date, not just “yes”).');

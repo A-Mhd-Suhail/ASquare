@@ -7,7 +7,8 @@ import { AIError, type AIProvider } from '../ai/types';
 import { mayUsePaidServices, clientKey } from './auth';
 import { CONSENT_NEEDED, permission } from './consent-guard';
 import type { Purpose } from './consent';
-import { backupProvider, provider as mainProvider, reportProblem, runtime } from './runtime';
+import { reportProblem, runtime } from './runtime';
+import { teacherFor } from './teacher';
 import { nextPacificMidnight } from './ledger';
 
 export type TaskResult =
@@ -28,8 +29,11 @@ const MESSAGES: Partial<Record<AIError['kind'], TaskResult>> = {
 export async function runTask(request: Request, input: {
   purposes: Purpose[]; studentRef: string; sessionRef: string; system: string; prompt: string; maxTokens: number;
 }): Promise<TaskResult> {
-  const { config, ledger, slots } = runtime();
-  const main = mainProvider();
+  const { ledger, slots } = runtime();
+  // The teacher this student's parent chose.
+  const teacher = await teacherFor(request, input.studentRef);
+  const { config } = teacher;
+  const main = teacher.provider;
   if (!main) return refused(503, 'ai_not_configured', 'This needs the AI teacher, which is not set up. A grown-up can check the Parent area.');
   if (!(await mayUsePaidServices(config, request))) return refused(403, 'access_required', 'A grown-up needs to unlock the AI teacher in the Parent area.');
 
@@ -56,7 +60,7 @@ export async function runTask(request: Request, input: {
     let model = main.model;
     let ok = false;
     try {
-      const backup = backupProvider();
+      const backup = teacher.backup;
       // The second model stands in for an outage only, never to get round a limit.
       const order = backup ? [main, backup] : [main];
       let failure: AIError = new AIError('unavailable', 'No answer.');

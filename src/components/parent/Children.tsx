@@ -20,6 +20,7 @@ function PermissionLine({ child, onOpen }: { child: Profile; onOpen(): void }) {
     <p className="flex flex-wrap items-center gap-2" data-testid="child-permission">
       <span>AI and cloud services:</span>
       {notice ? <OverallBadge state={overallState(notice.items.map((i) => i.purpose), notice)} /> : <ItemBadge purpose="all" state={failed ? 'error' : 'pending'} />}
+      {notice && notice.teachers.length > 1 && notice.granted.includes('teaching') && <span data-testid="child-teacher">AI teacher: <strong>{notice.teachers.find((t) => t.id === notice.teacher)?.name}</strong>.</span>}
       {failed && <button type="button" className="link" onClick={() => void load()}>Check again</button>}
       <button type="button" className="link" onClick={onOpen}>Change permissions</button>
     </p>

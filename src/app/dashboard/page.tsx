@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { suggestions } from '@/components/classroom/Classroom';
 import { SessionList } from '@/components/ui/SessionList';
+import { TeacherVoice } from '@/components/classroom/TeacherVoice';
 import { LearnerPage } from '@/components/ui/SiteHeader';
 import { useLearner } from '@/lib/client/learner';
 import { useLearningData } from '@/lib/client/useLearningData';
@@ -15,7 +16,7 @@ import { GRADES } from '@/lib/grades';
 
 function Dashboard() {
   const router = useRouter();
-  const { profile } = useLearner();
+  const { profile, save } = useLearner();
   const { sessions, progress, loading, failed, reload } = useLearningData();
   const [question, setQuestion] = useState('');
   const { data: records } = useStudentData(profile?.id);
@@ -75,6 +76,11 @@ function Dashboard() {
           <Link href={`/classroom?session=${unfinished.id}`} className="btn btn-sun">Continue lesson</Link>
         </section>
       )}
+
+      <details className="panel" data-testid="dashboard-voice">
+        <summary className="cursor-pointer text-lg font-bold">Teacher voice{profile.voice ? '' : ' (not chosen yet)'}</summary>
+        <div className="mt-3"><TeacherVoice profile={profile} onChoose={(id) => void save({ ...profile, voice: id })} /></div>
+      </details>
 
       <section aria-labelledby="books" className="panel flex flex-wrap items-center gap-4 !border-dashed">
         <div className="min-w-0 flex-1">

@@ -1,9 +1,9 @@
-/** What the app offers: English, Tamil and Telugu, Classes 1 to 5, with answers heard in the chosen language. */
+/** What the app offers: English, Tamil and Telugu, Pre-KG to Class 5, with answers heard in the chosen language. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AIProvider } from '@/lib/ai/types';
 import { Director } from '@/lib/classroom/director';
 import type { PlaybackHandle } from '@/lib/classroom/ports';
-import { asClass, CLASS_IDS } from '@/lib/grades';
+import { asClass, CLASS_IDS, GRADES } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS } from '@/lib/languages';
 import { readConfig } from '@/lib/server/config';
 import { MemoryLedgerStorage, UsageLedger } from '@/lib/server/ledger';
@@ -31,15 +31,15 @@ describe('three languages', () => {
   });
 });
 
-describe('Classes 1 to 5', () => {
-  it('offers five classes and treats an earlier class as Class 1', () => {
-    expect(CLASS_IDS).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
-    expect([asClass('prek'), asClass('ukg'), asClass('c4'), asClass('nonsense')]).toEqual(['c1', 'c1', 'c4', 'c1']);
-    expect(request({ grade: 'lkg' }).grade).toBe('c1');
+describe('Pre-KG to Class 5', () => {
+  it('offers eight classes, keeps each as itself, and treats anything else as Class 1', () => {
+    expect(CLASS_IDS).toEqual(['prek', 'lkg', 'ukg', 'c1', 'c2', 'c3', 'c4', 'c5']);
+    expect([asClass('prek'), asClass('ukg'), asClass('c4'), asClass('nonsense')]).toEqual(['prek', 'ukg', 'c4', 'c1']);
+    expect(request({ grade: 'lkg' }).grade).toBe('lkg');
   });
 
   it.each(CLASS_IDS)('tells the teacher the level of %s', (grade) => {
-    expect(buildUserPrompt(request({ grade }))).toContain(`Class: Class ${grade.slice(1)}`);
+    expect(buildUserPrompt(request({ grade }))).toContain(`Class: ${GRADES[grade].label} (age ${GRADES[grade].typicalAge})`);
   });
 });
 

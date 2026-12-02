@@ -8,6 +8,7 @@ import type { AppConfig } from '../server/config';
 import { findTopic } from '../curriculum';
 import { isUnrelated, offTopicReply, outputProblem, stepProblem, topicApproved } from './guard';
 import { isVagueDoubt, understand } from './intent';
+import { isFollowUp } from './pedagogy';
 import { JsonObjectStream } from './json-stream';
 import { buildUserPrompt, systemPrompt } from './prompt';
 import type { ErrorCode, TeachEvent, TeachRequest } from './protocol';
@@ -58,8 +59,11 @@ const BUSY_MESSAGE = 'Lots of questions right now! Wait a minute and ask again.'
 const quotaError = () => fail('quota_exhausted', QUOTA_MESSAGE, false);
 const busyError = () => fail('rate_limited', BUSY_MESSAGE, true);
 
+const SERVICE_NAMES: Record<string, string> = { gemini: 'Google Gemini', groq: 'Groq', anthropic: 'Claude' };
+
 /** What a child is told. Technical detail goes to the server log and the parent area. */
-function studentError(error: AIError): TeachEvent {
+function studentError(error: AIError, service?: string): TeachEvent {
+  const name = (service && SERVICE_NAMES[service]) || 'The AI teacher';
   switch (error.kind) {
     case 'quota_exhausted': return quotaError();
     case 'rate_limited': return busyError();
@@ -67,7 +71,8 @@ function studentError(error: AIError): TeachEvent {
     case 'refusal': return fail('ai_unavailable', 'The teacher cannot answer that one. Try asking about your lesson in another way.', false);
     case 'auth': case 'bad_request': case 'model_unavailable':
       return fail('ai_setup', 'The AI teacher is not set up correctly. A grown-up should check the Parent area.', false);
-    default: return fail('ai_unavailable', 'The AI teacher is not reachable right now. Please try again in a moment.', true);
+    // Said plainly: the service is busy or down, which is not the child's doing and not a fault in the lesson.
+    default: return fail('ai_unavailable', service ? `${name} is very busy right now, so it could not answer. Wait a minute and press Try again. A grown-up can also choose another AI teacher for you in the Parent area.` : 'The AI teacher is not reachable right now. Please try again in a moment.', true);
   }
 }
 
@@ -85,6 +90,8 @@ function replyKey(request: TeachRequest, identity: string): string {
   return createHash('sha256').update(JSON.stringify([
     identity, request.studentRef, request.grade, request.language, request.mode, tidy(request.message), request.topicId ?? '',
     request.lesson?.title ?? '', request.lesson?.currentNarration ?? '', request.subjects ?? [], request.material ?? '',
+    // Asking again after "I don't understand" must not be served the explanation that did not work.
+    request.teaching ? [request.teaching.intent, request.teaching.attempt, request.teaching.tried.map((t) => `${t.name}|${t.method ?? ''}`)] : '',
   ])).digest('hex');
 }
 
@@ -120,7 +127,9 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
   // lessons and questions are English, so other languages go to the AI as well.
   const english = request.language === 'en';
   // A question about an uploaded page can only be answered by the AI, which is given the page.
-  const preferAI = deps.provider !== null && (!english || Boolean(request.material) || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
+  // A follow-up ("another example", "I don't understand") is taught by the AI as well: a built-in lesson would only repeat itself.
+  const followUp = Boolean(request.teaching && isFollowUp(request.teaching.intent));
+  const preferAI = deps.provider !== null && (!english || Boolean(request.material) || followUp || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
 
   if (intent.kind === 'builtin' && !preferAI && !request.material) {
     yield* builtin(intent.lesson, request.language);
@@ -232,9 +241,9 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
     let retries = 0;
     let unreadable = 0;
     const show = (event: TeachEvent) => { shown.push(event); return event; };
-    const meta = (title: string) => {
+    const meta = (title: string, strategy?: unknown) => {
       titled = true;
-      return show({ type: 'meta', source: 'ai', title: title.slice(0, 90), model: provider.model });
+      return show({ type: 'meta', source: 'ai', title: title.slice(0, 90), model: provider.model, strategy: readStrategy(strategy) });
     };
 
     try {
@@ -293,7 +302,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
                 continue;
               }
               if (!('say' in value)) {
-                if (typeof value.title === 'string' && !titled) { if (!outputProblem(value.title)) yield meta(value.title); continue; }
+                if (typeof value.title === 'string' && !titled) { if (!outputProblem(value.title)) yield meta(value.title, value.strategy); continue; }
                 if (typeof value.clarify === 'string' && steps === 0) {
                   const options = Array.isArray(value.options) ? value.options.filter((o): o is string => typeof o === 'string').slice(0, 4) : [];
                   const problem = [value.clarify, ...options].map(outputProblem).find(Boolean);
@@ -401,7 +410,7 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
           }
         }
         if (['auth', 'bad_request', 'model_unavailable', 'quota_exhausted'].includes(error.kind)) deps.onProblem?.(error.message);
-        reply = studentError(error);
+        reply = studentError(error, provider.id);
       } else {
         console.error('Teaching engine error:', error);
         reply = fail('internal', 'Something went wrong while preparing the answer. Please try again.', true);
@@ -418,6 +427,15 @@ export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGene
     turn?.();
     release(settled);
   }
+}
+
+/** The teacher's own note of how it chose to teach, kept only if it is plain, short text. */
+function readStrategy(raw: unknown): Extract<TeachEvent, { type: 'meta' }>['strategy'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { name, method, why } = raw as Record<string, unknown>;
+  const text = (value: unknown, max: number) => (typeof value === 'string' && value.trim() && !outputProblem(value) ? value.trim().slice(0, max) : undefined);
+  const named = text(name, 60);
+  return named ? { name: named, method: text(method, 30) ?? 'unspecified', why: text(why, 160) } : undefined;
 }
 
 /** Earlier questions and board text travel with a doubt, so they are cleaned too. */

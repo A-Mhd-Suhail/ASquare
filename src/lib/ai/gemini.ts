@@ -82,7 +82,7 @@ export class GeminiProvider implements AIProvider {
     const waitSeconds = header > 0 ? header : asked > 0 ? asked : undefined;
     // Newer responses carry the reason in `code`; older ones in `status` and `details`.
     const code = typeof details.code === 'string' ? details.code : undefined;
-    const reasons = [details.status, ...extra.map((d) => d.reason), ...extra.flatMap((d) => d.violations ?? []).map((v) => v.quotaId)].filter(Boolean).join(' ');
+    const reasons = [details.status, ...extra.map((d) => d.reason), ...extra.flatMap((d) => d.violations ?? []).flatMap((v) => [v.quotaId, v.quotaMetric, v.quotaValue ? `limit ${v.quotaValue}` : undefined])].filter(Boolean).join(' ');
     return this.failure(thrown?.status, code, `${details.message ?? thrown?.message ?? ''} ${reasons}`.trim(), waitSeconds === undefined ? undefined : waitSeconds * 1000);
   }
 
@@ -93,10 +93,12 @@ export class GeminiProvider implements AIProvider {
   private failure(status?: number, code?: string, detail = '', retryAfterMs?: number): AIError {
     const label = code ?? (status ? `HTTP ${status}` : 'no response');
     if (code === 'quota_exceeded' || status === 402 || (status === 429 && /per ?day|daily/i.test(detail))) {
-      return new AIError('quota_exhausted', `Gemini's daily quota for this project is used up (${label}).`);
+      // Which quota it was (metric, id, limit) is kept in the server log so the cause can be read later. Never the key.
+      const which = detail.replaceAll(this.options.apiKey, '[key]').replace(/\s+/g, ' ').slice(0, 300);
+      return new AIError('quota_exhausted', `Gemini's daily quota for this project is used up (${label}). ${which}`.trim());
     }
     if (status === 429 || code === 'rate_limit_exceeded' || code === 'too_many_requests') {
-      return new AIError('rate_limited', `Gemini is limiting requests (${label}).`, { retryAfterMs });
+      return new AIError('rate_limited', `Gemini is limiting requests (${label}). ${detail.replaceAll(this.options.apiKey, '[key]').replace(/\s+/g, ' ').slice(0, 300)}`.trim(), { retryAfterMs });
     }
     if (code && BLOCKED.has(code)) return new AIError('refusal', `Gemini's safety filter blocked this (${code}).`);
     if (status === 404 || code === 'model_not_found' || code === 'not_found') {
@@ -117,7 +119,7 @@ interface ErrorBody {
   code?: unknown;
   status?: string;
   message?: string;
-  details?: { reason?: string; retryDelay?: string; violations?: { quotaId?: string }[] }[];
+  details?: { reason?: string; retryDelay?: string; violations?: { quotaId?: string; quotaMetric?: string; quotaValue?: string }[] }[];
 }
 
 /** Finds the `error` object in a response body, given as text or already parsed, alone or in a list. */

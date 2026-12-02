@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { useDeviceVoices } from '@/lib/client/useDeviceVoices';
 import type { ServerStatus } from '@/lib/client/status';
 import { readSettings, writeSettings, type DeviceSettings } from '@/lib/client/settings';
 import { browserSpeechSupported, browserNarrator } from '@/lib/speech/narrators';
@@ -20,20 +21,6 @@ const NAMES: Record<string, string> = {
 const GREETING = { en: 'Namaste! I am Nebula, your teacher.', ta: 'வணக்கம்! நான் நெபுலா, உங்கள் ஆசிரியர்.', te: 'నమస్తే! నేను నెబ్యులాను, మీ టీచర్‌ను.' };
 
 const subscribe = () => () => undefined;
-
-/** The voices this device offers. Some browsers list them a moment after the page opens. */
-function useDeviceVoices(): SpeechSynthesisVoice[] {
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  useEffect(() => {
-    if (!browserSpeechSupported()) return;
-    const synth = window.speechSynthesis;
-    const read = () => setVoices(synth.getVoices());
-    read();
-    synth.addEventListener?.('voiceschanged', read);
-    return () => synth.removeEventListener?.('voiceschanged', read);
-  }, []);
-  return voices;
-}
 
 export function Voice({ status }: { status: ServerStatus }) {
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);

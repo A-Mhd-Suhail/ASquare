@@ -59,6 +59,8 @@ function animateNodes(nodes: Element[]): gsap.core.Timeline {
     else if (kind === 'count') timeline.from(node, { scale: 0, opacity: 0, transformOrigin: '50% 50%', duration: 0.28, ease: 'back.out(2.5)' });
     // Several travel together, each setting off a moment after the one before.
     else if (kind === 'move') timeline.from(node, { x: Number(data.dx), y: Number(data.dy), opacity: 0, duration: 0.7, ease: 'power2.out' }, timeline.duration() > 0.5 ? '-=0.5' : undefined);
+    // Something already on the board travels to its new place.
+    else if (kind === 'glide') timeline.from(node, { x: Number(data.dx), y: Number(data.dy), duration: 0.9, ease: 'power2.inOut' }, timeline.duration() > 0.5 ? '-=0.6' : undefined);
     else if (kind === 'grow') timeline.from(node, { scale: 0, svgOrigin: data.origin, duration: 0.8, ease: 'power2.out' }, '-=0.1');
     else if (kind === 'turn') timeline.from(node, { rotation: Number(data.turn), opacity: 0, svgOrigin: data.origin, duration: 1, ease: 'power1.inOut' }, '-=0.1');
     else if (kind === 'fade') timeline.from(node, { opacity: 0, duration: 0.3 }, '-=0.1');

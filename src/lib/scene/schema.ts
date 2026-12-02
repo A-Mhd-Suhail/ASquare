@@ -19,7 +19,27 @@ const int = (min: number, max: number) => z.number().int().min(min).max(max);
 const text = (max: number) => z.string().trim().min(1).max(max);
 const elementId = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,31}$/);
 
+/**
+ * A stage is a picture the teacher builds from pieces: a 100 wide, 60 high space holding up to
+ * 24 objects. Each step may give the whole stage again with some objects moved, added, changed
+ * or taken away; the board animates between the two, so the model describes the scene, not the motion.
+ */
+const stageBase = { id: elementId, x: z.number().min(0).max(100), y: z.number().min(0).max(60), size: z.number().min(4).max(40).optional(), color: z.enum(CHALK_COLORS).optional(), label: text(24).optional() };
+export const StageObjectSchema = z.discriminatedUnion('type', [
+  z.object({ ...stageBase, type: z.literal('icon'), icon }),
+  z.object({ ...stageBase, type: z.literal('shape'), shape: z.enum(SHAPES) }),
+  z.object({ ...stageBase, type: z.literal('pie'), parts: int(1, 12), filled: int(0, 12) }).refine((o) => o.filled <= o.parts, 'filled is more than parts'),
+  z.object({ ...stageBase, type: z.literal('bar'), parts: int(1, 12), filled: int(0, 12) }).refine((o) => o.filled <= o.parts, 'filled is more than parts'),
+  z.object({ ...stageBase, type: z.literal('dots'), count: int(1, 40), motion: z.enum(['still', 'jiggle', 'drift', 'fast']).default('still') }),
+  z.object({ ...stageBase, type: z.literal('text'), text: text(40) }),
+  z.object({ ...stageBase, type: z.literal('arrow'), toX: z.number().min(0).max(100), toY: z.number().min(0).max(60) }),
+  z.object({ ...stageBase, type: z.literal('box'), w: z.number().min(6).max(100), h: z.number().min(6).max(60) }),
+]);
+export type StageObject = z.infer<typeof StageObjectSchema>;
+const stageObjects = z.array(StageObjectSchema).min(1).max(24).refine((list) => new Set(list.map((o) => o.id)).size === list.length, 'object ids must be different');
+
 export const VisualSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('stage'), title: text(40).optional(), objects: stageObjects, focus: z.array(elementId).max(8).default([]) }),
   z.object({ kind: z.literal('letter'), letter: z.string().regex(/^[A-Za-z]$/), case: z.enum(['upper', 'lower', 'both']).default('both'), trace: z.boolean().default(true) }),
   z.object({ kind: z.literal('word_picture'), word: text(16), icon }),
   z.object({ kind: z.literal('number'), value: int(0, 100000), word: text(40).optional(), trace: z.boolean().default(false) }),
@@ -65,6 +85,8 @@ export const ActionSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('highlight'), target: elementId, part: z.string().max(32).optional() }),
   z.object({ do: z.literal('jump'), target: elementId, from: int(0, 100000), to: int(0, 100000) }),
   z.object({ do: z.literal('label'), target: elementId, text: text(40) }),
+  /** The stage as it is now: every object that should be there, with new places and looks. */
+  z.object({ do: z.literal('stage'), target: elementId, objects: stageObjects, focus: z.array(elementId).max(8).default([]) }),
 ]);
 export type Action = z.infer<typeof ActionSchema>;
 

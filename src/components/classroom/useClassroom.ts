@@ -88,7 +88,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     const failed = (reason: string, missing?: string) => setSoundProblem({ reason, language: missing?.slice(0, 2) });
     const language = asLanguage(profile.language);
     director.setLanguage(language);
-    const device = () => browserNarrator(rate, failed, { language, allowRemote: browserCloud, voiceName: settings.voices?.[languageTag(language)] });
+    const device = () => browserNarrator(rate, failed, { language, allowRemote: browserCloud, voiceName: settings.voices?.[languageTag(language)], teacherVoice: profile.voice });
     let narrator: Narrator;
     if (muted) narrator = new CaptionNarrator(rate);
     else if (settings.narrator === 'server' && serverTts) {
@@ -98,7 +98,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
       });
     } else narrator = device();
     director.setNarrator(narrator);
-  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, serverTts, browserCloud, ttsLanguages, settings.narrator, settings.voices]);
+  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, profile.voice, serverTts, browserCloud, ttsLanguages, settings.narrator, settings.voices]);
 
   const save = useCallback(async () => {
     const snapshot: Snapshot = director.snapshot();

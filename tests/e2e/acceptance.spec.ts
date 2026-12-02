@@ -191,8 +191,8 @@ test('9. Two students stay completely separate, even in two tabs of one browser'
   await expect(second.locator('[data-kind="shape"]')).toHaveCount(0);
 
   const mine = (id: string) => requests.filter((r) => r.studentRef === id);
-  // A Pre-KG to UKG profile is sent as Class 1.
-  expect(mine(asha.id).map((r) => r.grade)).toEqual(['c1', 'c1']);
+  // Each student is taught at their own class, early years included.
+  expect(mine(asha.id).map((r) => r.grade)).toEqual(['lkg', 'lkg']);
   expect(mine(ravi.id).map((r) => r.grade)).toEqual(['c4']);
   expect(mine(ravi.id)[0].history).toEqual([]);
 

@@ -16,6 +16,8 @@ export interface Profile {
   voiceInput: boolean;
   /** A parent or guardian allowed the camera for checking written work. */
   camera?: boolean;
+  /** Which of the teacher's three voices this student chose. Automatic when absent. */
+  voice?: 'female_a' | 'female_b' | 'male_a';
   createdAt: string;
 }
 

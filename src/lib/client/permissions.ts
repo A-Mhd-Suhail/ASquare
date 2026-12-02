@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { authHeaders } from './supabase';
 
 export interface Notice {
@@ -12,10 +12,14 @@ export interface Notice {
   grantedAt: string | null;
   codeRequired: boolean;
   canGrant: boolean;
+  /** The AI teachers a parent can choose between. Empty when there is no choice. */
+  teachers: { id: string; name: string }[];
+  /** The one these items and ticks are about. */
+  teacher: string | null;
 }
 
-export async function readNotice(studentRef: string): Promise<Notice> {
-  const response = await fetch(`/api/consent?studentRef=${encodeURIComponent(studentRef)}`, { cache: 'no-store', headers: await authHeaders() });
+export async function readNotice(studentRef: string, teacher?: string): Promise<Notice> {
+  const response = await fetch(`/api/consent?studentRef=${encodeURIComponent(studentRef)}${teacher ? `&teacher=${encodeURIComponent(teacher)}` : ''}`, { cache: 'no-store', headers: await authHeaders() });
   if (!response.ok) throw new Error(`Permissions could not be read (${response.status}).`);
   return (await response.json()) as Notice;
 }
@@ -23,9 +27,12 @@ export async function readNotice(studentRef: string): Promise<Notice> {
 /** The saved permissions for one student, read from the server. */
 export function useNotice(studentRef: string) {
   const [found, setFound] = useState<{ ref: string; notice: Notice | null; failed: boolean }>({ ref: studentRef, notice: null, failed: false });
-  const load = useCallback(async () => {
+  /** The AI teacher the parent is looking at, kept while the permissions are read again. */
+  const looking = useRef<string | undefined>(undefined);
+  const load = useCallback(async (teacher?: string) => {
+    if (teacher) looking.current = teacher;
     try {
-      const notice = await readNotice(studentRef);
+      const notice = await readNotice(studentRef, looking.current);
       setFound({ ref: studentRef, notice, failed: false });
       return notice;
     } catch (error) {
@@ -35,7 +42,6 @@ export function useNotice(studentRef: string) {
       return null;
     }
   }, [studentRef]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the saved permissions from the server.
   useEffect(() => { void load(); }, [load]);
   const current = found.ref === studentRef ? found : { notice: null, failed: false };
   return { notice: current.notice, failed: current.failed, load };

@@ -6,8 +6,9 @@
  */
 import { findTopic } from '../curriculum';
 import type { SubjectId, Topic } from '../curriculum/types';
-import { isGradeId, type GradeId } from '../grades';
+import { CLASS_IDS, isGradeId, type GradeId } from '../grades';
 import type { Step, VisualKind } from '../scene/schema';
+import { wordsToDigits } from '../scene/math';
 import { STYLES, styleById } from './catalog';
 import type { Area, Card, Params, Style } from './types';
 
@@ -122,11 +123,28 @@ export function storyboard({ steps, cursor, source, ...question }: Story): Card[
   if (source === 'builtin' || source === 'safety') return [];
   const seen = steps.slice(0, cursor + 1);
   if (seen.some((step) => SAFETY.test(step.say) || step.actions.some((a) => a.do === 'show' && a.id === 'safety'))) return [];
+  // When the teacher built its own picture for this question, no prepared one is laid over it.
+  if (steps.some((step) => step.actions.some((a) => a.do === 'show' && a.visual.kind === 'stage'))) return [];
   const selected = selectStyle(question);
   const cards: Card[] = [];
   const drawn = new Set<VisualKind>();
   const covered = (style: Style) => Boolean(style.covers?.some((kind) => drawn.has(kind)));
+  // A numbered picture must agree with the numbers the teacher actually speaks. A stock example
+  // (3 + 2) laid over a lesson about 23 and 45 would contradict the narration, so it is never drawn.
+  const lessonNumbers = new Set((wordsToDigits(steps.map((step) => step.say).join(' ')).match(/\d+/g) ?? []).map(Number));
+  // Only a stock example is held to this: every number the teacher speaks must be one the picture can show.
+  const agrees = (style: Style, params: Params) => {
+    if (style.area !== 'maths' || !params.numbers || params !== style.example) return true;
+    // A stock counting example is for the early classes. Older children are shown the teacher's own numbers or nothing.
+    if (['add', 'subtract'].includes(style.id) && CLASS_IDS.indexOf(selected.grade) > CLASS_IDS.indexOf('c2')) return false;
+    if (!lessonNumbers.size) return true;
+    const [a, b = a] = params.numbers;
+    const shown = new Set([a, b, a + b, Math.abs(a - b), a * b, ...(b ? [a / b] : [])]);
+    for (let n = 0; n <= Math.max(a, b, a + b); n++) shown.add(n);
+    return [...lessonNumbers].every((n) => shown.has(n));
+  };
   const add = (style: Style, params: Params, step: number) => {
+    if (!agrees(style, params)) return undefined;
     const key = `${style.id}:${params.numbers?.join(',') ?? params.word ?? ''}`;
     if (cards.length >= MAX_CARDS || covered(style) || cards.some((c) => c.key === key)) return undefined;
     const card: Card = { key, styleId: style.id, params, bornAt: step, shown: [] };

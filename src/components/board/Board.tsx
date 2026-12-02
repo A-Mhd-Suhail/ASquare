@@ -72,10 +72,18 @@ export function Board({ tracks, activeId, animator, empty, grade }: BoardProps) 
   const active = tracks.find((t) => t.id === activeId);
   const count = active ? boardAt(active.steps, active.cursor).length : 0;
 
+  /** The section last brought into view. A new one starts at the top of the board, so a new explanation is not left half hidden below the old. */
+  const framed = useRef<string | null>(null);
   const follow = useCallback(() => {
     const box = viewport.current;
     const section = box?.querySelector<HTMLElement>('[data-section][data-active]');
     if (!box || !section) return;
+    if (framed.current !== section.dataset.section) {
+      framed.current = section.dataset.section ?? null;
+      const top = box.scrollTop + section.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
+      box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      return;
+    }
     const step = section.dataset.cursor;
     let targets = [...section.querySelectorAll(`[data-born="${step}"]`)];
     if (!targets.length) targets = [...section.querySelectorAll(`[data-hl="${step}"]`)];
