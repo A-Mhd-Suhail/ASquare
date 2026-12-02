@@ -21,7 +21,8 @@ export async function teacherFor(request: Request, studentRef: string): Promise<
   const record = await consents.get(studentRef);
   const owner = (await supabaseUserId(config, request)) ?? undefined;
   const saved = record && (!record.owner || record.owner === owner) ? record.purposes.teaching?.split('+') : undefined;
-  let chosen = TEACHERS.find((id) => saved?.includes(id) && config.teachers[id].provider !== null);
+  // The first teacher saved for the student that is set up wins, so "gemini+groq" means Gemini first, Groq as the free fallback.
+  let chosen = saved?.find((id): id is TeacherId => (TEACHERS as readonly string[]).includes(id) && config.teachers[id as TeacherId].provider !== null);
   // Gemini's free allowance is used up for today: the same child, if the parent also allowed Groq, goes to Groq.
   const groqAllowed = Boolean(saved?.includes('groq') && config.teachers.groq.provider !== null);
   if (chosen === 'gemini' && groqAllowed && (await ledger.pause(config.teachers.gemini.identity))) chosen = 'groq';

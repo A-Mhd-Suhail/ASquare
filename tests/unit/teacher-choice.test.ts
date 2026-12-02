@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as notice, POST as agree } from '@/app/api/consent/route';
 import { readConfig } from '@/lib/server/config';
 import { NOTICE_VERSION } from '@/lib/server/consent';
+import { runtime } from '@/lib/server/runtime';
 import { teacherFor } from '@/lib/server/teacher';
 
 let directory: string;
@@ -108,5 +109,30 @@ describe('which teacher answers', () => {
     start();
     await give(RAVI, 'groq');
     expect((await teacherFor(request(), RAVI)).backup).toMatchObject({ id: 'groq', model: 'openai/gpt-oss-20b' });
+  });
+});
+
+describe('when Gemini\'s free allowance is used up', () => {
+  const allowBoth = async (ref: string) => {
+    await runtime().consents.grant({ studentRef: ref, relationship: 'parent', method: 'local-development', purposes: { teaching: 'gemini+groq' } });
+  };
+  const usedUp = async () => {
+    const { config, ledger } = runtime();
+    await ledger.setPause(config.teachers.gemini.identity, new Date(Date.now() + 3_600_000), 'quota');
+  };
+
+  it('moves a child whose parent also allowed Groq over to Groq', async () => {
+    await allowBoth(ASHA);
+    expect((await teacherFor(request(), ASHA)).provider?.id).toBe('gemini');
+    await usedUp();
+    expect((await teacherFor(request(), ASHA)).provider?.id).toBe('groq');
+  });
+
+  it('keeps a Gemini-only child on Gemini, so nothing is sent to Groq without permission', async () => {
+    await give(ASHA, 'gemini');
+    await usedUp();
+    const teacher = await teacherFor(request(), ASHA);
+    expect(teacher.provider?.id).toBe('gemini');
+    expect(teacher.backup?.id).not.toBe('groq');
   });
 });
