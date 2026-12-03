@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import '@fontsource/andika/400.css';
 import '@fontsource/andika/700.css';
 import '@fontsource-variable/lexend';
+import '@fontsource-variable/fraunces/opsz.css';
 import 'katex/dist/katex.min.css';
 import './globals.css';
 import { LearnerProvider } from '@/lib/client/learner';
