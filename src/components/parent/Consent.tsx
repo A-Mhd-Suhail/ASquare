@@ -6,7 +6,7 @@ import { readSettings, writeSettings } from '@/lib/client/settings';
 import { authHeaders } from '@/lib/client/supabase';
 import type { Profile } from '@/lib/storage/types';
 import { readReports, removeReport } from '@/lib/storage/reports';
-import { useNotice } from '@/lib/client/permissions';
+import { reliableFetch, useNotice } from '@/lib/client/permissions';
 import { itemState, overallState } from '@/lib/client/permission-view';
 import { ItemBadge, OverallBadge } from './PermissionBadge';
 
@@ -29,7 +29,8 @@ function Permission({ child }: { child: Profile }) {
     setSaving(true);
     setProblem('');
     setDone('');
-    const response = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(await authHeaders()) } }).catch(() => null);
+    // Giving permission is safe to repeat, so a slow or waking server is retried once before an error is shown.
+    const response = await reliableFetch(url, { ...init, headers: { 'content-type': 'application/json', ...(await authHeaders()) } }, 40_000).catch(() => null);
     if (!response?.ok) {
       const body = (await response?.json().catch(() => null)) as { error?: string } | null;
       setProblem(body?.error ?? 'The server cannot be reached. Nothing was changed.');
