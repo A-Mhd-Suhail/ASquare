@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { LearnerPage } from '@/components/ui/SiteHeader';
 import { Camera } from '@/components/work/Camera';
+import { PhoneCameraConnect } from '@/components/work/PhoneCameraConnect';
+import { usePhoneCamera } from '@/lib/phone-camera/useHostCamera';
 import { useLearner } from '@/lib/client/learner';
 import { useServerStatus } from '@/lib/client/status';
 import { authHeaders } from '@/lib/client/supabase';
@@ -56,6 +58,7 @@ function WrittenWork({ profile }: { profile: Profile }) {
   const [reading, setReading] = useState(false);
   const [useAI, setUseAI] = useState(false);
   const [problem, setProblem] = useState('');
+  const phone = usePhoneCamera();
 
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture.url); }, [picture]);
 
@@ -141,7 +144,8 @@ function WrittenWork({ profile }: { profile: Profile }) {
           </>
         ) : (
           <>
-            <Camera onCapture={show} />
+            <Camera onCapture={show} phoneStream={phone.stream} />
+            <PhoneCameraConnect phone={phone} />
             <details>
               <summary className="link cursor-pointer">Which camera works for paper?</summary>
               <ul className="mt-2 list-disc pl-5">
