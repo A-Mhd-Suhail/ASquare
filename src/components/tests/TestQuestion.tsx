@@ -54,14 +54,14 @@ export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuest
             const on = selected === choice;
             const isRight = checked && choice === right;
             const isYours = checked && on;
-            const stateClass = isRight ? 'border-leaf bg-surface' : isYours ? 'border-danger bg-surface' : on ? 'border-pen bg-marigold-soft' : 'border-line bg-surface hover:border-pen';
+            const stateClass = isRight ? 'border-leaf bg-green-50' : isYours ? 'border-danger bg-red-50' : on ? 'border-pen bg-marigold-soft' : 'border-line bg-surface hover:border-pen';
             return (
               <button
                 key={choice} type="button" role="radio" aria-checked={on} data-testid="option" data-right={isRight || undefined} data-anchor={isRight ? 'correct-answer' : on && !checked ? 'selected-answer' : undefined}
                 tabIndex={on || (!selected && i === 0) ? 0 : -1} disabled={checked} onClick={() => onSelect(choice)}
-                className={`flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-3 text-left text-lg transition-colors disabled:cursor-default ${stateClass}`}
+                className={`flex min-h-16 w-full items-center gap-3 rounded-2xl border-[3px] px-4 py-3 text-left text-lg font-bold transition-[border-color,background-color,transform] disabled:cursor-default active:scale-[0.99] motion-reduce:active:scale-100 ${stateClass}`}
               >
-                <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full font-display text-base font-bold ${on ? 'bg-pen text-white' : 'bg-paper text-ink'}`}>{LETTERS[i]}</span>
+                <span aria-hidden="true" className={`grid h-10 w-10 shrink-0 place-items-center rounded-full font-display text-lg font-bold transition-colors ${on ? 'bg-pen text-white' : 'bg-paper text-ink'}`}>{LETTERS[i]}</span>
                 <span className="min-w-0 flex-1 break-words">{choice}</span>
                 {isRight && <span className="shrink-0 text-sm font-bold text-leaf"><span aria-hidden="true">✓ </span>Right answer</span>}
                 {isYours && !isRight && <span className="shrink-0 text-sm font-bold text-danger"><span aria-hidden="true">✗ </span>Your answer</span>}
@@ -74,14 +74,14 @@ export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuest
         <div>
           <label htmlFor={`answer-${q.id}`} className="font-bold text-ink">Your answer</label>
           <input
-            id={`answer-${q.id}`} data-anchor={!checked && selected ? 'selected-answer' : undefined} className="field mt-2 !min-h-14 !text-xl" value={checked ? answer!.given : selected} maxLength={400} autoComplete="off" disabled={checked}
+            id={`answer-${q.id}`} data-anchor={!checked && selected ? 'selected-answer' : undefined} className="field mt-2 !text-xl" value={checked ? answer!.given : selected} maxLength={400} autoComplete="off" disabled={checked}
             onChange={(e) => onSelect(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } }}
           />
         </div>
       )}
 
       {answer && shown && (
-        <div role="status" data-testid="feedback" data-verdict={shown} data-anchor={shown === 'correct' ? 'correct-answer-feedback' : shown === 'wrong' ? 'incorrect-answer-feedback' : 'other-answer-feedback'} className={`space-y-2 rounded-xl border-2 p-4 ${shown === 'correct' ? 'border-leaf' : shown === 'wrong' ? 'border-danger' : 'border-marigold bg-marigold-soft'}`}>
+        <div role="status" data-testid="feedback" data-verdict={shown} data-anchor={shown === 'correct' ? 'correct-answer-feedback' : shown === 'wrong' ? 'incorrect-answer-feedback' : 'other-answer-feedback'} className={`space-y-2 rounded-2xl border-2 p-4 ${shown === 'correct' ? 'border-leaf bg-green-50' : shown === 'wrong' ? 'border-danger bg-red-50' : 'border-marigold bg-marigold-soft'}`}>
           <p className="font-display text-xl font-bold">
             {shown === 'correct' && <span className="text-leaf"><span aria-hidden="true">✓ </span>Correct!</span>}
             {shown === 'wrong' && <span className="text-danger"><span aria-hidden="true">✗ </span>Not quite</span>}

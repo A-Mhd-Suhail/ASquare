@@ -16,6 +16,9 @@ import type { Profile } from '@/lib/storage/types';
 
 const AVATARS = [['🦚', 'peacock'], ['🐘', 'elephant'], ['🐯', 'tiger'], ['🦜', 'parrot'], ['🐢', 'turtle'], ['🦋', 'butterfly'], ['🐒', 'monkey'], ['🌻', 'sunflower']] as const;
 
+/** One small question at a time, in words a grown-up reads in a moment. */
+const STEPS = [['About the child', 'A nickname and a PIN.'], ['Class and subjects', 'What is taught.'], ['Language and picture', 'How it speaks, and a picture.'], ['Permission', 'What a parent allows.']] as const;
+
 function Form({ existing }: { existing?: Profile }) {
   const router = useRouter();
   const { save, select, signIn, signOut, profiles, store } = useLearner();
@@ -32,6 +35,7 @@ function Form({ existing }: { existing?: Profile }) {
   const [voice, setVoice] = useState(existing?.voiceInput ?? false);
   const [language, setLanguage] = useState(asLanguage(existing?.language));
   const [problem, setProblem] = useState('');
+  const [step, setStep] = useState(0);
   const twin = sameStudent(profiles, nickname, existing?.id);
   const [saving, setSaving] = useState(false);
 
@@ -68,8 +72,25 @@ function Form({ existing }: { existing?: Profile }) {
     }
   }
 
-  const checkRow = 'flex min-h-11 cursor-pointer gap-3 rounded-xl border-2 border-line bg-surface p-3 has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen';
+  /** Checks one small step before showing the next, with the same words the final check uses. */
+  function next(event: React.MouseEvent) {
+    event.preventDefault();
+    if (step === 0) {
+      if (!nickname.trim()) return setProblem('Enter a nickname for the child.');
+      if (!existing && !isStudentPin(pin)) return setProblem('Choose a five-digit PIN for the student.');
+      if (!existing && pin !== pinAgain) return setProblem('The two PINs are not the same.');
+    }
+    if (step === 1) {
+      if (!grade) return setProblem('Choose the class.');
+      if (!subjects.length) return setProblem('Choose at least one subject.');
+    }
+    setProblem('');
+    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  }
+
+  const checkRow = 'flex min-h-12 cursor-pointer gap-3 rounded-2xl border-2 border-line bg-surface p-3.5 text-base has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen';
   const box = 'mt-0.5 h-6 w-6 shrink-0 accent-[var(--pen)]';
+  const last = step === STEPS.length - 1;
 
   return (
     <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
@@ -79,107 +100,135 @@ function Form({ existing }: { existing?: Profile }) {
           <p className="mt-2 text-soft">For a parent or guardian. We only ask what the lessons need.</p>
         </div>
 
-        <section aria-labelledby="sec-child" className="panel space-y-4">
-          <h2 id="sec-child" className="text-xl font-bold">About the child</h2>
-          <div>
-            <label htmlFor="nickname" className="font-bold">Child’s nickname</label>
-            <p id="nickname-help" className="text-sm text-soft">A first name or pet name is enough. Please do not use a full name.</p>
-            <input id="nickname" aria-describedby="nickname-help" className="field mt-1" value={nickname} maxLength={24} autoComplete="off" onChange={(e) => setNickname(e.target.value)} />
-            {twin && !existing && (
-              <p className="mt-2 rounded-xl bg-marigold-soft p-3" data-testid="twin">{twin.nickname} is already set up here. <button type="button" className="link" onClick={() => { signOut(); select(twin.id); router.push('/dashboard'); }}>Log in as {twin.nickname}</button></p>
-            )}
-          </div>
-        </section>
+        {/* A grown-up always knows where they are and how much is left: one step of four. */}
+        <ol className="flex flex-wrap items-center gap-1.5" aria-label="Steps">
+          {STEPS.map(([title], i) => (
+            <li key={title} aria-current={i === step ? 'step' : undefined} className="flex items-center gap-1.5">
+              <span className={`grid h-9 w-9 place-items-center rounded-full border-2 font-display text-sm font-bold ${i === step ? 'border-pen bg-marigold-soft text-ink' : i < step ? 'border-pen bg-pen text-white' : 'border-line bg-surface text-soft'}`}>{i < step ? '✓' : i + 1}</span>
+              <span className={`hidden text-sm font-bold sm:inline ${i === step ? 'text-ink' : 'text-soft'}`}>{title}</span>
+              {i < STEPS.length - 1 && <span aria-hidden="true" className="mx-1 h-0.5 w-4 rounded bg-line sm:mx-0.5" />}
+            </li>
+          ))}
+        </ol>
 
-        {!existing && (
-          <section aria-labelledby="sec-pin" className="panel space-y-3">
-            <h2 id="sec-pin" className="text-xl font-bold">Login PIN</h2>
-            <p id="new-pin-help">The student types this PIN to open their lessons. Five digits; 12345 is only an example, choose your own.</p>
-            <div className="flex flex-wrap gap-4">
-              <PinField id="new-pin" label="Student’s five-digit PIN" value={pin} onChange={setPin} describedBy="new-pin-help" />
-              <PinField id="new-pin-again" label="Student’s PIN again" value={pinAgain} onChange={setPinAgain} />
+        {step === 0 && (
+          <section aria-labelledby="sec-child" className="panel space-y-5">
+            <div>
+              <h2 id="sec-child" className="text-xl font-bold">About the child</h2>
+              <p className="mt-1 text-soft">Step 1 of 4.</p>
             </div>
+            <div>
+              <label htmlFor="nickname" className="font-bold">Child’s nickname</label>
+              <p id="nickname-help" className="text-sm text-soft">A first name or pet name is enough. Please do not use a full name.</p>
+              <input id="nickname" aria-describedby="nickname-help" className="field mt-1" value={nickname} maxLength={24} autoComplete="off" onChange={(e) => setNickname(e.target.value)} />
+              {twin && !existing && (
+                <p className="mt-2 rounded-xl bg-marigold-soft p-3" data-testid="twin">{twin.nickname} is already set up here. <button type="button" className="link" onClick={() => { signOut(); select(twin.id); router.push('/dashboard'); }}>Log in as {twin.nickname}</button></p>
+              )}
+            </div>
+            {!existing && (
+              <div className="space-y-3">
+                <h3 className="text-lg font-bold">Login PIN</h3>
+                <p id="new-pin-help">The student types this PIN to open their lessons. Five digits; 12345 is only an example, choose your own.</p>
+                <div className="flex flex-wrap gap-4">
+                  <PinField id="new-pin" label="Student’s five-digit PIN" value={pin} onChange={setPin} describedBy="new-pin-help" />
+                  <PinField id="new-pin-again" label="Student’s PIN again" value={pinAgain} onChange={setPinAgain} />
+                </div>
+              </div>
+            )}
           </section>
         )}
 
-        <section aria-labelledby="sec-class" className="panel space-y-5">
-          <h2 id="sec-class" className="text-xl font-bold">Class and subjects</h2>
-          <fieldset>
-            <legend className="font-bold">Class</legend>
-            <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5">
-              {CLASS_IDS.map((id) => (
-                <label key={id} className="flex min-h-16 cursor-pointer items-center justify-center rounded-2xl border-2 border-line bg-surface px-1 text-center font-display text-lg font-bold has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:checked]:ring-2 has-[:checked]:ring-pen has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen">
-                  <input type="radio" name="grade" className="sr-only" value={id} checked={grade === id} onChange={() => setGrade(id)} />
-                  {GRADES[id].label}
-                </label>
-              ))}
+        {step === 1 && (
+          <section aria-labelledby="sec-class" className="panel space-y-5">
+            <div>
+              <h2 id="sec-class" className="text-xl font-bold">Class and subjects</h2>
+              <p className="mt-1 text-soft">Step 2 of 4.</p>
             </div>
-          </fieldset>
-          {grade && (
             <fieldset>
-              <legend className="font-bold">Subjects</legend>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                {available.map((id) => (
-                  <label key={id} className={`${checkRow} items-center`}>
-                    <input type="checkbox" className={box} checked={!excluded.includes(id)} onChange={(e) => setExcluded((list) => (e.target.checked ? list.filter((x) => x !== id) : [...list, id]))} />
-                    {SUBJECT_TITLES[id]}
+              <legend className="font-bold">Class</legend>
+              <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5">
+                {CLASS_IDS.map((id) => (
+                  <label key={id} className="flex min-h-16 cursor-pointer items-center justify-center rounded-2xl border-2 border-line bg-surface px-1 text-center font-display text-lg font-bold has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:checked]:ring-2 has-[:checked]:ring-pen has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen">
+                    <input type="radio" name="grade" className="sr-only" value={id} checked={grade === id} onChange={() => setGrade(id)} />
+                    {GRADES[id].label}
                   </label>
                 ))}
               </div>
             </fieldset>
-          )}
-        </section>
+            {grade && (
+              <fieldset>
+                <legend className="font-bold">Subjects</legend>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {available.map((id) => (
+                    <label key={id} className={`${checkRow} items-center`}>
+                      <input type="checkbox" className={box} checked={!excluded.includes(id)} onChange={(e) => setExcluded((list) => (e.target.checked ? list.filter((x) => x !== id) : [...list, id]))} />
+                      {SUBJECT_TITLES[id]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </section>
+        )}
 
-        <section aria-labelledby="sec-language" className="panel">
-          <h2 id="sec-language" className="text-xl font-bold">Language</h2>
-          <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-            <dt className="font-bold"><label htmlFor="language">Language</label></dt>
-            <dd>
-              <select id="language" aria-describedby="language-help" className="field w-auto" value={language} onChange={(e) => setLanguage(asLanguage(e.target.value))}>
+        {step === 2 && (
+          <section aria-labelledby="sec-language" className="panel space-y-5">
+            <div>
+              <h2 id="sec-language" className="text-xl font-bold">Language and picture</h2>
+              <p className="mt-1 text-soft">Step 3 of 4.</p>
+            </div>
+            <div>
+              <label htmlFor="language" className="font-bold">Language</label>
+              <select id="language" aria-describedby="language-help" className="field mt-1 w-auto" value={language} onChange={(e) => setLanguage(asLanguage(e.target.value))}>
                 {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{id === 'en' ? LANGUAGES.en.name : `${LANGUAGES[id].name} (${LANGUAGES[id].own})`}</option>)}
               </select>
               <p id="language-help" className="mt-1 text-soft">Used for speaking, listening and AI answers. Built-in lessons and the app’s screens are in English. Answers in other languages are not checked as carefully.</p>
-            </dd>
-            <dt className="font-bold">Curriculum</dt><dd>CBSE and NCERT baseline. State boards are not covered yet.</dd>
-          </dl>
-        </section>
-
-        <section aria-labelledby="sec-picture" className="panel">
-          <h2 id="sec-picture" className="text-xl font-bold">Picture</h2>
-          <fieldset>
-            <legend className="sr-only">Picture</legend>
-            <div className="mt-3 flex flex-wrap gap-3">
-              {AVATARS.map(([emoji, name]) => (
-                <label key={name} className="grid h-16 w-16 cursor-pointer place-items-center rounded-full border-2 border-line bg-surface text-3xl has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:checked]:ring-2 has-[:checked]:ring-pen has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen">
-                  <input type="radio" name="avatar" className="sr-only" checked={avatar === emoji} onChange={() => setAvatar(emoji)} aria-label={name} />
-                  <span aria-hidden="true">{emoji}</span>
-                </label>
-              ))}
+              <p className="mt-2 text-soft">Curriculum: CBSE and NCERT baseline. State boards are not covered yet.</p>
             </div>
-          </fieldset>
-        </section>
+            <fieldset>
+              <legend className="font-bold">Picture</legend>
+              <div className="mt-3 flex flex-wrap gap-3">
+                {AVATARS.map(([emoji, name]) => (
+                  <label key={name} className="grid h-16 w-16 cursor-pointer place-items-center rounded-full border-2 border-line bg-surface text-3xl has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:checked]:ring-2 has-[:checked]:ring-pen has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen">
+                    <input type="radio" name="avatar" className="sr-only" checked={avatar === emoji} onChange={() => setAvatar(emoji)} aria-label={name} />
+                    <span aria-hidden="true">{emoji}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </section>
+        )}
 
-        <section aria-labelledby="sec-perm" className="panel space-y-3">
-          <h2 id="sec-perm" className="text-xl font-bold">Permissions</h2>
-          <label className={checkRow}>
-            <input type="checkbox" className={box} checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>I am this child’s parent or guardian, I allow them to use AI Visual Teacher, and I understand that questions which need the AI teacher are sent to an AI service to be answered.</span>
-          </label>
-          <label className={checkRow}>
-            <input type="checkbox" className={box} checked={voice} onChange={(e) => setVoice(e.target.checked)} />
-            <span><span className="font-bold">Allow asking by voice.</span> The microphone is used only while the child is asking, or when “Stop when I speak” is switched on. Recordings are not saved by this app. Speech is recognised on this device, or sent to a speech service that the person running this site has approved.</span>
-          </label>
-          <label className={checkRow}>
-            <input type="checkbox" className={box} checked={camera} onChange={(e) => setCamera(e.target.checked)} />
-            <span><span className="font-bold">Allow the camera for checking written work.</span> It runs only after the student presses Start camera, shows that it is on, and keeps no pictures. The paper is read on the computer running this app.</span>
-          </label>
-        </section>
+        {step === 3 && (
+          <section aria-labelledby="sec-perm" className="panel space-y-3">
+            <div>
+              <h2 id="sec-perm" className="text-xl font-bold">Permissions</h2>
+              <p className="mt-1 text-soft">Step 4 of 4.</p>
+            </div>
+            <label className={checkRow}>
+              <input type="checkbox" className={box} checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <span>I am this child’s parent or guardian, I allow them to use AI Visual Teacher, and I understand that questions which need the AI teacher are sent to an AI service to be answered.</span>
+            </label>
+            <label className={checkRow}>
+              <input type="checkbox" className={box} checked={voice} onChange={(e) => setVoice(e.target.checked)} />
+              <span><span className="font-bold">Allow asking by voice.</span> The microphone is used only while the child is asking, or when “Stop when I speak” is switched on. Recordings are not saved by this app. Speech is recognised on this device, or sent to a speech service that the person running this site has approved.</span>
+            </label>
+            <label className={checkRow}>
+              <input type="checkbox" className={box} checked={camera} onChange={(e) => setCamera(e.target.checked)} />
+              <span><span className="font-bold">Allow the camera for checking written work.</span> It runs only after the student presses Start camera, shows that it is on, and keeps no pictures. The paper is read on the computer running this app.</span>
+            </label>
+          </section>
+        )}
 
         {problem && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-danger">{problem}</p>}
-        <button type="submit" className="btn btn-sun !px-8 !text-lg" disabled={saving}>{existing ? 'Save changes' : 'Start learning'}</button>
+        <div className="flex flex-wrap items-center gap-3">
+          {step > 0 && <button type="button" className="btn btn-quiet" onClick={() => { setProblem(''); setStep((s) => s - 1); }}>Back</button>}
+          {!last && <button type="button" className="btn btn-sun" onClick={next}>Next</button>}
+          {last && <button type="submit" className="btn btn-sun btn-big" disabled={saving}>{existing ? 'Save changes' : 'Start learning'}</button>}
+        </div>
       </form>
 
-      <aside aria-label="What happens next" className="panel text-center lg:sticky lg:top-6">
+      <aside aria-label="What happens next" className="panel text-center lg:sticky lg:top-24">
         <div className="flex items-end justify-center gap-1" aria-hidden="true">
           {CHARACTER_IDS.map((id) => <CharacterFigure key={id} id={id} state="idle" className="h-16 w-auto sm:h-20 lg:h-14" />)}
         </div>
