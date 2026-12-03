@@ -98,7 +98,7 @@ function Dashboard() {
       {/* Subjects come first and big: a child taps a picture, not a sentence. */}
       <section aria-labelledby="subjects">
         <h2 id="subjects" className="text-2xl font-bold">Pick a subject</h2>
-        <ul className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+        <ul className="fill-row mt-3 [--min:11rem]">
           {subjects.map((s) => {
             const all = s.chapters.flatMap((c) => c.topics);
             const completed = all.filter((t) => done.has(t.id)).length;
@@ -117,7 +117,7 @@ function Dashboard() {
       {next.length > 0 && (
         <section aria-labelledby="next">
           <h2 id="next" className="text-xl font-bold">Try next</h2>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          <ul className="fill-row mt-3 [--min:18rem]">
             {next.map((t) => (
               <li key={t.id}><Link href={`/classroom?topic=${t.id}`} className={`${card} card-link flex h-full items-center gap-3`}>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper text-pen-deep"><SubjectIcon id={t.subject} className="h-6 w-6" /></span>

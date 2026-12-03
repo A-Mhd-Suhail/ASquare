@@ -9,9 +9,9 @@ import { ChooseTeacher } from '@/components/characters/ChooseTeacher';
 import { GRADES } from '@/lib/grades';
 import { StudentLogin } from './StudentLogin';
 
-export function Logo() {
+export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <Link href="/" className="flex min-h-11 items-center gap-2 font-display text-lg font-bold text-ink">
+    <Link href="/" className={`flex min-h-11 items-center gap-2 font-display text-lg font-bold ${light ? 'text-white' : 'text-ink'}`}>
       <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
         <rect x="1" y="3" width="30" height="24" rx="5" style={{ fill: 'var(--hero)', stroke: 'var(--line)' }} strokeWidth="2.5" />
         <path d="M8 21 L13 9 L18 21 M10 17 H16" style={{ stroke: 'var(--hero-ink)' }} strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />

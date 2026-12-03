@@ -364,3 +364,104 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-he
 }
 @keyframes stage-shake { from { transform: translate(-1.5px, 1px); } to { transform: translate(1.5px, -1px); } }
 @keyframes stage-wander { from { transform: translate(-7px, 3px); } to { transform: translate(7px, -4px); } }
+
+/* ======================================================================== Premium finish.
+ * One layer over the whole app: a soft sheen on every card, a glow that follows the pointer
+ * (set by src/components/ui/Spotlight.tsx), a light sweep on buttons, and rows that never
+ * leave a lonely half-empty gap. All motion is off when the user asks for less motion. */
+
+/* Cards: a bright top edge, a faint gradient body and a glow under the pointer. */
+.panel, .stat, .card-link, .teacher-card, .glass { position: relative; isolation: isolate; }
+.panel, .stat { background-image: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0)); background-color: var(--surface); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), var(--shadow-card); transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease; }
+.panel:hover, .stat:hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), var(--shadow-lift); border-color: color-mix(in srgb, var(--pen) 35%, var(--line)); }
+.panel::after, .stat::after, .card-link::after, .teacher-card::after, .glass::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
+  background: radial-gradient(18rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--pen) 14%, transparent), transparent 70%);
+}
+.panel:hover::after, .stat:hover::after, .card-link:hover::after, .teacher-card:hover::after, .glass:hover::after { opacity: 1; }
+.card-link:hover { transform: translateY(-3px); }
+
+/* Buttons: a light sweep across on hover. */
+.btn { position: relative; overflow: hidden; isolation: isolate; }
+.btn::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; transform: translateX(-120%) skewX(-18deg); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.38), transparent); }
+.btn:hover::after { transform: translateX(120%) skewX(-18deg); transition: transform 0.7s ease; }
+.btn-primary { background-image: linear-gradient(180deg, color-mix(in srgb, var(--pen) 88%, white), var(--pen)); }
+.btn-sun { background-image: linear-gradient(180deg, color-mix(in srgb, var(--marigold) 82%, white), var(--marigold)); }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); }
+
+/* Rows that fill themselves: the last, lonely item grows to share the row, so no corner is left empty. */
+.fill-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.fill-row > * { flex: 1 1 var(--min, 15rem); min-width: 0; }
+.fill-row > .panel, .fill-row > li > .panel { height: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn::after, .panel::after, .stat::after, .card-link::after, .glass::after { transition: none; }
+  .btn:hover, .card-link:hover { transform: none; }
+}
+
+/* ------------------------------------------------------------------ Landing page: night sky, chalk and gold. */
+.land { --night: #060a17; --night-2: #0c1329; --edge: rgb(255 255 255 / 0.12); --muted: #aab6d3; --gold: #ffc93c; --sky: #7da2ff; --mint: #6ee7c1;
+  background: var(--night); color: #eef2ff; min-height: 100dvh; overflow-x: clip; }
+.land ::selection { background: var(--gold); color: #1a1400; }
+.land :focus-visible { outline-color: var(--gold); }
+.land-aurora { position: absolute; inset: 0 0 auto 0; height: 46rem; z-index: 0; pointer-events: none; overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 55%, transparent); }
+.land-aurora i { position: absolute; border-radius: 999px; filter: blur(70px); opacity: 0.55; }
+.land-aurora i:nth-child(1) { width: 34rem; height: 26rem; left: -8rem; top: -6rem; background: #2447b8; }
+.land-aurora i:nth-child(2) { width: 30rem; height: 24rem; right: -6rem; top: 2rem; background: #1f7a66; opacity: 0.5; }
+.land-aurora i:nth-child(3) { width: 24rem; height: 18rem; left: 38%; top: -8rem; background: #b9822a; opacity: 0.32; }
+.land-grid { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0.5;
+  background-image: radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px); background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse at 50% 20%, #000, transparent 70%); }
+@media (prefers-reduced-motion: no-preference) {
+  .land-aurora i:nth-child(1) { animation: drift 18s ease-in-out infinite alternate; }
+  .land-aurora i:nth-child(2) { animation: drift 22s ease-in-out infinite alternate-reverse; }
+  .land-aurora i:nth-child(3) { animation: drift 26s ease-in-out infinite alternate; }
+  @keyframes drift { to { transform: translate3d(3rem, 2rem, 0) scale(1.12); } }
+  .land-rise { animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .land-rise-2 { animation-delay: 0.12s; } .land-rise-3 { animation-delay: 0.24s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+}
+.land .glass { background: linear-gradient(160deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.03)); border: 1px solid var(--edge); border-radius: 1.5rem;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 20px 50px -24px rgb(0 0 0 / 0.7); backdrop-filter: blur(14px); transition: transform 0.3s ease, border-color 0.3s ease; }
+.land .glass::after { background: radial-gradient(20rem circle at var(--mx, 50%) var(--my, 50%), rgb(125 162 255 / 0.22), transparent 70%); }
+.land .glass:hover { border-color: rgb(255 255 255 / 0.3); transform: translateY(-4px); }
+.land .btn-quiet { background: rgb(255 255 255 / 0.06); border-color: var(--edge); color: #eef2ff; }
+.land .btn-quiet:hover { background: rgb(255 255 255 / 0.12); border-color: rgb(255 255 255 / 0.35); }
+.land .btn-sun { box-shadow: 0 0 0 1px rgb(255 201 60 / 0.5), 0 10px 40px -8px rgb(255 201 60 / 0.55); }
+.land .btn-primary { box-shadow: 0 0 0 1px rgb(125 162 255 / 0.5), 0 10px 40px -10px rgb(91 140 255 / 0.7); }
+.land-title { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.035em; line-height: 1.02; font-size: clamp(2.7rem, 7vw, 5.4rem);
+  background: linear-gradient(180deg, #fff 30%, #b9c8f5); -webkit-background-clip: text; background-clip: text; color: transparent; text-wrap: balance; }
+.land-h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; font-size: clamp(2rem, 4.2vw, 3.2rem); text-wrap: balance; }
+.land-muted { color: var(--muted); }
+.land-frame { border-radius: 1.75rem; padding: 0.6rem; background: linear-gradient(160deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.04));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 40px 90px -30px rgb(79 130 255 / 0.55), 0 0 120px -30px rgb(110 231 193 / 0.35);
+  transform: perspective(1400px) rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg)); transition: transform 0.25s ease-out; }
+.land-frame > div { border-radius: 1.3rem; overflow: hidden; background: #0f1a2e; padding: 1rem; }
+.land-frame figcaption { color: var(--muted); }
+.land-tile-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 0.9rem; font-size: 1.4rem; background: linear-gradient(145deg, rgb(125 162 255 / 0.3), rgb(110 231 193 / 0.18)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25); }
+.land-stat { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.7rem, 3vw, 2.4rem); letter-spacing: -0.02em; color: #fff; }
+.land .teacher-fig { transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1), filter 0.3s; }
+.land .glass:hover .teacher-fig { transform: translateY(-8px) scale(1.06); filter: drop-shadow(0 12px 18px rgb(0 0 0 / 0.45)); }
+
+/* ------------------------------------------------------------------ Camera mode: its own full screen. */
+.camera-mode { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #05070d; color: #eef2ff; }
+.camera-mode :focus-visible { outline-color: var(--marigold); }
+.camera-mode-top, .camera-mode-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; background: rgb(255 255 255 / 0.05); backdrop-filter: blur(12px); }
+.camera-mode-top { border-bottom: 1px solid rgb(255 255 255 / 0.1); padding-top: max(0.75rem, env(safe-area-inset-top)); }
+.camera-mode-bottom { border-top: 1px solid rgb(255 255 255 / 0.1); padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); justify-content: center; gap: 1.25rem; }
+.camera-mode-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 0.75rem; background: radial-gradient(ellipse at center, #111a2e, #05070d 70%); }
+.camera-mode-stage video { max-height: 100%; max-width: 100%; border-radius: 1rem; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 30px 80px -20px rgb(0 0 0 / 0.8); background: #000; }
+.camera-mode .field { background: rgb(255 255 255 / 0.08); border-color: rgb(255 255 255 / 0.2); color: #eef2ff; }
+.camera-mode .field option { color: #14213d; }
+.shutter { width: 5rem; height: 5rem; border-radius: 999px; border: 4px solid #fff; background: radial-gradient(circle, #fff 58%, transparent 60%); transition: transform 0.15s, box-shadow 0.2s; box-shadow: 0 0 0 0 rgb(255 255 255 / 0.4); }
+.shutter:hover { transform: scale(1.06); box-shadow: 0 0 0 8px rgb(255 255 255 / 0.15); }
+.shutter:active { transform: scale(0.94); }
+
+/* A test paper being written: a calm, full-width waiting screen instead of a frozen page. */
+@media (prefers-reduced-motion: no-preference) {
+  .shimmer { background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+}
+.shimmer { background-image: linear-gradient(90deg, var(--line) 25%, var(--paper) 50%, var(--line) 75%); }
