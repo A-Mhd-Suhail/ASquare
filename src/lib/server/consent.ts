@@ -123,7 +123,8 @@ export class ConsentStore {
     }, true);
   }
 
-  private covers(record: ConsentRecord | undefined, purpose: Purpose, vendor: string, owner?: string): boolean {
+  /** Whether an already-read record covers this use: lets a caller check many uses with one read. */
+  covers(record: ConsentRecord | null | undefined, purpose: Purpose, vendor: string, owner?: string): boolean {
     if (!record || record.noticeVersion !== NOTICE_VERSION) return false;
     if (record.owner && record.owner !== owner) return false;
     return record.purposes[purpose]?.split('+').includes(vendor) ?? false;

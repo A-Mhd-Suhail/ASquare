@@ -50,8 +50,8 @@ function Permission({ child }: { child: Profile }) {
         {!notice && <ItemBadge state={failed ? 'error' : 'pending'} purpose="all" />}
       </div>
       {!notice ? (failed
-        ? <p role="alert" className="text-danger">Permissions could not be loaded. Check the connection. <button type="button" className="link" onClick={() => void load()}>Check again</button></p>
-        : <p role="status">Checking the saved permissions…</p>
+        ? <p role="alert" className="text-danger">Permissions could not be loaded (the server was slow or unreachable). <button type="button" className="btn btn-quiet ml-2" onClick={() => void load()}>Try again</button></p>
+        : <p role="status" className="animate-pulse">Checking the saved permissions…</p>
       ) : notice.items.length === 0 ? (
         <p>No outside AI or speech service is switched on, so nothing about {child.nickname} is sent to one.</p>
       ) : (
@@ -75,32 +75,46 @@ function Permission({ child }: { child: Profile }) {
           }}>
             <fieldset className="space-y-2" disabled={saving}>
               <legend className="font-bold">Choose what may be sent</legend>
+              <legend className="font-bold">Choose what may be sent</legend>
+              <div className="text-right">
+                <button type="button" className="link text-sm" onClick={() => { setDone(''); setProblem(''); setEdits(draft.length === notice.items.length ? [] : notice.items.map((i) => i.purpose)); }}>{draft.length === notice.items.length ? 'Clear all' : 'Tick all'}</button>
+              </div>
               {notice.items.map((item) => (
                 <div key={item.purpose} className="rounded-xl bg-paper p-3">
-                  <label className="flex items-start gap-3">
-                    <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[var(--pen)]" checked={draft.includes(item.purpose)}
-                      onChange={(e) => { setDone(''); setProblem(''); setEdits(e.target.checked ? [...draft, item.purpose] : draft.filter((p) => p !== item.purpose)); }} />
-                    <span className="min-w-0 flex-1"><strong>{item.title}: {item.provider}</strong><span className="block text-sm">{item.data}</span></span>
-                  </label>
-                  <div className="ml-8 mt-2 flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-3">
+                    <label className="flex min-w-0 flex-1 items-center gap-3">
+                      <input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--pen)]" checked={draft.includes(item.purpose)}
+                        onChange={(e) => { setDone(''); setProblem(''); setEdits(e.target.checked ? [...draft, item.purpose] : draft.filter((p) => p !== item.purpose)); }} />
+                      <strong className="min-w-0">{item.title}: {item.provider}</strong>
+                    </label>
                     <ItemBadge purpose={item.purpose} state={itemState(item.purpose, { saved: notice, draft, saving, failed: Boolean(problem) })} />
-                    {item.terms.map((url) => <a key={url} className="link text-sm" href={url} target="_blank" rel="noreferrer">Provider’s terms</a>)}
                   </div>
+                  <details className="ml-8 mt-1 text-sm">
+                    <summary className="cursor-pointer text-soft">What is sent</summary>
+                    <p className="mt-1">{item.data}</p>
+                    {item.terms.map((url) => <a key={url} className="link" href={url} target="_blank" rel="noreferrer">Provider’s terms</a>)}
+                  </details>
                 </div>
               ))}
             </fieldset>
-            <p className="text-sm text-soft">The provider may keep what it receives under its own terms. You can withdraw permission here at any time. You may also complain to the Data Protection Board of India. The microphone and camera pop-ups from your browser are separate: allowing them there gives no permission here.</p>
-            <label className="block">I am the child’s
-              <select className="field ml-2 mt-1 w-auto" value={relationship} onChange={(e) => setRelationship(e.target.value)}><option value="parent">parent</option><option value="guardian">legal guardian</option></select>
-            </label>
+            <details className="text-sm text-soft">
+              <summary className="cursor-pointer">Your rights</summary>
+              <p className="mt-1">The provider may keep what it receives under its own terms. You can withdraw permission here at any time. You may also complain to the Data Protection Board of India. The microphone and camera pop-ups from your browser are separate: allowing them there gives no permission here.</p>
+            </details>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <label>I am the child’s
+                <select className="field ml-2 w-auto" value={relationship} onChange={(e) => setRelationship(e.target.value)}><option value="parent">parent</option><option value="guardian">legal guardian</option></select>
+              </label>
+              {notice.codeRequired && <label>Family access code<input type="password" autoComplete="off" className="field ml-2 w-40" value={code} onChange={(e) => setCode(e.target.value)} /></label>}
+            </div>
             <label className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={adult} onChange={(e) => setAdult(e.target.checked)} />I am 18 or older and I agree to what I have ticked above.</label>
-            {notice.codeRequired && <label className="block">Family access code<input type="password" autoComplete="off" className="field mt-1 max-w-xs" value={code} onChange={(e) => setCode(e.target.value)} /></label>}
             {!notice.canGrant && <p role="alert" className="text-danger">This site cannot check who is a parent. The person running it must set up an access code or sign-in first.</p>}
             <div className="flex flex-wrap gap-2">
               <button type="submit" className="btn btn-primary" disabled={saving || !changed && notice.granted.length > 0 || !notice.canGrant || !adult || !draft.length || (notice.codeRequired && !code)}>{saving ? 'Saving…' : 'Give permission'}</button>
               {notice.grantedAt && <button type="button" className="btn btn-quiet" disabled={saving} onClick={() => void send(`/api/consent?studentRef=${encodeURIComponent(child.id)}`, { method: 'DELETE' }, 'Permission withdrawn. Nothing more will be sent.')}>Withdraw permission</button>}
             </div>
           </form>
+          {!saving && !problem && !done && notice.canGrant && (!draft.length || !adult || (notice.codeRequired && !code)) && <p className="text-sm text-soft">To continue: {[!draft.length && 'tick at least one item', !adult && 'confirm you are 18 or older', notice.codeRequired && !code && 'enter the family access code'].filter(Boolean).join(', ')}.</p>}
           {problem && <p role="alert" className="font-bold text-danger">Not saved. {problem}</p>}
           {done && <p role="status" className="font-bold">{done}</p>}
         </>

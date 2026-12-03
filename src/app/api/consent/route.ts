@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { VENDORS, type Vendor } from '@/lib/providers/policy';
-import { clientKey, codeMatches, sameOrigin, supabaseUserId } from '@/lib/server/auth';
+import { ACCESS_COOKIE, clientKey, codeMatches, cookieValue, issueToken, sameOrigin, sessionCookie, supabaseUserId, verifyToken } from '@/lib/server/auth';
 import { needsConsent, NOTICE_VERSION, PURPOSES, type ConsentRecord, type Purpose } from '@/lib/server/consent';
 import { json, runtime } from '@/lib/server/runtime';
 import { availableTeachers, TEACHERS, type TeacherId } from '@/lib/server/teacher';
@@ -67,18 +67,20 @@ export async function GET(request: Request) {
   const granted: Purpose[] = [];
   // Given before, but not for what is sent or who receives it now.
   const stale: Purpose[] = [];
+  // The record was read once above: checking each item against it needs no further database reads.
   for (const item of items) {
-    const covered = await Promise.all(item.vendor.split('+').map((v) => consents.allows(studentRef.data, item.purpose, v, owner)));
-    if (covered.every(Boolean)) granted.push(item.purpose);
+    if (item.vendor.split('+').every((v) => consents.covers(record, item.purpose, v, owner))) granted.push(item.purpose);
     else if (record?.purposes[item.purpose]) stale.push(item.purpose);
   }
+  const unlocked = Boolean(config.accessCode) && verifyToken(config, 'access', cookieValue(request, ACCESS_COOKIE));
   return json({
     version: NOTICE_VERSION, items, granted, stale, grantedAt: record?.grantedAt ?? null,
     // Offered only when there is a real choice.
     teachers: available.length > 1 ? available.map((id) => ({ id, name: VENDORS[id].name })) : [],
     teacher: available.length > 1 ? current ?? null : null,
-    codeRequired: codeRequired(config) && !owner,
-    canGrant: Boolean(owner) || codeRequired(config) || !config.production,
+    // Not asked again on a device the family code has already unlocked.
+    codeRequired: codeRequired(config) && !owner && !unlocked,
+    canGrant: Boolean(owner) || unlocked || codeRequired(config) || !config.production,
   });
 }
 
@@ -102,13 +104,22 @@ export async function POST(request: Request) {
 
   const owner = (await supabaseUserId(config, request)) ?? undefined;
   let method: ConsentRecord['method'];
+  const unlocked = Boolean(config.accessCode) && verifyToken(config, 'access', cookieValue(request, ACCESS_COOKIE));
+  // The right family code unlocks the AI on this device too, so a parent need not enter it twice.
+  let unlock: Record<string, string> | undefined;
   if (owner) method = 'account';
+  else if (unlocked) method = 'access-code';
   else if (codeRequired(config)) {
     const guesser = `consent:${clientKey(config, request)}`;
     if (!attempts.allow(guesser)) return json({ error: 'Too many tries. Wait a few minutes.' }, 429);
     if (!code || !(codeMatches(config, 'access', code) || codeMatches(config, 'admin', code))) return json({ error: 'Enter the family access code to give permission.' }, 403);
     attempts.succeeded(guesser);
     method = 'access-code';
+    if (config.accessCode && codeMatches(config, 'access', code)) {
+      const ttl = 60 * 60 * 24 * 30;
+      const secure = new URL(request.url).protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https';
+      unlock = { 'set-cookie': sessionCookie(ACCESS_COOKIE, issueToken(config, 'access', ttl), ttl, secure) };
+    }
   } else if (!config.production) method = 'local-development';
   else return json({ error: 'This site has no way to check who is a parent, so permission cannot be given. Set APP_ACCESS_CODE or cloud sign-in.' }, 403);
 
@@ -117,7 +128,7 @@ export async function POST(request: Request) {
   const chosen = services(config, teacher).filter((s) => purposes.includes(s.purpose));
   if (!chosen.length) return json({ error: 'Nothing chosen here is switched on.' }, 400);
   const record = await consents.grant({ studentRef, relationship, method, owner, purposes: Object.fromEntries(chosen.map((s) => [s.purpose, s.vendor])) });
-  return json({ ok: true, grantedAt: record.grantedAt });
+  return json({ ok: true, grantedAt: record.grantedAt }, 200, unlock);
 }
 
 /** Withdrawing is as easy as giving: no code is asked for, since it only stops data leaving. */

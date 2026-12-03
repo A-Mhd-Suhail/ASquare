@@ -150,6 +150,22 @@ describe('giving agreement', () => {
     expect(calls).toEqual([]);
   });
 
+  it('also unlocks the AI on this device, so the family code is entered once', async () => {
+    start();
+    const response = await post(yes());
+    expect(response.status).toBe(200);
+    const cookie = response.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain('avt_access=');
+    // Later the notice no longer asks for the code on this device.
+    const notice = await (await view(new Request(url(`?studentRef=${CHILD}`), { headers: { cookie: cookie.split(';')[0] } }))).json();
+    expect(notice.codeRequired).toBe(false);
+    expect(notice.canGrant).toBe(true);
+    // A wrong code unlocks nothing.
+    const wrong = await post(yes({ code: 'nope' }));
+    expect(wrong.status).toBe(403);
+    expect(wrong.headers.get('set-cookie')).toBeNull();
+  });
+
   it('cannot be given on a public server that has no way to know a parent', async () => {
     start({ APP_ACCESS_CODE: '', NODE_ENV: 'production', ALLOW_ANONYMOUS_AI: '1' });
     expect((await post(yes())).status).toBe(403);
