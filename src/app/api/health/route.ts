@@ -1,5 +1,6 @@
 import { access, mkdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { StorageUnavailable } from '@/lib/server/documents';
 import { json, runtime } from '@/lib/server/runtime';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +22,7 @@ export async function GET() {
     await ledger.limits();
     return json({ status: 'ok' });
   } catch (error) {
-    console.error(`Health check failed: ${error instanceof Error ? error.name : 'error'}`);
+    console.error(`Health check failed: ${error instanceof Error ? error.name : 'error'}${error instanceof StorageUnavailable && error.detail ? ` (${error.detail})` : ''}`);
     return json({ status: 'unavailable' }, 503);
   }
 }

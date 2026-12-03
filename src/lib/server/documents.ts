@@ -9,8 +9,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 export interface Row<T> { doc: T; version: number }
 
 export class StorageUnavailable extends Error {
-  constructor(message = 'Server storage is not available.') { super(message); this.name = 'StorageUnavailable'; }
+  /** The database's own error code and message (never a key or a record), for the server log only. */
+  readonly detail: string;
+  constructor(message = 'Server storage is not available.', detail = '') { super(message); this.name = 'StorageUnavailable'; this.detail = detail; }
 }
+
+/** A short, safe description of a database error: its code and message only. */
+const why = (error: { code?: string; message?: string }) => `${error.code ?? 'no-code'}: ${(error.message ?? '').slice(0, 160)}`;
 
 const ATTEMPTS = 8;
 
@@ -24,7 +29,7 @@ export class SupabaseDocuments {
 
   async read<T>(namespace: string, key: string): Promise<Row<T> | null> {
     const { data, error } = await this.client.from('server_documents').select('doc, version').eq('namespace', namespace).eq('key', key).maybeSingle();
-    if (error) throw new StorageUnavailable();
+    if (error) throw new StorageUnavailable(undefined, why(error));
     return data ? { doc: data.doc as T, version: Number(data.version) } : null;
   }
 
@@ -35,12 +40,12 @@ export class SupabaseDocuments {
       const { error } = await this.client.from('server_documents').insert({ namespace, key, doc, version: 1, size_bytes: size });
       if (!error) return true;
       if (error.code === '23505') return false;
-      throw new StorageUnavailable();
+      throw new StorageUnavailable(undefined, why(error));
     }
     const { data, error } = await this.client.from('server_documents')
       .update({ doc, version: expected + 1, size_bytes: size, updated_at: new Date().toISOString() })
       .eq('namespace', namespace).eq('key', key).eq('version', expected).select('version');
-    if (error) throw new StorageUnavailable();
+    if (error) throw new StorageUnavailable(undefined, why(error));
     return (data?.length ?? 0) > 0;
   }
 
@@ -60,19 +65,19 @@ export class SupabaseDocuments {
 
   async keys(namespace: string, prefix = ''): Promise<string[]> {
     const { data, error } = await this.client.from('server_documents').select('key').eq('namespace', namespace).like('key', `${prefix.replace(/[\\%_]/g, '\\$&')}%`);
-    if (error) throw new StorageUnavailable();
+    if (error) throw new StorageUnavailable(undefined, why(error));
     return (data ?? []).map((r) => r.key as string);
   }
 
   async remove(namespace: string, key: string): Promise<void> {
     const { error } = await this.client.from('server_documents').delete().eq('namespace', namespace).eq('key', key);
-    if (error) throw new StorageUnavailable();
+    if (error) throw new StorageUnavailable(undefined, why(error));
   }
 
   /** Total stored size of a namespace, in bytes. */
   async totalBytes(namespace: string): Promise<number> {
     const { data, error } = await this.client.from('server_documents').select('size_bytes').eq('namespace', namespace);
-    if (error) throw new StorageUnavailable();
+    if (error) throw new StorageUnavailable(undefined, why(error));
     return (data ?? []).reduce((sum, r) => sum + Number(r.size_bytes ?? 0), 0);
   }
 }
