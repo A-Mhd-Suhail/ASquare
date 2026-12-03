@@ -132,8 +132,8 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-he
   .link { @apply font-bold text-pen underline underline-offset-4; }
   .tag { @apply inline-flex items-center rounded-md bg-paper px-2 py-0.5 text-sm text-soft; }
   /* Suggestion chips beside the ask box. */
-  .chip { @apply inline-flex min-h-12 items-center rounded-full border-2 border-current/25 bg-white/10 px-4 font-bold transition-[background-color,transform] active:scale-95; }
-  .chip:hover { @apply bg-white/20; }
+  .chip { @apply inline-flex min-h-12 items-center rounded-full border-2 border-current/60 bg-transparent px-4 font-bold transition-[background-color,transform] active:scale-95; }
+  .chip:hover { @apply bg-white/15; }
   @media (prefers-reduced-motion: reduce) { .chip { transform: none !important; } }
 
   /* ---------------------------------------------------------------- Navigation. */
