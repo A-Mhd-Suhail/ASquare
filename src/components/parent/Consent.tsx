@@ -69,6 +69,7 @@ function Permission({ child }: { child: Profile }) {
               <span className="block text-sm text-soft">Questions, tests and uploaded books go to this one. Choose, tick what may be sent, then press Give permission. Nothing changes until you do.</span>
             </label>
           )}
+          {notice.granted.length > 0 && notice.codeRequired && <p role="status" className="rounded-xl bg-marigold-soft p-3">Permission is saved, but the AI is not unlocked on this device yet. Confirm below with the family access code, then press Give permission once.</p>}
           {notice.stale.length > 0 && <p className="rounded-xl bg-marigold-soft p-3">Permission was given before, but the service or what is sent has changed since. Tick it and give permission again.</p>}
           <form className="space-y-3" onSubmit={(e) => {
             e.preventDefault();
@@ -111,7 +112,7 @@ function Permission({ child }: { child: Profile }) {
             <label className="flex items-center gap-3"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={adult} onChange={(e) => setAdult(e.target.checked)} />I am 18 or older and I agree to what I have ticked above.</label>
             {!notice.canGrant && <p role="alert" className="text-danger">This site cannot check who is a parent. The person running it must set up an access code or sign-in first.</p>}
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="btn btn-primary" disabled={saving || !changed && notice.granted.length > 0 || !notice.canGrant || !adult || !draft.length || (notice.codeRequired && !code)}>{saving ? 'Saving…' : 'Give permission'}</button>
+              <button type="submit" className="btn btn-primary" disabled={saving || !changed && notice.granted.length > 0 && !notice.codeRequired || !notice.canGrant || !adult || !draft.length || (notice.codeRequired && !code)}>{saving ? 'Saving…' : 'Give permission'}</button>
               {notice.grantedAt && <button type="button" className="btn btn-quiet" disabled={saving} onClick={() => void send(`/api/consent?studentRef=${encodeURIComponent(child.id)}`, { method: 'DELETE' }, 'Permission withdrawn. Nothing more will be sent.')}>Withdraw permission</button>}
             </div>
           </form>
