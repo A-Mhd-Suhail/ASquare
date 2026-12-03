@@ -19,7 +19,7 @@ export interface Notice {
 }
 
 export async function readNotice(studentRef: string, teacher?: string): Promise<Notice> {
-  const response = await fetch(`/api/consent?studentRef=${encodeURIComponent(studentRef)}${teacher ? `&teacher=${encodeURIComponent(teacher)}` : ''}`, { cache: 'no-store', headers: await authHeaders() });
+  const response = await fetch(`/api/consent?studentRef=${encodeURIComponent(studentRef)}${teacher ? `&teacher=${encodeURIComponent(teacher)}` : ''}`, { cache: 'no-store', headers: await authHeaders(), signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error(`Permissions could not be read (${response.status}).`);
   return (await response.json()) as Notice;
 }
