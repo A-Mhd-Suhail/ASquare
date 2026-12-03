@@ -2,7 +2,7 @@
 
 :root {
   /* Paper and fountain pen for the pages, slate and chalk for the board. */
-  --paper: #f6f8fc;
+  --paper: #f7f8fc;
   --surface: #ffffff;
   --ink: #14213d;
   --ink-soft: #46536f;
@@ -27,11 +27,14 @@
   --sun-shadow: #b87c00;
   --frame: var(--wood);
   --frame-edge: #8f6136;
-  --radius-card: 1rem;
-  --radius-btn: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-btn: 0.85rem;
   --motif: none;
   --hero: var(--board);
   --hero-ink: var(--chalk);
+  /* Depth: one soft shadow for resting cards, one for lifted and moving things. */
+  --shadow-card: 0 1px 2px rgb(20 33 61 / 0.05), 0 4px 14px rgb(20 33 61 / 0.06);
+  --shadow-lift: 0 2px 5px rgb(20 33 61 / 0.08), 0 12px 28px rgb(20 33 61 / 0.12);
 }
 
 /*
@@ -40,7 +43,7 @@
  * The teaching board itself stays green in every theme; only its frame changes.
  */
 [data-theme="pip"] {
-  --paper: #f1f6fd; --surface: #ffffff; --ink: #13294b; --ink-soft: #485b78; --line: #d2e0f2;
+  --paper: #f2f6fd; --surface: #ffffff; --ink: #13294b; --ink-soft: #485b78; --line: #d2e0f2;
   --pen: #1a5fc0; --pen-deep: #154d9c; --marigold: #ffc93c; --marigold-soft: #e4f0fd; --sun-shadow: #c9951a;
   --frame: #dce9f8; --frame-edge: #9bb8dc; --radius-card: 1.25rem; --radius-btn: 0.9rem;
   --hero: #1f6fd1; --hero-ink: #ffffff;
@@ -54,7 +57,7 @@
   --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg fill='none' stroke='%23e5533d' stroke-opacity='.13' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 20q6-8 12 0t12 0'/%3E%3Cpath d='M60 64l4 8 8 1-6 6 2 8-8-4-8 4 2-8-6-6 8-1z'/%3E%3C/g%3E%3C/svg%3E");
 }
 [data-theme="astra"] {
-  --paper: #edf3fa; --surface: #ffffff; --ink: #0d1b3e; --ink-soft: #44536e; --line: #cddaea;
+  --paper: #eef4fa; --surface: #ffffff; --ink: #0d1b3e; --ink-soft: #44536e; --line: #cddaea;
   --pen: #12305f; --pen-deep: #0a1f42; --marigold: #19b8d6; --marigold-soft: #d7f3f9; --sun-shadow: #0e7f96;
   --frame: #12305f; --frame-edge: #0a1f42; --radius-card: 0.75rem; --radius-btn: 0.6rem;
   --hero: #12305f; --hero-ink: #ffffff;
@@ -100,16 +103,61 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-he
 .board-frame :focus-visible { outline-color: var(--marigold); }
 
 @layer components {
-  .page { @apply mx-auto w-full max-w-6xl px-4 py-8 sm:px-6; }
-  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50; font-family: var(--font-display); border-radius: var(--radius-btn); }
-  .btn-primary { @apply bg-pen text-white hover:bg-pen-deep; }
-  .btn-sun { @apply bg-marigold text-ink hover:brightness-95; box-shadow: 0 3px 0 var(--sun-shadow); }
-  .btn-quiet { @apply border border-line bg-surface text-ink hover:border-pen; }
-  .btn-danger { @apply border border-danger bg-surface text-danger hover:bg-red-50; }
-  .panel { @apply border border-line bg-surface p-5; border-radius: var(--radius-card); }
-  .field { @apply min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-soft; }
+  .page { @apply mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8; }
+
+  /* ---------------------------------------------------------------- Buttons.
+   * One obvious purpose each, always at least a 48px touch target. Pressed buttons
+   * visibly sink or flatten, so a child sees the press was taken. */
+  .btn { @apply inline-flex min-h-12 items-center justify-center gap-2 px-5 py-2.5 text-base font-bold transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 select-none active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55; font-family: var(--font-display); border-radius: var(--radius-btn); }
+  .btn-primary { @apply bg-pen text-white hover:bg-pen-deep; box-shadow: 0 2px 0 var(--pen-deep); }
+  .btn-primary:active { box-shadow: none; }
+  .btn-sun { @apply bg-marigold text-ink hover:brightness-[1.04]; box-shadow: 0 3px 0 var(--sun-shadow); }
+  .btn-sun:active { box-shadow: 0 0 0 var(--sun-shadow); transform: translateY(3px); }
+  .btn-quiet { @apply border-2 border-line bg-surface text-ink hover:border-pen hover:bg-paper; }
+  .btn-danger { @apply border-2 border-danger bg-surface text-danger hover:bg-red-50; }
+  /* The one big, friendly action of a child-facing screen. */
+  .btn-big { @apply min-h-14 px-8 text-lg sm:min-h-16 sm:text-xl; }
+  /* A quiet text-sized control that still keeps a whole 48px square of touch. */
+  .btn-tool { @apply min-h-12 gap-1.5 rounded-[var(--radius-btn)] border-2 border-transparent bg-transparent px-3 text-soft hover:border-line hover:bg-surface hover:text-ink; }
+  .btn-tool[aria-pressed="true"], .btn-tool[aria-expanded="true"] { @apply border-line bg-marigold-soft text-ink; }
+
+  .panel { @apply border border-line bg-surface p-5; border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+  .panel-quiet { @apply border border-line bg-surface p-5; border-radius: var(--radius-card); }
+  /* A panel a child can tap to go somewhere: it lifts a little under the finger or pointer. */
+  .card-link { @apply block h-full transition-[transform,box-shadow,border-color] duration-150 hover:-translate-y-0.5 focus-visible:-translate-y-0.5; }
+  .card-link:hover { box-shadow: var(--shadow-lift); border-color: var(--pen); }
+  @media (prefers-reduced-motion: reduce) { .card-link { transform: none !important; } }
+
+  .field { @apply min-h-12 w-full rounded-xl border-2 border-line bg-surface px-3.5 py-2.5 text-base text-ink transition-colors placeholder:text-soft focus:border-pen; border-radius: var(--radius-btn); }
   .link { @apply font-bold text-pen underline underline-offset-4; }
   .tag { @apply inline-flex items-center rounded-md bg-paper px-2 py-0.5 text-sm text-soft; }
+  /* Suggestion chips beside the ask box. */
+  .chip { @apply inline-flex min-h-12 items-center rounded-full border-2 border-current/25 bg-white/10 px-4 font-bold transition-[background-color,transform] active:scale-95; }
+  .chip:hover { @apply bg-white/20; }
+  @media (prefers-reduced-motion: reduce) { .chip { transform: none !important; } }
+
+  /* ---------------------------------------------------------------- Navigation. */
+  .nav-link { @apply inline-flex min-h-12 items-center whitespace-nowrap rounded-[var(--radius-btn)] px-3.5 font-bold text-soft transition-colors; }
+  .nav-link:hover { @apply bg-paper text-ink; }
+  .nav-link[aria-current="page"] { @apply bg-marigold-soft text-ink; box-shadow: inset 0 -3px 0 var(--marigold); }
+  /* Grown-up doors stay reachable but quiet: never the first thing a child taps. */
+  .grownup-link { @apply inline-flex min-h-11 items-center whitespace-nowrap rounded-[var(--radius-btn)] px-2 text-sm font-bold text-soft underline-offset-2 hover:text-ink hover:underline; }
+  /* The thumb bar children get on a phone: four places, nothing to read first. */
+  .bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none; }
+  .bottom-nav-inner { @apply mx-auto flex max-w-lg items-stretch justify-around gap-0.5 border-t border-line bg-surface px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]; box-shadow: 0 -6px 18px rgb(20 33 61 / 0.08); }
+  .bottom-link { @apply flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1 text-xs font-bold text-soft transition-colors; white-space: nowrap; }
+  .bottom-link svg { width: 1.4rem; height: 1.4rem; }
+  .bottom-link[aria-current="page"] { @apply text-pen; background: var(--marigold-soft); }
+  @media (max-width: 639px) {
+    .bottom-nav { display: block; }
+    /* Nothing a child needs may sit under the thumb bar. */
+    body.has-bottom-nav { padding-bottom: 5rem; }
+    .grownup-link { min-height: 2.75rem; }
+  }
+
+  /* Simple numbers a child reads at a glance. */
+  .stat { @apply rounded-[var(--radius-card)] border-2 border-line bg-surface p-4; box-shadow: var(--shadow-card); }
+  .stat-value { @apply font-display text-3xl font-bold; }
 
   /* Four line handwriting ruling, as in an Indian primary notebook. */
   .ruled {
@@ -158,14 +206,15 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-he
 .chooser-spot { display: grid; place-items: end center; width: 100%; padding: 1.5rem 1rem 0.5rem; border-radius: var(--radius-card);
   background: radial-gradient(closest-side, var(--surface), transparent), var(--marigold-soft); border: 2px solid var(--line); }
 .teacher-card { display: flex; align-items: center; gap: 0.75rem; min-height: 8.5rem; padding: 0.75rem 1rem 0.75rem 0.5rem; text-align: left;
-  border-radius: var(--radius-card); border: 3px solid var(--line); background: var(--surface); color: var(--ink); transition: border-color 0.2s, transform 0.2s; }
-.teacher-card:hover { border-color: var(--pen); }
+  border-radius: var(--radius-card); border: 3px solid var(--line); background: var(--surface); color: var(--ink); transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s; }
+.teacher-card:hover { border-color: var(--pen); box-shadow: var(--shadow-lift); }
 .teacher-card[aria-checked="true"] { border-color: var(--pen); background: var(--marigold-soft); box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--pen); }
 .teacher-card-art { display: grid; place-items: end center; width: 6rem; flex-shrink: 0; }
 .teacher-card-badge { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; background: var(--pen); color: #fff; padding: 0.1rem 0.6rem; font-size: 0.8rem; font-weight: 700; }
 
 /* Momo's theme: sticker-like buttons and cards with a hand-inked edge. */
 [data-theme="momo"] .btn-sun, [data-theme="momo"] .btn-primary { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+[data-theme="momo"] .btn-sun:active, [data-theme="momo"] .btn-primary:active { box-shadow: 1px 1px 0 var(--ink); }
 [data-theme="momo"] .panel { border-width: 2px; }
 /* Astra's theme: a strong leading edge, like a route on a map. */
 [data-theme="astra"] .panel { border-left: 4px solid var(--marigold); }
