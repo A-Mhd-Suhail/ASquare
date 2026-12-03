@@ -156,6 +156,8 @@ export function buildUserPrompt(request: TeachRequest, extra: { outcomes?: strin
     if (lesson.currentNarration) lines.push(`You were saying this when the child interrupted: ${clean(lesson.currentNarration)}`);
     if (lesson.board) lines.push('On the board now:', clean(lesson.board));
     lines.push('</lesson_context>');
+    // A child's "this", "that", "why six?" or "I don't understand" points at what is on the board and being said, so nothing is asked back.
+    if (teaching && teaching.intent !== 'question') lines.push('The child\'s words ("this", "that", "it", a bare number, or just "I do not understand") point at the lesson above: what you were saying and what is on the board. Answer about that. Do not ask which subject, class or lesson.');
   }
   if (extra.book) {
     lines.push(

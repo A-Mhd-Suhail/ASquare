@@ -1,4 +1,5 @@
 import { replyLanguage } from './language';
+import { isEarlyYears } from '../grades';
 import { createHash } from 'node:crypto';
 import { AIError, type AIProvider } from '../ai/types';
 import { validateStep, type SectionIndex } from '../scene/validate';
@@ -8,7 +9,7 @@ import { quotaResumeAt, type UsageLedger } from '../server/ledger';
 import type { AppConfig } from '../server/config';
 import { findTopic } from '../curriculum';
 import { isUnrelated, offTopicReply, outputProblem, stepProblem, topicApproved } from './guard';
-import { isVagueDoubt, understand } from './intent';
+import { isVagueDoubt, localClarify, understand } from './intent';
 import { isFollowUp } from './pedagogy';
 import { JsonObjectStream } from './json-stream';
 import { buildUserPrompt, systemPrompt } from './prompt';
@@ -138,6 +139,13 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     yield* builtin(intent.lesson, request.language);
     await note(deps.ledger.recordBuiltin(request.studentRef, Date.now() - started));
     yield done({ firstStepMs: Date.now() - started });
+    return;
+  }
+  // A Tamil or Telugu child who only says they do not understand, with no lesson open, is asked which lesson, in their language.
+  if ((request.language === 'ta' || request.language === 'te') && !request.lesson && !request.material && !request.teaching && isVagueDoubt(safeRequest.message)) {
+    const ask = localClarify(request.language, isEarlyYears(request.grade));
+    yield { type: 'clarify', question: ask.question, options: ask.options };
+    yield done();
     return;
   }
   if (intent.kind === 'clarify' && !request.material && (english || !preferAI)) {

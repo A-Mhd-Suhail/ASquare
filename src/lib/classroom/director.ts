@@ -135,7 +135,7 @@ export class Director {
     /** The child has seen all that arrived of this section, and that it failed. */
     const errorShown = this.state.phase === 'error';
     // Hearing the last sentence again needs no new answer: it is said again where it was.
-    const intent = extra?.intent ?? classifyIntent(message);
+    const intent = extra?.intent ?? classifyIntent(message, this.state.tracks.some((t) => t.cursor >= 0));
     if (intent === 'repeat' && this.state.tracks.some((t) => t.cursor >= 0)) { this.interrupt(interruptedAt); this.replayStep(); return; }
     this.interrupt(interruptedAt);
     this.cancelTransition();

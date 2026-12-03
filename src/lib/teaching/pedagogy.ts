@@ -3,7 +3,7 @@
  * "Say that again" and "I don't understand" are different requests and get different answers:
  * the first replays the sentence, the second must be taught another way.
  */
-export const INTENTS = ['question', 'repeat', 'example', 'dont_understand', 'deeper', 'other_method', 'solve_step', 'why', 'wrong_answer'] as const;
+export const INTENTS = ['question', 'repeat', 'example', 'dont_understand', 'deeper', 'other_method', 'solve_step', 'why', 'wrong_answer', 'slower', 'visual'] as const;
 export type TeachingIntent = (typeof INTENTS)[number];
 
 /** Teaching approaches the teacher may name for what it chose. Free to combine them. */
@@ -13,24 +13,34 @@ export const METHODS = [
 ] as const;
 
 // Tamil and Telugu are covered for the commonest phrases only.
-const REPEAT = /^(?:please\s+)?(?:can you\s+)?(?:repeat|say)(?:\s+(?:that|it|this|the last (?:line|sentence|part)))?(?:\s+again)?[?.! ]*$|what did you say|\b(?:that|the last|this) (?:sentence|line|word|part)\b.*\bagain|\bagain\b.*\b(?:that|the last|this) (?:sentence|line|word|part)\b|மீண்டும் சொல்(?:லுங்கள்|லு)|திரும்ப(?:ச்)? சொல்|మళ్ళీ చెప్పండి|మళ్లీ చెప్పండి/i;
-const DONT = /(?:do(?:n'?t| not)|did(?:n'?t| not)|can(?:'?t|not)|still not) (?:understand|get)|not (?:able to )?understand|(?:i am|i'm) (?:confused|lost)|\bconfus(?:ed|ing)\b|not clear|(?:makes?|made) no sense|doesn'?t make sense|still (?:don'?t|not)|explain (?:it |this |that )?(?:again|once more|differently|simply|slowly)|teach (?:it |me )?again|too (?:hard|difficult)|புரியவில்லை|புரியல|புரியலை|అర్థం కాలేదు|అర్థంకాలేదు|అర్థం కావడం లేదు|తెలియలేదు/i;
+const REPEAT = /^(?:please\s+)?(?:can you\s+)?(?:repeat|say)(?:\s+(?:that|it|this|the last (?:line|sentence|part)))?(?:\s+again)?[?.! ]*$|what did you say|\b(?:that|the last|this) (?:sentence|line|word|part)\b.*\bagain|\bagain\b.*\b(?:that|the last|this) (?:sentence|line|word|part)\b|மீண்டும் சொல்(?:லுங்கள்|லு)|மறுபடியும் சொல்(?:லுங்கள்|லு)|திரும்ப(?:ச்)? சொல்|మళ్ళీ చెప్పండి|మళ్లీ చెప్పండి/i;
+const DONT = /(?:do(?:n'?t| not)|did(?:n'?t| not)|can(?:'?t|not)|still not) (?:understand|get)|not (?:able to )?understand|(?:i am|i'm) (?:confused|lost)|\bconfus(?:ed|ing)\b|not clear|(?:makes?|made) no sense|doesn'?t make sense|still (?:don'?t|not)|explain (?:it |this |that )?(?:again|once more|differently|simply|slowly)|teach (?:it |me )?again|too (?:hard|difficult)|i (?:forgot|do(?:n'?t| not) know)|(?:it(?:'?s| is)|this is) (?:hard|difficult|tough)|can(?:'?t|not) do (?:it|this)|do(?:n'?t| not) know how|புரியவில்லை|புரியல|புரியலை|தெரியல|தெரியவில்லை|மறந்துட்டேன்|கஷ்டமா|అర్థం కాలేదు|తెలియదు|మర్చిపోయాను|కష్టంగా ఉంది|అర్థంకాలేదు|అర్థం కావడం లేదు|తెలియలేదు/i;
 const EXAMPLE = /(?:another|one more|more|an|some|different|other) examples?\b|give (?:me )?(?:an )?examples?|இன்னொரு உதாரணம்|உதாரணம் (?:சொல்|கொடு)|ఉదాహరణ(?:\s*(?:చెప్పండి|ఇవ్వండి))?/i;
 const OTHER_METHOD = /(?:another|different|other|new) (?:way|method|approach|picture|diagram|drawing)|(?:in )?a different way|differently|வேறு (?:முறை|வழி)|మరో (?:పద్ధతి|విధంగా|రకంగా)/i;
 const DEEPER = /(?:more|deeper|in) (?:deeply|detail|depth|details)|explain (?:it )?more|tell me more|go deeper|இன்னும் (?:விளக்கமாக|விரிவாக)|మరింత (?:వివరంగా|లోతుగా)/i;
 const SOLVE = /(?:solve|work out|do|calculate|show) (?:this|that|the|next) step|solve (?:it|this|that) (?:for me|step by step)|what(?:'s| is) the answer (?:to|for) (?:this|that)/i;
 const WHY = /why did you\b|why (?:are|were) you\b|how did you (?:get|know|do|work)|why (?:is|was) that (?:the (?:answer|result)|done|so)\b|ஏன் அப்படி|ఎందుకు అలా/i;
 
-export function classifyIntent(message: string): TeachingIntent {
+const SLOWER = /\b(?:slow(?:ly|er)?|too fast|go slow(?:er|ly)?)\b|மெதுவாக|நிதானமாக|నెమ్మదిగా/i;
+const VISUAL = /\b(?:show me|can you show|draw (?:it|this|that)|with a (?:picture|drawing|diagram))\b|காட்டு(?:ங்கள்)?|படம் (?:போடு|வரை)|చూపించు|చూపించండి|బొమ్మ వేయ/i;
+/** Only when a lesson is running: a bare "why" about a number or "that" points at the step on the board. */
+const WHY_THERE = /^(?:but |wait )?why (?:(?:is|was) (?:that|this|it)|(?:did|does) (?:that|this)) (?:\w+ ?){0,3}[?.!]*$|^(?:but |wait )?why (?:is |was )?(?:it )?(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|half|a half)[?.! ]*$|^why (?:this|that) (?:came|is|was|happened|like)\b|(?:இது|அது) ஏன் (?:\S+ ?){0,3}[?.!]*$|ఇది ఎందుకు (?:\S+ ?){0,3}[?.!]*$/i;
+// "Again." alone asks to be taught again, not for the same sentence to be replayed.
+const AGAIN = /^(?:again|once more|one more time|what|huh)[?.! ]*$|^(?:மறுபடியும்|மீண்டும்|மறுபடி)[?.! ]*$|^మళ్ళీ[?.! ]*$|^మళ్లీ[?.! ]*$/i;
+
+export function classifyIntent(message: string, inLesson = false): TeachingIntent {
   const text = message.trim().replace(/\s+/g, ' ');
   if (!text) return 'question';
   if (REPEAT.test(text)) return 'repeat';
   if (DONT.test(text)) return 'dont_understand';
+  if (inLesson && AGAIN.test(text)) return 'dont_understand';
   if (OTHER_METHOD.test(text)) return 'other_method';
+  if (SLOWER.test(text)) return 'slower';
+  if (VISUAL.test(text)) return 'visual';
   if (EXAMPLE.test(text)) return 'example';
   if (DEEPER.test(text)) return 'deeper';
   if (SOLVE.test(text)) return 'solve_step';
-  if (WHY.test(text)) return 'why';
+  if (WHY.test(text) || (inLesson && WHY_THERE.test(text))) return 'why';
   return 'question';
 }
 
@@ -47,5 +57,7 @@ export const INTENT_GUIDE: Record<TeachingIntent, string> = {
   other_method: 'The child asks for another method: use a different approach and a different kind of picture from everything already tried.',
   solve_step: 'The child wants the step they point at solved: do it for them one move at a time, showing the working.',
   why: 'The child asks why that step was done: give the reason in simple words, pointing at the picture.',
+  slower: 'The child wants it slowly: keep the same idea, but say one small thing per sentence in very short sentences, and show each thing on the board before you speak of the next. Do not add new ideas.',
+  visual: 'The child wants to be shown: lead with a picture or a moving drawing for every step, and keep the words few. Use a kind of picture not yet used for this idea.',
   wrong_answer: 'The child chose a wrong answer to your check question (shown below). Never just give the right answer. First work out the most likely misconception from what they chose and say it kindly in one sentence ("You may have thought…"). Say which part of your explanation did not reach them. Then teach THAT part with a different approach and a different picture from everything already tried, in small steps, and end with a simpler check question.',
 };

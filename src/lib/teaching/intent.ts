@@ -40,9 +40,18 @@ function onlyFiller(text: string, extra: string[] = []): boolean {
 
 const VAGUE = /^(wait[,!. ]*)?(but )?(why|how|what)?[\s,]*(is this|is that|does this|does that|do we|did we|did that|did it)?[\s,]*(happening|happen|so|like that|that|this|it|work|works)?[?.! ]*$|^(wait[,!. ]*)?(i (do not|don't|dont|didn't|didnt|did not) (understand|get( it| that| this)?)|i am confused|i'm confused|confused|explain( (it|this|that))?( (again|once more|another way|slowly))?|(say|show)( (it|this|that|me))? (again|once more|one more time)|again|one more time|repeat( (it|this|that|please))?|what do you mean|can you repeat( (it|this|that))?|not clear)[?.! ]*$/i;
 
+/** The commonest ways a Tamil or Telugu child says they did not understand, or asks for it again, with nothing else. */
+const LOCAL_VAGUE = /^(?:(?:எனக்கு(?:த்|ப்)?|இது|அது)\s*)*(?:புரியல(?:ை)?|புரியவில்லை|தெரியல(?:ை)?|தெரியவில்லை|(?:மறுபடியும்|மீண்டும்) சொல்(?:லு|லுங்கள்)?)[?.! ]*$|^(?:(?:నాకు|ఇది)\s*)*(?:అర్థం కాలేదు|అర్థంకాలేదు|తెలియదు|(?:మళ్ళీ|మళ్లీ) చెప్పండి|(?:మళ్ళీ|మళ్లీ) చెప్పు)[?.! ]*$/;
+
 export function isVagueDoubt(message: string): boolean {
   const value = message.trim().replace(/\bplease\b/gi, '').replace(/\s+/g, ' ').trim();
-  return value.length > 0 && VAGUE.test(value);
+  return value.length > 0 && (VAGUE.test(value) || LOCAL_VAGUE.test(value));
+}
+
+/** What to ask a Tamil or Telugu child who says "I don't understand" when no lesson is open. Nothing is guessed. */
+export function localClarify(language: 'ta' | 'te', early: boolean): { question: string; options: string[] } {
+  if (language === 'ta') return { question: 'எந்தப் பாடத்தை விளக்க வேண்டும்?', options: early ? ['எனக்கு A, B, C கற்றுக்கொடு', 'எனக்கு 1 முதல் 10 வரை கற்றுக்கொடு', 'எனக்கு வடிவங்கள் கற்றுக்கொடு'] : ['எனக்குக் கூட்டல் கற்றுக்கொடு', 'எனக்குப் பின்னங்கள் கற்றுக்கொடு', 'எனக்கு வடிவங்கள் கற்றுக்கொடு'] };
+  return { question: 'ఏ పాఠం వివరించాలి?', options: early ? ['నాకు A, B, C నేర్పించు', 'నాకు 1 నుంచి 10 వరకు నేర్పించు', 'నాకు ఆకారాలు నేర్పించు'] : ['నాకు కూడిక నేర్పించు', 'నాకు భిన్నాలు నేర్పించు', 'నాకు ఆకారాలు నేర్పించు'] };
 }
 
 /** Re-explains whatever is on the board, using a different picture. */
