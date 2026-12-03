@@ -67,3 +67,16 @@ describe('production settings', () => {
     expect(checkSettings(good).some((r: { level: string; message: string }) => r.level === 'note' && /not cleared for children/i.test(r.message))).toBe(true);
   });
 });
+
+describe('records on a host with no durable disk', () => {
+  const base = { APP_SECRET: 'x'.repeat(40), APP_ACCESS_CODE: 'a-long-access-code', ADMIN_PASSCODE: 'another-long-passcode' };
+  const store = (env: Record<string, string>) => checkSettings({ ...base, ...env }).find((r) => r.message.includes('kept in Supabase'));
+  it('needs all three Supabase values when records are kept in the database', () => {
+    expect(store({ AVT_STATE_STORE: 'supabase' })?.level).toBe('fail');
+    expect(store({ VERCEL: '1' })?.level).toBe('fail');
+    expect(store({ VERCEL: '1', NEXT_PUBLIC_SUPABASE_URL: 'https://a.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'k', SUPABASE_SERVICE_ROLE_KEY: 's' })?.level).toBe('pass');
+  });
+  it('does not ask for a data folder then', () => {
+    expect(checkSettings({ ...base, VERCEL: '1' }).some((r) => r.message.includes('AVT_DATA_DIR'))).toBe(false);
+  });
+});

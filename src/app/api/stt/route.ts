@@ -10,7 +10,8 @@ import { judgeTranscript, UNCLEAR_MESSAGE } from '@/lib/voice/transcript';
 import { transcribe, VoiceError } from '@/lib/voice/server';
 
 export const dynamic = 'force-dynamic';
-const MAX_BYTES = 6 * 1024 * 1024;
+// Vercel refuses request bodies over 4.5 MB before the app sees them.
+const MAX_BYTES = process.env.VERCEL ? 4_300_000 : 6 * 1024 * 1024;
 /** The browser records at most twenty seconds, which compresses to far less than this. */
 const MAX_COMPRESSED_BYTES = 2 * 1024 * 1024;
 /** Thirty seconds of the 16 kHz recording the browser sends: the shortest limit among the providers. */

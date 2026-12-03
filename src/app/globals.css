@@ -23,6 +23,56 @@
   --chalk-blue: #9edbff;
   --chalk-green: #b2ecaa;
   --chalk-orange: #ffbf85;
+  /* Set by the chosen teacher's theme below. */
+  --sun-shadow: #b87c00;
+  --frame: var(--wood);
+  --frame-edge: #8f6136;
+  --radius-card: 1rem;
+  --radius-btn: 0.75rem;
+  --motif: none;
+  --hero: var(--board);
+  --hero-ink: var(--chalk);
+}
+
+/*
+ * One theme for each cartoon teacher (src/lib/characters/registry.ts). Every screen is built
+ * from these variables, so choosing a teacher re-colours and re-shapes the whole app at once.
+ * The teaching board itself stays green in every theme; only its frame changes.
+ */
+[data-theme="pip"] {
+  --paper: #f1f6fd; --surface: #ffffff; --ink: #13294b; --ink-soft: #485b78; --line: #d2e0f2;
+  --pen: #1a5fc0; --pen-deep: #154d9c; --marigold: #ffc93c; --marigold-soft: #e4f0fd; --sun-shadow: #c9951a;
+  --frame: #dce9f8; --frame-edge: #9bb8dc; --radius-card: 1.25rem; --radius-btn: 0.9rem;
+  --hero: #1f6fd1; --hero-ink: #ffffff;
+  --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cg fill='none' stroke='%231f6fd1' stroke-opacity='.09' stroke-width='1.5'%3E%3Cpath d='M0 28h18l6-6h10'/%3E%3Ccircle cx='38' cy='22' r='3'/%3E%3C/g%3E%3Ccircle cx='8' cy='8' r='1.5' fill='%231f6fd1' fill-opacity='.12'/%3E%3C/svg%3E");
+}
+[data-theme="momo"] {
+  --paper: #fff6ec; --surface: #fffdf8; --ink: #3a1d16; --ink-soft: #6e4a3f; --line: #f1d6bf;
+  --pen: #b83321; --pen-deep: #962917; --marigold: #ffc533; --marigold-soft: #ffeac0; --sun-shadow: #3a1d16;
+  --frame: #f08a5d; --frame-edge: #c2593a; --radius-card: 1.4rem; --radius-btn: 1rem;
+  --hero: #ffc533; --hero-ink: #3a1d16;
+  --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg fill='none' stroke='%23e5533d' stroke-opacity='.13' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M10 20q6-8 12 0t12 0'/%3E%3Cpath d='M60 64l4 8 8 1-6 6 2 8-8-4-8 4 2-8-6-6 8-1z'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-theme="astra"] {
+  --paper: #edf3fa; --surface: #ffffff; --ink: #0d1b3e; --ink-soft: #44536e; --line: #cddaea;
+  --pen: #12305f; --pen-deep: #0a1f42; --marigold: #19b8d6; --marigold-soft: #d7f3f9; --sun-shadow: #0e7f96;
+  --frame: #12305f; --frame-edge: #0a1f42; --radius-card: 0.75rem; --radius-btn: 0.6rem;
+  --hero: #12305f; --hero-ink: #ffffff;
+  --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Cg fill='none' stroke='%2312305f' stroke-opacity='.08' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M8 20h40M20 28h44M70 60h36'/%3E%3Ccircle cx='96' cy='22' r='9'/%3E%3Cpath d='M96 14v16M88 22h16'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-theme="fern"] {
+  --paper: #f3f6ef; --surface: #fffefa; --ink: #1c2e22; --ink-soft: #4a5e50; --line: #d5e2d2;
+  --pen: #2f6b3f; --pen-deep: #22512f; --marigold: #7cc99a; --marigold-soft: #e2f2e5; --sun-shadow: #4f9a6c;
+  --frame: #a07a4f; --frame-edge: #7a5a36; --radius-card: 1.75rem; --radius-btn: 1.25rem;
+  --hero: #2f6b3f; --hero-ink: #ffffff;
+  --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='none' stroke='%232f6b3f' stroke-opacity='.1' stroke-width='1.5'%3E%3Cpath d='M20 40q14-20 28-6-12 18-28 6z'/%3E%3Cpath d='M20 40l26-4'/%3E%3Cpath d='M70 80q8-14 18-4-8 12-18 4z'/%3E%3C/g%3E%3C/svg%3E");
+}
+[data-theme="cosmo"] {
+  --paper: #f4f2fd; --surface: #ffffff; --ink: #1d1846; --ink-soft: #524c7c; --line: #dcd7f3;
+  --pen: #5146c9; --pen-deep: #3d33a3; --marigold: #c4b5fd; --marigold-soft: #ede8ff; --sun-shadow: #8f7ae6;
+  --frame: #4b3fa8; --frame-edge: #332a80; --radius-card: 1.25rem; --radius-btn: 999px;
+  --hero: #5146c9; --hero-ink: #ffffff;
+  --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cg fill='%235146c9' fill-opacity='.16'%3E%3Ccircle cx='14' cy='18' r='1.8'/%3E%3Ccircle cx='40' cy='30' r='1.4'/%3E%3Ccircle cx='58' cy='12' r='2'/%3E%3Ccircle cx='86' cy='70' r='1.6'/%3E%3C/g%3E%3Cpath d='M14 18L40 30 58 12' fill='none' stroke='%235146c9' stroke-opacity='.1'/%3E%3Ccircle cx='80' cy='86' r='10' fill='none' stroke='%235146c9' stroke-opacity='.08' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 
 @theme inline {
@@ -44,19 +94,19 @@
 }
 
 html { color-scheme: light; }
-body { background: var(--paper); color: var(--ink); font-family: var(--font-sans); line-height: 1.55; }
+body { background: var(--motif) var(--paper); color: var(--ink); font-family: var(--font-sans); line-height: 1.55; }
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-height: 1.2; }
 :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
 .board-frame :focus-visible { outline-color: var(--marigold); }
 
 @layer components {
   .page { @apply mx-auto w-full max-w-6xl px-4 py-8 sm:px-6; }
-  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50; font-family: var(--font-display); }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50; font-family: var(--font-display); border-radius: var(--radius-btn); }
   .btn-primary { @apply bg-pen text-white hover:bg-pen-deep; }
-  .btn-sun { @apply bg-marigold text-ink hover:brightness-95; box-shadow: 0 3px 0 #b87c00; }
+  .btn-sun { @apply bg-marigold text-ink hover:brightness-95; box-shadow: 0 3px 0 var(--sun-shadow); }
   .btn-quiet { @apply border border-line bg-surface text-ink hover:border-pen; }
   .btn-danger { @apply border border-danger bg-surface text-danger hover:bg-red-50; }
-  .panel { @apply rounded-2xl border border-line bg-surface p-5; }
+  .panel { @apply border border-line bg-surface p-5; border-radius: var(--radius-card); }
   .field { @apply min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-soft; }
   .link { @apply font-bold text-pen underline underline-offset-4; }
   .tag { @apply inline-flex items-center rounded-md bg-paper px-2 py-0.5 text-sm text-soft; }
@@ -70,30 +120,188 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-he
     border-block: 1px solid var(--rule-red);
   }
 
-  .board-frame { @apply rounded-3xl p-2; background: var(--wood); }
+  .board-frame { @apply rounded-3xl p-2; background: var(--frame); box-shadow: inset 0 0 0 2px var(--frame-edge); }
   .board-surface { @apply rounded-2xl; background: var(--board); color: var(--chalk); cursor: grab; overscroll-behavior: contain; }
   .board-surface svg text { font-family: var(--font-sans); }
-  .board-section { @apply rounded-2xl p-3 sm:p-4; }
+  /* The green board holds the lesson and, beside it, the teacher standing on the chalk ledge. */
+  .board-shell { @apply relative flex min-h-0 flex-1 flex-col-reverse overflow-hidden rounded-2xl; background: var(--board); }
+  .board-shell > .board-surface { background: transparent; }
+  /* On a phone the teacher is a small strip under the board and only points. */
+  .board-stage { @apply relative flex shrink-0 flex-row items-end gap-3 px-3; height: 5rem; color: var(--chalk);
+    border-top: 3px solid rgb(245 248 242 / 0.18); background: linear-gradient(to top, rgb(0 0 0 / 0.18), transparent 40%); }
+  .board-stage-body { height: 100%; }
+  .board-stage-figure { height: 100%; padding-top: 0.35rem; transition: transform 0.2s ease; }
+  .board-stage-label { @apply min-w-0 flex-1 pb-2 text-xs leading-tight sm:text-sm; color: var(--chalk); max-width: 14rem; padding-right: 5.5rem; }
+  /* On a wide screen the teacher is a layer over the board that walks to what is being taught.
+     It lets every pointer through, so the board still scrolls and drags beneath it. */
+  .board-stage[data-layout="overlay"] { position: absolute; inset: 0; z-index: 6; height: auto; padding: 0; gap: 0; display: block; border: 0; background: none; pointer-events: none; }
+  .board-stage[data-layout="overlay"] .board-stage-body { position: absolute; left: 0; top: 0; height: auto; will-change: transform; }
+  .board-stage[data-layout="overlay"] .board-stage-figure { height: 100%; padding: 0; filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.28)); }
+  .board-stage[data-layout="overlay"] .board-stage-figure[data-facing="left"] { transform: scaleX(-1); }
+  .board-stage[data-layout="overlay"] .board-stage-label { @apply sr-only; }
+  /* The teacher's ring over the thing it is counting; a drawing on top of the board, never part of the lesson. */
+  .board-ring { position: absolute; z-index: 5; border: 3px solid var(--chalk-yellow, #ffe07a); border-radius: 999px; box-shadow: 0 0 0 2px rgb(0 0 0 / 0.25); pointer-events: none; transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease; }
+  .board-section { @apply rounded-2xl p-2 sm:p-4; }
   .board-section-doubt { border: 2px dashed rgb(255 224 122 / 0.65); background: var(--board-deep); }
   .board-section-waiting { opacity: 0.72; }
   .board-heading { @apply mb-3 text-lg font-bold; color: var(--chalk-blue); }
   .board-section-doubt .board-heading { color: var(--chalk-yellow); }
   .board-equation { font-size: clamp(1.5rem, 4vw, 2.3rem); max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 0.2em 0.3em; }
-  .board-tool { @apply grid h-9 min-w-9 place-items-center rounded-full text-lg hover:bg-white/20 disabled:opacity-40; }
+  .board-tool { @apply grid h-8 min-w-8 place-items-center rounded-full text-lg hover:bg-white/20 disabled:opacity-40 sm:h-9 sm:min-w-9; }
 }
 
-/* Teacher face states */
-.tara-mouth { transform-origin: 50% 66%; transform-box: view-box; }
-[data-teacher="speaking"] .tara-mouth { animation: tara-talk 0.32s ease-in-out infinite alternate; }
-[data-teacher="explaining"] svg, [data-teacher="speaking"] svg { animation: tara-sway 3.2s ease-in-out infinite alternate; }
-[data-teacher="listening"] .tara-ring { animation: tara-listen 1.1s ease-out infinite; }
-[data-teacher="thinking"] .tara-dot { animation: tara-think 1s ease-in-out infinite; }
-.tara-eye { transform-box: fill-box; transform-origin: center; animation: tara-blink 5s infinite; }
-@keyframes tara-talk { from { transform: scaleY(0.35); } to { transform: scaleY(1.35); } }
-@keyframes tara-sway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
-@keyframes tara-listen { from { r: 29; opacity: 0.9; } to { r: 37; opacity: 0; } }
-@keyframes tara-think { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
-@keyframes tara-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+/* Choosing a teacher. Scoped by its own data-theme, so it previews the colours being chosen. */
+.chooser { background: var(--motif) var(--paper); color: var(--ink); border-radius: var(--radius-card); padding: 1.25rem; transition: background-color 0.3s; }
+.chooser-first { min-height: 100dvh; border-radius: 0; padding: 1.5rem 1rem 2.5rem; }
+@media (min-width: 640px) { .chooser-first { padding: 2.5rem 1.5rem; } }
+.chooser-stage { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.chooser-spot { display: grid; place-items: end center; width: 100%; padding: 1.5rem 1rem 0.5rem; border-radius: var(--radius-card);
+  background: radial-gradient(closest-side, var(--surface), transparent), var(--marigold-soft); border: 2px solid var(--line); }
+.teacher-card { display: flex; align-items: center; gap: 0.75rem; min-height: 8.5rem; padding: 0.75rem 1rem 0.75rem 0.5rem; text-align: left;
+  border-radius: var(--radius-card); border: 3px solid var(--line); background: var(--surface); color: var(--ink); transition: border-color 0.2s, transform 0.2s; }
+.teacher-card:hover { border-color: var(--pen); }
+.teacher-card[aria-checked="true"] { border-color: var(--pen); background: var(--marigold-soft); box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--pen); }
+.teacher-card-art { display: grid; place-items: end center; width: 6rem; flex-shrink: 0; }
+.teacher-card-badge { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; background: var(--pen); color: #fff; padding: 0.1rem 0.6rem; font-size: 0.8rem; font-weight: 700; }
+
+/* Momo's theme: sticker-like buttons and cards with a hand-inked edge. */
+[data-theme="momo"] .btn-sun, [data-theme="momo"] .btn-primary { border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+[data-theme="momo"] .panel { border-width: 2px; }
+/* Astra's theme: a strong leading edge, like a route on a map. */
+[data-theme="astra"] .panel { border-left: 4px solid var(--marigold); }
+
+/* ------------------------------------------------------------------ Cartoon teachers
+ * Parts are named in src/components/characters/figures.tsx. Arms rotate about their own
+ * shoulder (set inline); the right arm takes --arm-point while the teacher points.
+ */
+.ch { overflow: visible; display: block; }
+.ch g, .ch path, .ch rect, .ch circle, .ch ellipse { transform-box: view-box; }
+.ch-root { transform-origin: 100px 288px; }
+.ch-arm-l { transform: rotate(8deg); transition: transform 0.5s cubic-bezier(.3,1.4,.5,1); }
+.ch-arm-r { transform: rotate(-8deg); transition: transform 0.5s cubic-bezier(.3,1.4,.5,1); }
+.ch .ch-eyes { transform-box: fill-box; transform-origin: center; }
+.ch-pupils { transition: transform 0.4s ease; }
+.ch-brows { transition: transform 0.3s ease; }
+.ch-head { transition: transform 0.4s ease; }
+.ch-mouth > * { opacity: 0; }
+.ch .m-rest { opacity: 1; }
+.ch[data-pointing] .ch-arm-r { transform: rotate(var(--arm-point)); }
+.ch[data-pointing] .ch-pupils { transform: translate(2.5px, -1.5px); }
+.ch[data-state="listening"] .ch-brows { transform: translateY(-4px); }
+.ch[data-state="listening"] .ch-head { transform: rotate(-6deg); }
+.ch[data-state="listening"] .ch-arm-l { transform: rotate(-150deg); }
+.ch[data-state="thinking"] .ch-arm-l { transform: rotate(-142deg); }
+.ch[data-state="thinking"] .ch-pupils { transform: translate(3px, -4px); }
+.ch[data-state="thinking"] .ch-brows { transform: translateY(-2px); }
+.ch[data-state="thinking"] .m-rest, .ch[data-state="happy"] .m-rest { opacity: 0; }
+.ch[data-state="thinking"] .m-flat { opacity: 1; }
+.ch[data-state="happy"] .m-grin { opacity: 1; }
+.ch[data-state="happy"] .ch-arm-l { transform: rotate(150deg); }
+.ch[data-state="happy"] .ch-arm-r { transform: rotate(-150deg); }
+.ch[data-talking] .m-rest, .ch[data-talking] .m-grin, .ch[data-talking] .m-flat { opacity: 0; }
+.ch[data-talking] .m-a { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ch-root { animation: ch-breathe 3.2s ease-in-out infinite; }
+  .ch .ch-eyes { animation: ch-blink 4.6s infinite; }
+  .ch[data-state="idle"] .ch-head { animation: ch-look 7s ease-in-out infinite; }
+  .ch[data-state="speaking"] .ch-head { animation: ch-nod 1.1s ease-in-out infinite alternate; }
+  .ch[data-state="speaking"] .ch-arm-l { animation: ch-gesture 2.6s ease-in-out infinite; }
+  .ch[data-state="speaking"]:not([data-pointing]) .ch-arm-r { animation: ch-gesture-r 3.1s ease-in-out infinite; }
+  .ch[data-state="explaining"] .ch-arm-l { animation: ch-gesture 3.4s ease-in-out infinite; }
+  /* Five mouth positions take turns while the voice plays; a reported word restarts the turn. */
+  .ch[data-talking] .ch-mouth > * { animation: ch-viseme-a 0.6s steps(1, end) infinite; }
+  .ch[data-talking][data-beat="b"] .ch-mouth > * { animation-name: ch-viseme-b; }
+  .ch[data-talking] .m-a { animation-delay: 0s !important; }
+  .ch[data-talking] .m-e { animation-delay: -0.45s !important; }
+  .ch[data-talking] .m-o { animation-delay: -0.3s !important; }
+  .ch[data-talking] .m-rest { animation-delay: -0.15s !important; }
+  .ch[data-talking] .m-grin, .ch[data-talking] .m-flat { animation: none; opacity: 0; }
+  .ch[data-talking] .ch-bulb { animation: ch-glow 0.6s ease-in-out infinite alternate; }
+  .ch[data-state="thinking"] .ch-head { animation: ch-ponder 2.4s ease-in-out infinite alternate; }
+  .ch[data-state="happy"] .ch-root { animation: ch-hop 0.55s ease-in-out 3; }
+  .ch-scarf { animation: ch-flutter 2.2s ease-in-out infinite alternate; }
+  .ch[data-state="paused"] *, .ch[data-state="paused"] { animation-play-state: paused !important; }
+}
+/* Test reactions. Shared poses first, then each teacher's own way of doing them. */
+.ch[data-state="cheering"] .m-rest, .ch[data-state="celebrating"] .m-rest, .ch[data-state="encouraging"] .m-rest { opacity: 0; }
+.ch[data-state="cheering"] .m-grin, .ch[data-state="celebrating"] .m-grin { opacity: 1; }
+.ch[data-state="encouraging"] .m-a { opacity: 1; }
+.ch[data-state="cheering"] .ch-arm-l, .ch[data-state="celebrating"] .ch-arm-l { transform: rotate(150deg); }
+.ch[data-state="cheering"] .ch-arm-r, .ch[data-state="celebrating"] .ch-arm-r { transform: rotate(-150deg); }
+.ch[data-state="supportive"] .ch-head { transform: rotate(5deg); }
+.ch[data-state="supportive"] .ch-brows { transform: translateY(-3px); }
+.ch[data-state="supportive"] .ch-arm-l { transform: rotate(52deg); }
+.ch[data-state="supportive"]:not([data-pointing]) .ch-arm-r { transform: rotate(-52deg); }
+.ch[data-state="encouraging"] .ch-arm-r { transform: rotate(-165deg); }
+.ch[data-state="encouraging"] .ch-arm-l { transform: rotate(22deg); }
+/* Astra's victory pose: one arm high, one hand on the hip. */
+.ch[data-character="astra"][data-state="cheering"] .ch-arm-l, .ch[data-character="astra"][data-state="celebrating"] .ch-arm-l { transform: rotate(-28deg); }
+.ch[data-character="astra"][data-state="cheering"] .ch-arm-r, .ch[data-character="astra"][data-state="celebrating"] .ch-arm-r { transform: rotate(-172deg); }
+/* Fern opens both wings wide and calm rather than throwing them up. */
+.ch[data-character="fern"][data-state="cheering"] .ch-arm-l, .ch[data-character="fern"][data-state="celebrating"] .ch-arm-l { transform: rotate(95deg); }
+.ch[data-character="fern"][data-state="cheering"] .ch-arm-r, .ch[data-character="fern"][data-state="celebrating"] .ch-arm-r { transform: rotate(-95deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ch[data-state="cheering"] .ch-root { animation: ch-hop 0.5s ease-in-out 2; }
+  .ch[data-character="momo"][data-state="cheering"] .ch-root { animation: ch-hop-big 0.42s ease-in-out 3; }
+  .ch[data-character="fern"][data-state="cheering"] .ch-root, .ch[data-character="fern"][data-state="celebrating"] .ch-root { animation: ch-sway 1.4s ease-in-out 2; }
+  .ch[data-character="cosmo"][data-state="cheering"] .ch-root, .ch[data-character="cosmo"][data-state="celebrating"] .ch-root { animation: ch-float 1.6s ease-in-out 2; }
+  .ch[data-character="pip"][data-state="cheering"] .ch-bulb, .ch[data-character="pip"][data-state="celebrating"] .ch-bulb { animation: ch-glow 0.3s ease-in-out 6 alternate; }
+  .ch[data-character="pip"][data-state="cheering"] .ch-dial { animation: ch-spin 0.9s ease-in-out 1; }
+  .ch[data-state="celebrating"] .ch-root { animation: ch-hop 0.55s ease-in-out 4; }
+  .ch[data-state="supportive"] .ch-head { animation: ch-nod-soft 2.4s ease-in-out infinite alternate; }
+  .ch[data-state="encouraging"] .ch-arm-r { animation: ch-pump 0.9s ease-in-out 2; }
+  .ch[data-state="encouraging"] .ch-root { animation: ch-hop 0.6s ease-in-out 1; }
+}
+@keyframes ch-hop-big { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-16px) rotate(-3deg); } }
+@keyframes ch-sway { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-4deg); } 70% { transform: rotate(4deg); } }
+@keyframes ch-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+@keyframes ch-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes ch-nod-soft { from { transform: rotate(3deg); } to { transform: rotate(7deg); } }
+@keyframes ch-pump { 0%, 100% { transform: rotate(-165deg); } 50% { transform: rotate(-140deg); } }
+
+/* A short burst of each teacher's own shapes after a right answer or a finished test. */
+.ch-burst { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.ch-burst > * { position: absolute; left: 50%; top: 40%; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ch-burst > * { animation: ch-burst 1s cubic-bezier(.2,.8,.3,1) forwards; animation-delay: var(--d, 0s); }
+}
+@keyframes ch-burst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1) rotate(var(--r, 0deg)); }
+}
+
+@keyframes ch-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.008, 1.018); } }
+/* Moving about the board. Each teacher walks and hops in their own way (see the --walk and --hop variables). */
+.ch[data-character="pip"]   { --walk-y: 3px;  --walk-r: 0deg;  --walk-t: 0.34s; --hop: 7px; }
+.ch[data-character="momo"]  { --walk-y: 6px;  --walk-r: 2deg;  --walk-t: 0.26s; --hop: 14px; }
+.ch[data-character="astra"] { --walk-y: 8px;  --walk-r: 3deg;  --walk-t: 0.30s; --hop: 22px; }
+.ch[data-character="fern"]  { --walk-y: 2px;  --walk-r: 4deg;  --walk-t: 0.5s;  --hop: 8px; }
+.ch[data-character="cosmo"] { --walk-y: 5px;  --walk-r: 0deg;  --walk-t: 0.6s;  --hop: 16px; }
+.board-stage-body { transition: transform 0.7s cubic-bezier(0.45, 0, 0.2, 1); }
+@media (prefers-reduced-motion: no-preference) {
+  .ch[data-motion="walking"] .ch-root { animation: ch-walk var(--walk-t) ease-in-out infinite alternate; }
+  .ch[data-motion="hopping"] .ch-root { animation: ch-hop-to 0.42s ease-out 1; }
+  .board-stage-figure[data-facing] { transition: transform 0.18s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-stage-body, .board-stage-figure, .board-ring { transition: none !important; }
+}
+@keyframes ch-walk { from { transform: translateY(0) rotate(calc(var(--walk-r) * -1)); } to { transform: translateY(calc(var(--walk-y) * -1)) rotate(var(--walk-r)); } }
+@keyframes ch-hop-to { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(var(--hop) * -1)); } 70% { transform: translateY(calc(var(--hop) * -0.15)); } }
+@keyframes ch-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+@keyframes ch-look { 0%, 40%, 100% { transform: rotate(0deg); } 55%, 80% { transform: rotate(3deg); } }
+@keyframes ch-nod { from { transform: rotate(-2deg) translateY(0); } to { transform: rotate(2.5deg) translateY(1.5px); } }
+@keyframes ch-gesture { 0%, 100% { transform: rotate(8deg); } 35% { transform: rotate(48deg); } 60% { transform: rotate(30deg); } }
+@keyframes ch-gesture-r { 0%, 100% { transform: rotate(-8deg); } 45% { transform: rotate(-40deg); } }
+@keyframes ch-viseme-a { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes ch-viseme-b { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes ch-glow { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+@keyframes ch-ponder { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
+@keyframes ch-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-10px); } }
+@keyframes ch-flutter { from { transform: rotate(0deg); } to { transform: rotate(-6deg) skewY(-3deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }

@@ -9,13 +9,14 @@ import { findTopic } from '@/lib/curriculum';
 import { matchChoice } from '@/lib/scene/math';
 import { GRADES, isEarlyYears, type GradeId } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
-import { uiText } from '@/lib/ui-text';
+import { asTeacher, uiText } from '@/lib/ui-text';
 import type { LearnerStore, Profile } from '@/lib/storage/types';
-import { Teacher, type TeacherMood } from './Teacher';
+import { TeacherStage, type TeacherMood } from './TeacherStage';
+import { asCharacter, CHARACTERS } from '@/lib/characters/registry';
 import { useClassroom } from './useClassroom';
 import { useListening } from './useListening';
 import { addReport } from '@/lib/storage/reports';
-import { SiteHeader } from '@/components/ui/SiteHeader';
+import { SiteHeader, TeacherGate } from '@/components/ui/SiteHeader';
 import { StudentLogin } from '@/components/ui/StudentLogin';
 import { TestOffer } from './TestOffer';
 import { TeacherVoice } from './TeacherVoice';
@@ -60,6 +61,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const begun = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  /** Bumped when a step or the lesson is replayed, so the teacher counts it again from the start. */
+  const [replays, setReplays] = useState(0);
 
   const active = director.active();
   const latest = active ?? state.tracks[state.tracks.length - 1];
@@ -187,6 +191,12 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             animator={room.animator}
             grade={profile.grade}
             doubtHeading={t.yourQuestion}
+            onViewport={(element) => { boardRef.current = element; }}
+            stage={(
+              <TeacherStage id={asCharacter(profile.teacher)} mood={mood} words={t.moods} board={boardRef}
+                celebrate={Boolean(active?.check?.resolved && active.check.correct && active.cursor === active.check.stepIndex)}
+                step={`${active?.id ?? ''}:${active?.cursor ?? -1}:${phase}`} stepKey={`${active?.id ?? ''}:${active?.cursor ?? -1}:${replays}`} say={active?.steps[active.cursor]?.say ?? ''} />
+            )}
             empty={(
               <div className="max-w-md">
                 <p className="text-2xl">{loadProblem ?? t.greeting(profile.nickname)}</p>
@@ -226,7 +236,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         )}
       </div>
 
-      <section aria-label="Teacher and your questions" className="panel flex flex-col gap-3 !p-3">
+      <section aria-label="Teacher and your questions" className="panel flex flex-col gap-1.5 !p-2 sm:gap-3 sm:!p-3">
         {(room.soundProblem || mic.message || room.saveProblem || (active?.notices.length ?? 0) > 0) && (
           <div className="flex flex-col gap-2" aria-live="polite">
             {room.soundProblem && <p className="flex flex-wrap items-center gap-3 rounded-xl bg-marigold-soft px-3 py-2" data-testid="sound-problem">{NO_VOICE[room.soundProblem.language ?? ''] ?? 'Sound is not playing, so the words are shown instead.'}<button type="button" className="btn btn-quiet !min-h-9" onClick={() => { room.retrySound(); director.replayStep(); }}>Try sound again</button></p>}
@@ -239,15 +249,14 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         {state.tracks[0]?.material && <p className="rounded-xl bg-paper px-3 py-2 text-sm" data-testid="from-book">Teaching from your uploaded book, page {state.tracks[0].material.page}. <Link href={`/books?open=${state.tracks[0].material.id}&page=${state.tracks[0].material.page}`} className="link">See the page</Link></p>}
         <TestOffer profile={profile} store={store} topicId={state.tracks[0]?.topicId} finished={finished && state.tracks[0]?.stream === 'complete'} />
         <div className="flex items-start gap-3">
-          <Teacher mood={mood} words={t.moods} />
           <div className="min-w-0 flex-1">
-            <p className={`min-h-12 text-lg sm:text-xl ${isEarlyYears(profile.grade) ? '!text-2xl' : ''}`} aria-live="polite" data-testid="caption">
+            <p className={`min-h-10 text-base leading-snug sm:min-h-12 sm:text-xl ${isEarlyYears(profile.grade) ? '!text-lg sm:!text-2xl' : ''}`} aria-live="polite" data-testid="caption">
               {mic.listening ? (mic.transcript || 'Getting the microphone ready…') : caption}
             </p>
             {phase === 'preparing' && !mic.listening && (
               <p role="status" className="mt-1 flex items-center gap-2 text-soft" data-testid="thinking">
                 <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-[var(--pen)] motion-reduce:animate-none" />
-                {t.nebulaThinking}
+                {asTeacher(t.nebulaThinking, CHARACTERS[asCharacter(profile.teacher)].name)}
               </p>
             )}
 
@@ -275,29 +284,34 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* On a phone only the small tools scroll sideways: Pause and "I have a doubt" always stay in view. */}
+        <div className="flex items-center gap-2 sm:flex-wrap [&_.btn]:!min-h-10 sm:[&_.btn]:!min-h-11">
+          <div className="flex shrink-0 items-center gap-2">
           {phase === 'paused'
             ? <button type="button" className="btn btn-primary" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} {t.continue}</button>
             : <button type="button" className="btn btn-primary" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} {t.pause}</button>}
           {/* Always there once a lesson exists: after a pause, an answer or a failure, the next doubt can be asked at once. */}
           <button type="button" className="btn btn-sun" disabled={state.tracks.length === 0} data-testid="raise-hand"
             onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} {t.doubt}</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayStep()} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => director.replayLesson()} disabled={!state.tracks[0]?.steps.length} aria-label={t.replayLesson} title={t.replayLesson}>{icon(ICON.restart)}</button>
+          </div>
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pb-0 [&>*]:shrink-0">
+          <button type="button" className="btn btn-quiet !px-3" onClick={() => { setReplays((n) => n + 1); director.replayStep(); }} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
+          <button type="button" className="btn btn-quiet !px-3" onClick={() => { setReplays((n) => n + 1); director.replayLesson(); }} disabled={!state.tracks[0]?.steps.length} aria-label={t.replayLesson} title={t.replayLesson}>{icon(ICON.restart)}</button>
           <button type="button" className="btn btn-quiet !px-3" data-testid="next-step" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label={t.nextStep} title={t.nextStep}>{icon(ICON.skip)}</button>
           <button type="button" className="btn btn-quiet !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? t.soundOn : t.soundOff} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
           <button type="button" className="btn btn-quiet !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
           {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
           {profile.voiceInput && (
-            <label className="ml-auto flex min-h-11 items-center gap-2 text-sm" title="Works best with headphones">
+            <label className="ml-auto flex min-h-10 items-center gap-2 whitespace-nowrap text-sm sm:min-h-11" title="Works best with headphones">
               <input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={mic.handsFree} onChange={(e) => mic.setHandsFree(e.target.checked)} />
               {t.stopWhenISpeak}
             </label>
           )}
           {finished && <span className="sr-only" role="status">Lesson finished</span>}
+          </div>
         </div>
 
-        <form className="flex gap-2" data-testid="question-form" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
+        <form className="flex gap-2 [&_.btn]:!min-h-10 [&_.field]:!min-h-10 sm:[&_.btn]:!min-h-11 sm:[&_.field]:!min-h-11" data-testid="question-form" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
           <label htmlFor="question" className="sr-only">{t.typeQuestion}</label>
           <input id="question" ref={input} className="field" value={text} maxLength={500} autoComplete="off"
             placeholder={state.tracks.length ? t.typeDoubt : t.typeLearn}
@@ -310,7 +324,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </button>
           <button type="submit" className="btn btn-primary" disabled={!text.trim()}>{t.ask}</button>
         </form>
-        <p className="flex flex-wrap items-center gap-x-3 text-xs leading-snug text-soft sm:text-sm" data-testid="ai-notice">
+        <p className="flex flex-wrap items-center gap-x-3 text-[11px] leading-tight text-soft sm:text-sm sm:leading-snug" data-testid="ai-notice">
           <span>{t.aiNotice}</span>
           {latest && latest.steps.length > 0 && (reported === latest.id
             ? <span role="status">{t.reported}</span>
@@ -340,6 +354,7 @@ export function Classroom({ start }: { start: Start }) {
       </main>
     );
   }
-  // A different child gets a completely fresh classroom.
+  // A different child gets a completely fresh classroom. A student who has not chosen a teacher yet chooses first.
+  if (!profile.teacher) return <TeacherGate><span /></TeacherGate>;
   return <Session key={profile.id} profile={profile} store={store} start={start} status={status} />;
 }

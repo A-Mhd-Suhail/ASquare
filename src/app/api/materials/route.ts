@@ -6,7 +6,8 @@ import { json, runtime } from '@/lib/server/runtime';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-const MAX_BYTES = 15 * 1024 * 1024;
+// Vercel refuses request bodies over 4.5 MB before the app sees them, so there the app's own message and limit apply first.
+const MAX_BYTES = process.env.VERCEL ? 4_300_000 : 15 * 1024 * 1024;
 const MAX_CHARACTERS = 600_000;
 const REF = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -36,14 +37,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES + 100_000) return json({ error: 'That file is too large. The limit is 15 MB.' }, 413);
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES + 100_000) return json({ error: `That file is too large. The limit is ${Math.round(MAX_BYTES / 1048576)} MB.` }, 413);
   const { config, owner } = await caller(request);
   if (!(await mayUsePaidServices(config, request))) return locked();
   const form = await request.formData().catch(() => null);
   const file = form?.get('file');
   const studentRef = String(form?.get('studentRef') ?? '');
   if (!(file instanceof Blob) || !REF.test(studentRef)) return json({ error: 'Choose a file to upload.' }, 400);
-  if (file.size > MAX_BYTES) return json({ error: 'That file is too large. The limit is 15 MB.' }, 413);
+  if (file.size > MAX_BYTES) return json({ error: `That file is too large. The limit is ${Math.round(MAX_BYTES / 1048576)} MB.` }, 413);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = fileKind(bytes);
   if (!kind) return json({ error: 'Only PDF, JPG and PNG files can be read.' }, 415);

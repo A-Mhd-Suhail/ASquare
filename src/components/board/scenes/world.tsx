@@ -31,7 +31,7 @@ export const sort: Draw = ({ beats, en, styleId }) => {
             return (
               <Move key={item.name} dy={-46}>
                 <Pic x={x + (words ? 34 : boxW / 2)} y={iy} size={32} art={item.art} />
-                {words && <text x={x + 58} y={iy + 1} fontSize={13} fill={CHALK.white} dominantBaseline="middle">{item.name}</text>}
+                {words && <text x={x + 58} y={iy + 1} fontSize={15} fill={CHALK.white} dominantBaseline="middle">{item.name}</text>}
               </Move>
             );
           })}
@@ -47,8 +47,8 @@ export const path: Draw = ({ beats, en, styleId }) => {
   // In digestion a morsel of food travels along the way.
   const morsel = styleId === 'digest';
   return {
-    w: beats.length * 112 + 14, h: 224,
-    back: en && styleId === 'food-chain' ? <Text x={beats.length * 56} y={214} size={13} color={CHALK.pink}>each arrow means: is eaten by</Text> : undefined,
+    w: beats.length * 112 + 14, h: 238,
+    back: en && styleId === 'food-chain' ? <Text x={beats.length * 56} y={224} size={17} color={CHALK.pink}>each arrow means: is eaten by</Text> : undefined,
     parts: beats.map((beat, i) => {
       const [x, y] = at(i);
       const [px, py] = i ? at(i - 1) : at(0);
@@ -59,7 +59,7 @@ export const path: Draw = ({ beats, en, styleId }) => {
           {i > 0 && morsel && <Move dx={px - x} dy={py - y}><Dot x={x + 27} y={y - 27} r={7} color={CHALK.orange} /></Move>}
           <Ring x={x} y={y} r={34} color={CYCLE[i % CYCLE.length]} />
           <Pop><Art x={x} y={y} art={beat.art!} size={36} /></Pop>
-          {en && <Text x={x} y={y + 50} size={12.5}>{beat.label}</Text>}
+          {en && <Text x={x} y={y + 52} size={17}>{beat.label}</Text>}
         </g>
       );
     }),
@@ -130,7 +130,7 @@ export const map: Draw = ({ en }) => ({
   back: <Box x={12} y={12} w={366} h={266} color={CHALK.orange} />,
   parts: [
     <g key="compass"><Ring x={438} y={80} r={38} /><Line d="M438 50 L446 80 L438 110 L430 80 Z" color={CHALK.pink} />{[['N', 438, 30], ['S', 438, 132], ['E', 488, 80], ['W', 388, 80]].map(([t, x, y]) => <Text key={t} x={x as number} y={y as number} color={t === 'N' ? CHALK.pink : CHALK.white} bold>{t}</Text>)}</g>,
-    <g key="places">{([[ICONS.house, 'home', 62, 220], [ICONS.school, 'school', 310, 62], [ICONS.tree, 'park', 80, 70], [ICONS.pot, 'market', 300, 220]] as const).map(([art, label, x, y]) => <g key={label}><Pop><Pic x={x} y={y} size={42} art={art} /></Pop>{en && <Text x={x} y={y + 36} size={13}>{label}</Text>}</g>)}</g>,
+    <g key="places">{([[ICONS.house, 'home', 62, 220], [ICONS.school, 'school', 310, 62], [ICONS.tree, 'park', 80, 70], [ICONS.pot, 'market', 300, 220]] as const).map(([art, label, x, y]) => <g key={label}><Pop><Pic x={x} y={y} size={42} art={art} /></Pop>{en && <Text x={x} y={y + 36} size={15}>{label}</Text>}</g>)}</g>,
     <g key="route"><Dashed d="M92 220 H190 V70 H270" color={CHALK.yellow} width={5} /><Move dx={-170} dy={150}><Pic x={262} y={72} size={28} art={ICONS.child} /></Move></g>,
   ],
 });

@@ -1,5 +1,6 @@
 import type { LanguageId } from '../languages';
 import { spokenText } from './spoken';
+import { speechWord } from './pulse';
 import { resolveTeacherVoices, type TeacherVoiceId } from './voices';
 import { systemClock, timerHandle, type Clock, type Narrator, type PlaybackHandle } from '../classroom/ports';
 
@@ -155,6 +156,13 @@ export const browserSpeechSupported = () => typeof window !== 'undefined' && 'sp
  * of the sentence from the word reached, because the native pause() is unreliable
  * in several browsers. Voices that report no words repeat the sentence.
  */
+/** The word starting at an index of what the voice was given. */
+export function wordAt(text: string, index: number, length?: number): string {
+  const tail = text.slice(index);
+  const end = length && length > 0 ? length : tail.search(/[\s,.;:!?]/);
+  return (end < 0 ? tail : tail.slice(0, end)).trim();
+}
+
 export function browserNarrator(rate: number, onFailure: (reason: string, language?: string) => void, options: { language?: LanguageId; allowRemote?: boolean; voiceName?: string; teacherVoice?: TeacherVoiceId } = {}): Narrator {
   const fallback = new CaptionNarrator(rate);
   if (!browserSpeechSupported()) {
@@ -223,7 +231,7 @@ export function browserNarrator(rate: number, onFailure: (reason: string, langua
         // Some engines never report the end; do not wait for ever.
         watchdog = setTimeout(() => { stop(); events.end(); }, readingTimeMs(rest, rate) * 2.5 + 3_000);
       };
-      utterance.onboundary = (event) => { if (event.name !== 'sentence') reached = from + event.charIndex; };
+      utterance.onboundary = (event) => { if (event.name !== 'sentence') { reached = from + event.charIndex; speechWord(wordAt(rest, event.charIndex, (event as { charLength?: number }).charLength)); } };
       utterance.onend = () => { clear(); utterance = null; events.end(); };
       utterance.onerror = (event) => {
         clear();

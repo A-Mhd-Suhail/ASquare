@@ -3,7 +3,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 export type Grade = 'prek' | 'lkg' | 'ukg' | 'c1' | 'c2' | 'c3' | 'c4' | 'c5';
 
-export interface Learner { id: string; nickname: string; grade: Grade; language?: string }
+export interface Learner { id: string; nickname: string; grade: Grade; language?: string; teacher?: string | null }
 
 /**
  * TEST DOUBLES for the browser's speech APIs, which do not work in headless
@@ -18,11 +18,17 @@ export function speechDoubles() {
   const synth = {
     getVoices: () => [{ name: 'Test Voice', lang: 'en-IN', localService: true }],
     get speaking() { return current !== null; },
-    speak(u: { text: string; onstart?: (() => void) | null; onend?: (() => void) | null }) {
+    speak(u: { text: string; onstart?: (() => void) | null; onend?: (() => void) | null; onboundary?: ((e: { name: string; charIndex: number; charLength: number }) => void) | null }) {
       current = u;
       log.push({ text: u.text, event: 'speak', at: performance.now() });
+      const total = Math.min(2600, 250 + u.text.length * 18);
       timers.push(setTimeout(() => u.onstart?.(), 15));
-      timers.push(setTimeout(() => { current = null; log.push({ text: u.text, event: 'end', at: performance.now() }); u.onend?.(); }, Math.min(2600, 250 + u.text.length * 18)));
+      // Like a real voice, report each word as it is reached, so pointing can follow the words.
+      for (const m of u.text.matchAll(/\S+/g)) {
+        const at = 30 + (m.index! / Math.max(1, u.text.length)) * total * 0.85;
+        timers.push(setTimeout(() => { if (current === u) { (w.__words as { w: string; t: number }[] | undefined)?.push({ w: m[0], t: performance.now() }); u.onboundary?.({ name: 'word', charIndex: m.index!, charLength: m[0].length }); } }, at));
+      }
+      timers.push(setTimeout(() => { current = null; log.push({ text: u.text, event: 'end', at: performance.now() }); u.onend?.(); }, total));
     },
     cancel() {
       timers.forEach(clearTimeout);
@@ -33,8 +39,9 @@ export function speechDoubles() {
     pause() {}, resume() {},
   };
   Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
-  w.SpeechSynthesisUtterance = class { voice = null; lang = ''; rate = 1; pitch = 1; onstart = null; onend = null; onerror = null; constructor(public text: string) {} };
+  w.SpeechSynthesisUtterance = class { voice = null; lang = ''; rate = 1; pitch = 1; onstart = null; onend = null; onerror = null; onboundary = null; constructor(public text: string) {} };
   w.__speech = log;
+  w.__words = [];
 
   class Recognition {
     onstart: (() => void) | null = null;
@@ -69,7 +76,9 @@ export function speechDoubles() {
 export async function withLearners(page: Page, learners: (Partial<Learner> & { grade: Grade })[], options: { speech?: boolean; voice?: boolean; as?: string } = {}): Promise<Learner[]> {
   const profiles = learners.map((l, i) => ({
     id: l.id ?? randomUUID(), nickname: l.nickname ?? `Child ${i + 1}`, grade: l.grade, language: l.language ?? 'en', curriculum: 'cbse-ncert',
-    subjects: ['literacy', 'english', 'maths', 'evs'], avatar: '🦚', voiceInput: options.voice ?? true, createdAt: new Date(2026, 0, i + 1).toISOString(),
+    subjects: ['literacy', 'english', 'maths', 'evs'], avatar: '🦚', voiceInput: options.voice ?? true,
+    // Learners have chosen a cartoon teacher unless a test says otherwise (null: set up before teachers existed).
+    ...(l.teacher === null ? {} : { teacher: l.teacher ?? 'pip' }), createdAt: new Date(2026, 0, i + 1).toISOString(),
   }));
   await page.addInitScript((data) => {
     if (!localStorage.getItem('avt:v1:profiles')) localStorage.setItem('avt:v1:profiles', data);

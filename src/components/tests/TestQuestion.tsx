@@ -1,0 +1,104 @@
+'use client';
+
+import { forwardRef, useRef } from 'react';
+import { rightAnswer, type Answer, type Question } from '@/lib/tests/types';
+import { shownAs } from './testFlow';
+
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+interface Props {
+  question: Question;
+  index: number;
+  selected: string;
+  onSelect(value: string): void;
+  /** Enter in the written box. */
+  onEnter(): void;
+  /** Set once the answer has been checked: the options turn into a read-only review. */
+  answer?: Answer;
+  teacherText?: string;
+  /** Moves to the next question; the button is locked by the runner. */
+  onContinue?: () => void;
+  last: boolean;
+  onRead?: () => void;
+}
+
+/** The one question on screen, its choices or answer box, and (after Next) what the teacher says about it. */
+export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuestion({ question: q, index, selected, onSelect, onEnter, answer, teacherText, onContinue, last, onRead }, ref) {
+  const group = useRef<HTMLDivElement>(null);
+  const checked = Boolean(answer);
+  const shown = answer ? shownAs(answer) : undefined;
+  const right = rightAnswer(q);
+
+  function onKey(event: React.KeyboardEvent) {
+    const choices = q.choices ?? [];
+    const step = ['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 0;
+    if (!step || checked) return;
+    event.preventDefault();
+    const at = choices.indexOf(selected);
+    const next = (at < 0 ? (step > 0 ? 0 : choices.length - 1) : (at + step + choices.length) % choices.length);
+    onSelect(choices[next]);
+    group.current?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  }
+
+  return (
+    <div ref={ref} className="panel space-y-5 !p-5 sm:!p-7" data-testid="question" data-anchor="question-panel" data-index={index} data-question-id={q.id}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="tag">{q.topic}{q.page ? `, page ${q.page}` : ''}</span>
+        {onRead && !checked && <button type="button" className="btn btn-quiet !min-h-11 !px-3 !py-1 text-sm" onClick={onRead}>Read the question</button>}
+      </div>
+      <h2 id={`prompt-${q.id}`} tabIndex={-1} className="font-display text-2xl font-bold leading-snug text-ink outline-none sm:text-3xl" data-testid="prompt">{q.prompt}</h2>
+
+      {q.type === 'choice' ? (
+        <div ref={group} role="radiogroup" aria-labelledby={`prompt-${q.id}`} onKeyDown={onKey} className="grid gap-3 sm:grid-cols-2">
+          {(q.choices ?? []).map((choice, i) => {
+            const on = selected === choice;
+            const isRight = checked && choice === right;
+            const isYours = checked && on;
+            const stateClass = isRight ? 'border-leaf bg-surface' : isYours ? 'border-danger bg-surface' : on ? 'border-pen bg-marigold-soft' : 'border-line bg-surface hover:border-pen';
+            return (
+              <button
+                key={choice} type="button" role="radio" aria-checked={on} data-testid="option" data-right={isRight || undefined} data-anchor={isRight ? 'correct-answer' : on && !checked ? 'selected-answer' : undefined}
+                tabIndex={on || (!selected && i === 0) ? 0 : -1} disabled={checked} onClick={() => onSelect(choice)}
+                className={`flex min-h-14 w-full items-center gap-3 rounded-xl border-2 px-3 py-3 text-left text-lg transition-colors disabled:cursor-default ${stateClass}`}
+              >
+                <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full font-display text-base font-bold ${on ? 'bg-pen text-white' : 'bg-paper text-ink'}`}>{LETTERS[i]}</span>
+                <span className="min-w-0 flex-1 break-words">{choice}</span>
+                {isRight && <span className="shrink-0 text-sm font-bold text-leaf"><span aria-hidden="true">✓ </span>Right answer</span>}
+                {isYours && !isRight && <span className="shrink-0 text-sm font-bold text-danger"><span aria-hidden="true">✗ </span>Your answer</span>}
+                {isYours && isRight && <span className="sr-only">Your answer</span>}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div>
+          <label htmlFor={`answer-${q.id}`} className="font-bold text-ink">Your answer</label>
+          <input
+            id={`answer-${q.id}`} data-anchor={!checked && selected ? 'selected-answer' : undefined} className="field mt-2 !min-h-14 !text-xl" value={checked ? answer!.given : selected} maxLength={400} autoComplete="off" disabled={checked}
+            onChange={(e) => onSelect(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } }}
+          />
+        </div>
+      )}
+
+      {answer && shown && (
+        <div role="status" data-testid="feedback" data-verdict={shown} data-anchor={shown === 'correct' ? 'correct-answer-feedback' : shown === 'wrong' ? 'incorrect-answer-feedback' : 'other-answer-feedback'} className={`space-y-2 rounded-xl border-2 p-4 ${shown === 'correct' ? 'border-leaf' : shown === 'wrong' ? 'border-danger' : 'border-marigold bg-marigold-soft'}`}>
+          <p className="font-display text-xl font-bold">
+            {shown === 'correct' && <span className="text-leaf"><span aria-hidden="true">✓ </span>Correct!</span>}
+            {shown === 'wrong' && <span className="text-danger"><span aria-hidden="true">✗ </span>Not quite</span>}
+            {shown === 'skipped' && <span><span aria-hidden="true">– </span>Skipped</span>}
+            {shown === 'pending' && <span><span aria-hidden="true">? </span>Saved to be checked</span>}
+          </p>
+          {teacherText && <p aria-hidden="true" className="text-ink">{teacherText}</p>}
+          {(shown === 'wrong' || shown === 'skipped') && (
+            <>
+              <p>The right answer is <strong data-testid="right-answer">{right}</strong></p>
+              <p className="text-soft">{q.explanation}</p>
+            </>
+          )}
+          {shown === 'correct' && q.explanation && <p className="text-soft">{q.explanation}</p>}
+          <button type="button" className="btn btn-sun mt-1 !px-6" data-testid="continue" onClick={onContinue}>{last ? 'See my results' : 'Next question'}</button>
+        </div>
+      )}
+    </div>
+  );
+});

@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { SupabaseDocuments } from './documents';
 import { hostOf, isPrivateHost } from '../providers/policy';
 
 /**
@@ -56,7 +57,8 @@ export class ConsentStore {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly days: number;
 
-  constructor(private readonly directory: string, retentionDays = MIN_RETENTION_DAYS, private readonly now: () => Date = () => new Date()) {
+  /** With a database, records are kept there (many server instances, no durable disk); otherwise in a file in the data folder. */
+  constructor(private readonly directory: string, retentionDays = MIN_RETENTION_DAYS, private readonly now: () => Date = () => new Date(), private readonly database?: SupabaseDocuments | { unavailable: string }) {
     this.days = Math.max(MIN_RETENTION_DAYS, retentionDays);
   }
 
@@ -74,6 +76,14 @@ export class ConsentStore {
 
   private locked<T>(work: (data: Data) => T, write: boolean): Promise<T> {
     const run = this.queue.then(async () => {
+      if (this.database && 'unavailable' in this.database) throw new Error(this.database.unavailable);
+      if (this.database) {
+        return this.database.transact<Data, T>('consent', 'records', () => ({ records: {}, events: [] }), (data) => {
+          const result = work(data);
+          if (write) { const oldest = new Date(this.now().getTime() - this.days * 86_400_000).toISOString(); data.events = data.events.filter((e) => e.at >= oldest); }
+          return result;
+        }, write);
+      }
       const data = await this.load();
       const result = work(data);
       if (write) {

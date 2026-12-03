@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GradeId } from '../grades';
 import type { SubjectId } from '../curriculum/types';
 import { asLanguage } from '../languages';
+import { isCharacterId } from '../characters/registry';
 import { MAX_RECORDS, MAX_SESSIONS, mergeProgress, type LearnerRecord, type LearnerStore, type Profile, type ProgressEntry, type ProgressUpdate, type RecordKind, type SessionRecord, type SessionSummary } from './types';
 
 interface Failure { error: { message: string } | null }
@@ -12,9 +13,17 @@ function check<T extends Failure>(result: T): T {
 
 type Row = Record<string, unknown>;
 
+const TEACHER_KEY = 'avt:v1:teacher:';
+function rememberTeacher(id: string, teacher: Profile['teacher']) {
+  try { if (teacher) localStorage.setItem(TEACHER_KEY + id, teacher); } catch { /* private mode */ }
+}
+function rememberedTeacher(id: string): Profile['teacher'] {
+  try { return (localStorage.getItem(TEACHER_KEY + id) as Profile['teacher']) ?? undefined; } catch { return undefined; }
+}
+
 const profileFrom = (row: Row): Profile => ({
   id: row.id as string, nickname: row.nickname as string, grade: row.grade as GradeId, language: asLanguage(row.language), curriculum: 'cbse-ncert',
-  subjects: (row.subjects as SubjectId[]) ?? [], avatar: row.avatar as string, voiceInput: Boolean(row.voice_input), camera: Boolean(row.camera), voice: (row.teacher_voice as Profile['voice']) ?? undefined, createdAt: row.created_at as string,
+  subjects: (row.subjects as SubjectId[]) ?? [], avatar: row.avatar as string, voiceInput: Boolean(row.voice_input), camera: Boolean(row.camera), voice: (row.teacher_voice as Profile['voice']) ?? undefined, teacher: isCharacterId(row.teacher_character) ? row.teacher_character : rememberedTeacher(row.id as string), createdAt: row.created_at as string,
 });
 
 const summaryFrom = (row: Row): SessionSummary => ({
@@ -41,10 +50,20 @@ export class SupabaseStore implements LearnerStore {
 
   async saveProfile(p: Profile) {
     // guardian_id defaults to the signed-in parent in the database.
-    check(await this.client.from('students').upsert({
+    const row: Row = {
       id: p.id, nickname: p.nickname, grade: p.grade, language: p.language, curriculum: p.curriculum,
-      subjects: p.subjects, avatar: p.avatar, voice_input: p.voiceInput, camera: Boolean(p.camera), teacher_voice: p.voice ?? null, created_at: p.createdAt,
-    }));
+      subjects: p.subjects, avatar: p.avatar, voice_input: p.voiceInput, camera: Boolean(p.camera), teacher_voice: p.voice ?? null, teacher_character: p.teacher ?? null, created_at: p.createdAt,
+    };
+    const result = await this.client.from('students').upsert(row);
+    // A database that has not had the teacher_character migration yet still saves everything
+    // else; the chosen teacher is then kept on this device until the migration is applied.
+    if (result.error && /teacher_character/.test(result.error.message)) {
+      delete row.teacher_character;
+      check(await this.client.from('students').upsert(row));
+      rememberTeacher(p.id, p.teacher);
+      return;
+    }
+    check(result);
   }
 
   async deleteProfile(profileId: string) {

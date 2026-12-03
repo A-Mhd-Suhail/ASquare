@@ -152,6 +152,10 @@ function describeNow(object: IconName, items: Look[]): string {
   return `${head} ${list(parts).replace(/ (is|are) (\w+)(, | and )/g, ' $1 $2$3')}.${rest}`.replace(/\s+/g, ' ');
 }
 
+const COUNT_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** Counting them aloud, one by one: the teacher points at each thing as its number is said. */
+const countAloud = (total: number) => (total >= 3 && total <= COUNT_WORDS.length ? ` Let us count them: ${COUNT_WORDS.slice(0, total).join(', ')}.` : '');
+
 /** The lesson, built from the facts alone: one picture per state, in the same order as the child's story. */
 export function factsLesson(facts: Extract<Facts, { ok: true }>): { title: string; steps: StepInput[] } {
   const { object, steps } = facts;
@@ -159,7 +163,7 @@ export function factsLesson(facts: Extract<Facts, { ok: true }>): { title: strin
     const before = steps[i - 1]?.items.length;
     const did = state.did;
     const say = !did
-      ? describeNow(object, state.items)
+      ? `${describeNow(object, state.items)}${countAloud(state.items.length)}`
       : `${did.op === 'add' ? `Now we add ${did.count} more ${did.colour ? `${did.colour} ` : ''}${noun(object, did.count)}` : `Now we take away ${did.count} ${did.colour ? `${did.colour} ` : ''}${noun(object, did.count)}`}. ${before} ${did.op === 'add' ? '+' : '-'} ${did.count} = ${state.items.length}. ${describeNow(object, state.items)}`;
     const actions: NonNullable<StepInput['actions']> = [
       { do: 'show', id: `s${i + 1}`, visual: { kind: 'objects', object, count: state.items.length, paint: state.items, label: `${state.items.length} ${noun(object, state.items.length)}` } },

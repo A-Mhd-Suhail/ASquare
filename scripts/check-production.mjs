@@ -37,9 +37,15 @@ export function checkSettings(env) {
     .filter(([k, allowed]) => value(k) && !allowed.includes(value(k))).map(([k]) => k);
   check(!badProviders.length, badProviders.length ? `These providers are not supported: ${badProviders.join(', ')}.` : 'Every provider setting names a supported provider.');
   check(!on('GEMINI_CHILD_APP_APPROVED') || value('GEMINI_CHILD_USE_PERMISSION').length >= 12, 'GEMINI_CHILD_APP_APPROVED is only on with a written record in GEMINI_CHILD_USE_PERMISSION.');
-  const data = value('AVT_DATA_DIR');
-  check(Boolean(data) && !data.startsWith('/tmp'), 'AVT_DATA_DIR names a folder that survives restarts (usage and permission records).');
-  check(path.isAbsolute(data), 'AVT_DATA_DIR is a full path, on a disk that is backed up.', 'warn');
+  // Records are kept in the database when the host has no durable disk (Vercel), otherwise in a folder.
+  const store = value('AVT_STATE_STORE') || (value('VERCEL') === '1' ? 'supabase' : 'file');
+  if (store === 'supabase') {
+    check(Boolean(value('NEXT_PUBLIC_SUPABASE_URL') && value('NEXT_PUBLIC_SUPABASE_ANON_KEY') && value('SUPABASE_SERVICE_ROLE_KEY')), 'Records are kept in Supabase, so NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are all set (and the migration supabase/migrations/20261206000000_server_state.sql is applied).');
+  } else {
+    const data = value('AVT_DATA_DIR');
+    check(Boolean(data) && !data.startsWith('/tmp'), 'AVT_DATA_DIR names a folder that survives restarts (usage and permission records).');
+    check(path.isAbsolute(data), 'AVT_DATA_DIR is a full path, on a disk that is backed up.', 'warn');
+  }
   if (on('TRUST_PROXY')) check(false, 'TRUST_PROXY is on: only correct behind a proxy that sets X-Forwarded-For itself.', 'warn');
   results.push({ level: 'note', message: 'The app is not cleared for children, whatever this check says: verifiable parental consent, an age check, a named contact and provider approvals are still needed. See docs/KNOWN-LIMITATIONS.md.' });
   return results;

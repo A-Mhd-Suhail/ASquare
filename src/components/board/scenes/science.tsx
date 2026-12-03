@@ -48,14 +48,14 @@ export const orbit: Draw = ({ en }) => {
       <g key={label}>
         <Line d={`M${270 - r} 165 a${r} ${r * 0.58} 0 1 0 ${2 * r} 0 a${r} ${r * 0.58} 0 1 0 ${-2 * r} 0`} color="rgb(245 248 242 / 0.4)" width={1.5} />
         <g transform="translate(270 165) scale(1 0.58)"><Turn x={0} y={0} by={150}><circle cx={r * Math.cos(angle)} cy={r * Math.sin(angle)} r={size} fill={color} />{ring && <ellipse cx={r * Math.cos(angle)} cy={r * Math.sin(angle)} rx={size * 1.9} ry={size * 0.7} fill="none" stroke={CHALK.white} strokeWidth={2} />}</Turn></g>
-        {en && <Text x={x} y={y - size - 9} size={12}>{label}</Text>}
+        {en && <Text x={x} y={y - size - 9} size={17}>{label}</Text>}
       </g>
     );
   };
   return {
     w: 540, h: 330,
     parts: [
-      <g key="sun"><Sun x={270} y={165} r={20} />{en && <Text x={270} y={212} size={13} color={CHALK.yellow}>Sun</Text>}</g>,
+      <g key="sun"><Sun x={270} y={165} r={20} />{en && <Text x={270} y={214} size={17} color={CHALK.yellow}>Sun</Text>}</g>,
       <g key="inner">{planet(55, 3.5, 5, CHALK.white, 'Mercury')}{planet(82, 0.4, 8, CHALK.orange, 'Venus')}</g>,
       <g key="earth">{planet(112, 2.3, 9, CHALK.blue, 'Earth')}{planet(138, 5.4, 7, CHALK.pink, 'Mars')}</g>,
       <g key="outer">{planet(170, 0.9, 17, CHALK.orange, 'Jupiter')}{planet(200, 3.9, 13, CHALK.yellow, 'Saturn', true)}{planet(228, 2.75, 10, CHALK.green, 'Uranus')}{planet(254, 5.85, 10, CHALK.blue, 'Neptune')}</g>,

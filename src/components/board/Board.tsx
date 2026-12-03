@@ -62,12 +62,16 @@ interface BoardProps {
   grade?: GradeId;
   /** "Your question 2:" in the learner's language. */
   doubtHeading?: (n: number) => string;
+  /** The cartoon teacher, drawn standing inside the board. */
+  stage?: React.ReactNode;
+  /** Hands over the scrolling board, for a teacher that points into it. */
+  onViewport?: (element: HTMLDivElement | null) => void;
 }
 
 const ZOOMS = [0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5];
 
 /** A scrollable, zoomable chalkboard. Sections are added below one another and never erased. */
-export function Board({ tracks, activeId, animator, empty, grade, doubtHeading }: BoardProps) {
+export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, stage, onViewport }: BoardProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(3);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -115,8 +119,10 @@ export function Board({ tracks, activeId, animator, empty, grade, doubtHeading }
   const doubts = tracks.filter((t) => t.kind === 'doubt');
   return (
     <div className="board-frame relative flex min-h-0 flex-1 flex-col">
+      <div className="board-shell">
+      {stage}
       <div
-        ref={viewport}
+        ref={(element) => { viewport.current = element; onViewport?.(element); }}
         data-testid="board"
         tabIndex={0}
         role="region"
@@ -135,17 +141,18 @@ export function Board({ tracks, activeId, animator, empty, grade, doubtHeading }
         onPointerLeave={() => { drag.current = null; }}
       >
         {tracks.length === 0 ? <div className="grid h-full place-items-center p-6 text-center">{empty}</div> : (
-          <div className="mx-auto w-full max-w-5xl space-y-6 p-3 pb-16 sm:p-6" style={{ zoom: ZOOMS[zoom] }}>
+          <div className="mx-auto w-full max-w-5xl space-y-4 p-1.5 pb-6 sm:space-y-6 sm:p-6 md:pb-16" style={{ zoom: ZOOMS[zoom] }}>
             {tracks.map((track) => (
               <Section key={track.id} track={track} animator={animator} grade={grade} doubtHeading={doubtHeading} active={track.id === activeId || (!activeId && track === tracks[tracks.length - 1])} doubtNumber={doubts.indexOf(track) + 1} />
             ))}
           </div>
         )}
       </div>
+      </div>
       {tracks.length > 0 && (
-        <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-black/30 p-1 text-white" role="group" aria-label="Board zoom">
+        <div className="absolute bottom-2 right-2 flex items-center rounded-full bg-black/30 p-0.5 sm:bottom-3 sm:right-3 sm:gap-1 sm:p-1 text-white" role="group" aria-label="Board zoom">
           <button type="button" className="board-tool" onClick={() => setZoom((z) => Math.max(0, z - 1))} disabled={zoom === 0} aria-label="Zoom out">−</button>
-          <button type="button" className="board-tool w-14 text-sm" onClick={() => { setZoom(3); requestAnimationFrame(follow); }} aria-label={`${Math.round(ZOOMS[zoom] * 100)}% zoom. Reset and show the latest drawing`}>{Math.round(ZOOMS[zoom] * 100)}%</button>
+          <button type="button" className="board-tool w-12 text-sm sm:w-14" onClick={() => { setZoom(3); requestAnimationFrame(follow); }} aria-label={`${Math.round(ZOOMS[zoom] * 100)}% zoom. Reset and show the latest drawing`}>{Math.round(ZOOMS[zoom] * 100)}%</button>
           <button type="button" className="board-tool" onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))} disabled={zoom === ZOOMS.length - 1} aria-label="Zoom in">+</button>
         </div>
       )}

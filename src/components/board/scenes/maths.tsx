@@ -63,7 +63,7 @@ export const groups: Draw = ({ params, en }) => {
       <g key={g}>
         <Line d={`M${x + 4} 44 L${x + 14} 124 Q${x + 48} 140 ${x + 82} 124 L${x + 92} 44`} color={CYCLE[g % CYCLE.length]} />
         {range(0, each).map((i) => <g key={i} data-anim="count"><Pic x={x + 32 + (i % 2) * 32} y={108 - Math.floor(i / 2) * 29} size={25} art={ICONS.mango} /></g>)}
-        <Text x={x + 48} y={150} size={14} color={CYCLE[g % CYCLE.length]}>{each}</Text>
+        <Text x={x + 48} y={150} size={16} color={CYCLE[g % CYCLE.length]}>{each}</Text>
       </g>
     );
   };
@@ -148,7 +148,7 @@ export const angles: Draw = ({ beats, en }) => {
         <Line d={degrees === 90 ? `M${x + 16} ${y} v-16 h-16` : `M${x + 24} ${y} A24 24 0 0 0 ${at(24)}`} color={color} />
         <Pop><Dot x={x} y={y} color={color} /></Pop>
         {name && en && <Text x={x + 20} y={y + 26} color={color}>{name}</Text>}
-        {name && <Text x={x + 20} y={y + 46} size={13}>{`${degrees}°`}</Text>}
+        {name && <Text x={x + 20} y={y + 46} size={15}>{`${degrees}°`}</Text>}
       </g>
     );
   };

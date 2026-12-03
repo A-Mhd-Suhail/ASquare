@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { LiveDemo } from '@/components/landing/LiveDemo';
+import { CharacterFigure } from '@/components/characters/CharacterFigure';
+import { CHARACTER_IDS } from '@/lib/characters/registry';
 import { Logo } from '@/components/ui/SiteHeader';
 import { CLASS_IDS, GRADES } from '@/lib/grades';
 
@@ -35,6 +37,10 @@ export default function Home() {
               <Link href="/test" className="btn btn-primary !px-9 !text-xl">Test</Link>
               <Link href="/curriculum" className="btn btn-quiet !text-lg">See the lessons</Link>
             </div>
+            <div className="mt-8 flex items-end gap-1 sm:gap-2" aria-hidden="true">
+              {CHARACTER_IDS.map((id) => <CharacterFigure key={id} id={id} state="idle" className="h-20 w-auto sm:h-28" />)}
+            </div>
+            <p className="mt-2 text-soft">Pick one of five teachers to learn with.</p>
           </div>
           <LiveDemo />
         </section>

@@ -45,7 +45,7 @@ export function SceneCard({ card, cursor, language }: { card: Card; cursor: numb
   const drawing = LAYOUTS[style.layout]({ beats: style.beats, params: card.params, en, shown: card.shown.length, styleId: style.id });
   const names = style.beats.slice(0, card.shown.length).map((beat) => beat.label ?? beat.id);
   return frame(
-    <Svg w={drawing.w} h={drawing.h} label={`${style.title}: ${names.join(', ')}`} max={Math.round(drawing.w * 1.15)} style={{ maxHeight: '34dvh' }}>
+    <Svg w={drawing.w} h={drawing.h} label={`${style.title}: ${names.join(', ')}`} max={Math.round(drawing.w * 1.3)} style={{ maxHeight: '46dvh' }}>
       {drawing.back}
       {card.shown.map((part, i) => (
         <g key={i} data-born={part.step} data-at={part.at} data-beat={style.beats[i].id}>

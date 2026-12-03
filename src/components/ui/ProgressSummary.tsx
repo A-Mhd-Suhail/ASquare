@@ -1,3 +1,4 @@
+import { SubjectIcon } from '@/components/ui/SubjectIcon';
 import { CURRICULUM } from '@/lib/curriculum';
 import type { Profile, ProgressEntry } from '@/lib/storage/types';
 import { formatWhen } from '@/lib/client/useLearningData';
@@ -15,9 +16,9 @@ export function ProgressSummary({ profile, progress }: { profile: Profile; progr
   return (
     <div className="space-y-6">
       <dl className="grid gap-3 sm:grid-cols-3" data-testid="stats">
-        {stats.map(([label, value]) => <div key={label} className="panel"><dt className="text-soft">{label}</dt><dd className="font-display text-3xl font-bold">{value}</dd></div>)}
+        {stats.map(([label, value]) => <div key={label} className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-4"><dt className="text-soft">{label}</dt><dd className="font-display text-3xl font-bold">{value}</dd></div>)}
       </dl>
-      <section className="panel">
+      <section className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-5">
         <h2 className="text-xl font-bold">Curriculum progress</h2>
         <ul className="mt-3 space-y-3">
           {CURRICULUM[profile.grade].subjects.filter((s) => profile.subjects.includes(s.id)).map((s) => {
@@ -25,7 +26,7 @@ export function ProgressSummary({ profile, progress }: { profile: Profile; progr
             const completed = all.filter((t) => done.has(t.id)).length;
             return (
               <li key={s.id}>
-                <div className="flex justify-between gap-3"><span>{s.title}</span><span className="text-soft">{completed} of {all.length}</span></div>
+                <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 font-bold"><SubjectIcon id={s.id} className="h-6 w-6 text-pen-deep" />{s.title}</span><span className="text-soft">{completed} of {all.length}</span></div>
                 <progress className="h-3 w-full accent-[var(--leaf)]" max={all.length} value={completed} aria-label={`${s.title}: ${completed} of ${all.length} topics completed`} />
               </li>
             );
@@ -33,7 +34,7 @@ export function ProgressSummary({ profile, progress }: { profile: Profile; progr
         </ul>
       </section>
       {progress.length > 0 && (
-        <section className="panel overflow-x-auto">
+        <section className="overflow-x-auto rounded-[var(--radius-card)] border-2 border-line bg-surface p-5">
           <h2 className="text-xl font-bold">Topics explored</h2>
           <table className="mt-3 w-full min-w-[32rem] text-left">
             <thead><tr className="border-b border-line text-soft"><th className="py-2 font-normal">Topic</th><th className="font-normal">Started</th><th className="font-normal">Completed</th><th className="font-normal">Practice</th><th className="font-normal">Last time</th></tr></thead>

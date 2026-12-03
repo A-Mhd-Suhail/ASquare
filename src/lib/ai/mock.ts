@@ -52,7 +52,16 @@ export class MockProvider implements AIProvider {
     const young = /Pre-KG|LKG|UKG/.test(grade);
     const lines: string[] = [JSON.stringify({ title: `Test lesson: ${topic}` })];
     if (question.includes('mock-wrongmath')) lines.push(JSON.stringify({ say: 'Two plus two equals five.', actions: [] }));
-    if (/plant|sunlight/i.test(question)) {
+    if (/parts of a plant/i.test(question)) {
+      // One part at a time, each narrated while that part is highlighted: roots, stem, then leaves.
+      lines.push(
+        JSON.stringify({ say: `Test teacher for ${grade}. Here is a plant. Let us meet its parts.`, actions: [{ do: 'show', id: 'plant', visual: { kind: 'plant', sunlight: false, water: false, air: false } }] }),
+        JSON.stringify({ say: 'These are the roots. Roots drink water from the soil.', actions: [{ do: 'highlight', target: 'plant', part: 'root' }] }),
+        JSON.stringify({ say: 'This is the stem. The stem holds the plant up.', actions: [{ do: 'highlight', target: 'plant', part: 'stem' }] }),
+        JSON.stringify({ say: 'These are the leaves. Leaves make food from sunlight.', actions: [{ do: 'highlight', target: 'plant', part: 'leaf' }] }),
+        JSON.stringify({ say: 'Roots, stem and leaves work together to help the plant grow.', actions: [] }),
+      );
+    } else if (/plant|sunlight/i.test(question)) {
       lines.push(
         JSON.stringify({ say: `Test teacher for ${grade}. A plant makes its food in its leaves.`, actions: [{ do: 'show', id: 'plant', visual: { kind: 'plant', sunlight: true, water: true, air: !young } }] }),
         JSON.stringify({ say: 'Sunlight gives the leaf the energy to make that food.', actions: [{ do: 'highlight', target: 'plant', part: 'sunlight' }] }),

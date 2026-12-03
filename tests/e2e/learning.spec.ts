@@ -4,7 +4,7 @@
  * uploaded PDF uses this Mac's real reader.
  */
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fastForward, withLearners } from './helpers';
 
 const fixture = (name: string) => path.resolve('tests/fixtures', name);
@@ -17,6 +17,8 @@ async function register(page: Page, name: string, pin: string, klass = 'Class 1'
   await page.getByLabel('Student’s five-digit PIN').fill(pin);
   await page.getByLabel('Student’s PIN again').fill(pin);
   await page.getByRole('button', { name: 'Start learning' }).click();
+  // A new student chooses a cartoon teacher next.
+  await page.getByTestId('confirm-teacher').click();
   await expect(page.getByRole('heading', { name: `Hello, ${name}`, exact: true })).toBeVisible();
 }
 const logIn = async (page: Page, pin: string) => {
@@ -143,31 +145,54 @@ test('finishing the last lesson of a subject offers its test, and only then', as
   await expect(page.getByTestId('subject-evs')).toContainText('subject test is ready');
 });
 
+/** Sits a test one question at a time. "answer" picks or types the answer for question i; null skips it. */
+async function sit(page: Page, count: number, answer: (i: number, question: Locator) => Promise<void> | null) {
+  const intro = page.getByTestId('test-intro');
+  await expect(intro).toBeVisible();
+  await expect(page.getByTestId('question')).toHaveCount(0);
+  await page.getByTestId('start-test').click();
+  for (let i = 0; i < count; i++) {
+    // Only the question being asked is on the page, never the others.
+    const question = page.getByTestId('question');
+    await expect(question).toHaveCount(1);
+    await expect(question).toHaveAttribute('data-index', String(i));
+    await expect(page.getByTestId('question-count')).toHaveText(`Question ${i + 1} of ${count}`);
+    const doing = answer(i, question);
+    if (doing) {
+      await doing;
+      await page.getByTestId('next').click();
+    } else await page.getByTestId('skip').click();
+    await expect(page.getByTestId('feedback')).toBeVisible();
+    await page.getByTestId('continue').click();
+  }
+  await expect(page.getByTestId('study-report')).toBeVisible();
+}
+
 test('a maths test is marked, reported, saved and retried, and the parent sees the real results', async ({ page }) => {
   await withLearners(page, [{ grade: 'c2', nickname: 'Asha' }, { grade: 'c3', nickname: 'Ravi' }]);
   await page.goto('/test');
   await expect(page.getByText('No tests yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Start Mathematics test' }).click();
-  await expect(page.getByTestId('question')).toHaveCount(6);
   // Every question gets the same unlikely answer first, so the report must show what is right.
-  const answerAll = async (answers?: string[]) => {
-    for (const [i, question] of (await page.getByTestId('question').all()).entries()) {
+  const answerAll = (answers?: string[]) => sit(page, 6, (i, question) => {
+    const given = answers?.[i];
+    return (async () => {
       const box = question.getByRole('textbox');
-      if (await box.count()) await box.fill(answers?.[i] ?? '987654');
-      else await question.getByText(answers?.[i] ?? (await question.locator('label').first().innerText()).trim(), { exact: true }).click();
-    }
-    await page.getByRole('button', { name: 'Submit answers' }).click();
-    await expect(page.getByTestId('study-report')).toBeVisible();
-  };
+      if (await box.count()) await box.fill(given ?? '987654');
+      else if (given) await question.getByRole('radio', { name: given, exact: true }).click();
+      else await question.getByTestId('option').first().click();
+    })();
+  });
   await answerAll();
   const reviewed = page.getByTestId('reviewed');
   await expect(reviewed).toHaveCount(6);
   const right = await page.locator('[data-testid="reviewed"][data-verdict="correct"]').count();
   await expect(page.getByTestId('score')).toHaveText(`${right} of 6`);
+  await expect(page.getByTestId('result-correct')).toHaveText(String(right));
   const correct: string[] = [];
   for (const item of await reviewed.all()) {
-    const answer = item.locator('p', { hasText: 'Right answer:' }).locator('strong');
-    correct.push((await answer.count()) ? await answer.innerText() : await item.locator('p', { hasText: 'Answer given:' }).locator('strong').innerText());
+    const answer = item.getByTestId('review-right').locator('strong');
+    correct.push((await answer.count()) ? await answer.innerText() : await item.getByTestId('review-given').locator('strong').innerText());
   }
   await page.getByRole('button', { name: 'Retry this test' }).click();
   await answerAll(correct);
@@ -197,14 +222,40 @@ test('an AI test (mock) marks written answers and shows the explanation', async 
   await withLearners(page, [{ grade: 'c3' }]);
   await page.goto('/test');
   await page.getByRole('button', { name: 'Start World around us (EVS and science) test' }).click();
-  await expect(page.getByTestId('question')).toHaveCount(5);
-  for (const i of [1, 2]) await page.getByText(`Right ${i}`, { exact: true }).click();
-  for (const i of [3, 4]) await page.getByText(`Other ${i}`, { exact: true }).click();
-  await page.getByLabel('Answer to question 5').fill('the leaf');
-  await page.getByRole('button', { name: 'Submit answers' }).click();
+  await sit(page, 5, async (i, question) => {
+    if (i < 2) await question.getByRole('radio', { name: `Right ${i + 1}`, exact: true }).click();
+    else if (i < 4) await question.getByRole('radio', { name: `Other ${i + 1}`, exact: true }).click();
+    else await question.getByLabel('Your answer').fill('the leaf');
+  });
   await expect(page.getByTestId('score')).toHaveText('3 of 5');
   await expect(page.getByTestId('study-report')).toContainText('Test feedback: well done.');
   await expect(page.getByTestId('study-report')).toContainText('Needs practice');
+});
+
+test('a test left half way is offered again and carries on at the same question', async ({ page }) => {
+  await withLearners(page, [{ grade: 'c3', nickname: 'Asha' }]);
+  await page.goto('/test');
+  await page.getByRole('button', { name: 'Start Mathematics test' }).click();
+  await page.getByTestId('start-test').click();
+  for (const i of [0, 1]) {
+    await expect(page.getByTestId('question')).toHaveAttribute('data-index', String(i));
+    const box = page.getByTestId('question').getByRole('textbox');
+    if (await box.count()) await box.fill('987654'); else await page.getByTestId('option').first().click();
+    await page.getByTestId('next').click();
+    await page.getByTestId('continue').click();
+  }
+  await expect(page.getByTestId('question-count')).toHaveText('Question 3 of 6');
+  await page.getByRole('button', { name: 'Leave test' }).click();
+  await expect(page.getByTestId('resume-test')).toContainText('question 3 of 6');
+  await page.reload();
+  await expect(page.getByTestId('resume-test')).toContainText('question 3 of 6');
+  await page.getByTestId('resume-test').getByRole('button', { name: 'Continue test' }).click();
+  await expect(page.getByTestId('welcome-back')).toContainText('You are on question 3 of 6');
+  await page.getByTestId('start-test').click();
+  await expect(page.getByTestId('question')).toHaveAttribute('data-index', '2');
+  await page.getByRole('button', { name: 'Leave test' }).click();
+  await page.getByTestId('resume-test').getByRole('button', { name: 'Start again' }).click();
+  await expect(page.getByTestId('resume-test')).toHaveCount(0);
 });
 
 test('a PDF is read, taught from, tested from, shown to the parent and removed', async ({ page }) => {
@@ -230,9 +281,9 @@ test('a PDF is read, taught from, tested from, shown to the parent and removed',
 
   await page.goto('/test');
   await page.getByRole('button', { name: 'Test me on this book' }).click();
-  await expect(page.getByTestId('question')).toHaveCount(5);
-  await page.getByRole('button', { name: 'Submit answers' }).click();
-  await page.getByRole('button', { name: 'Submit answers' }).click();
+  // Nothing is answered: every question is skipped and shown as skipped, with its page.
+  await sit(page, 5, () => null);
+  await expect(page.getByTestId('result-skipped')).toHaveText('5');
   await expect(page.getByTestId('study-report')).toContainText('(page ');
 
   await parentArea(page, '?tab=report');

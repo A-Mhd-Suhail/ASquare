@@ -26,10 +26,16 @@ test('onboarding collects only what is needed and leads to the dashboard', async
   await page.getByLabel('Student’s PIN again').fill('48213');
   await page.getByRole('button', { name: 'Start learning' }).click();
 
+  // Straight after the name: choosing a cartoon teacher.
+  await expect(page).toHaveURL(/\/teacher\?next=/);
+  await expect(page.getByRole('heading', { name: 'Choose your teacher' })).toBeVisible();
+  await page.getByTestId('teacher-card-fern').click();
+  await page.getByRole('button', { name: 'Learn with Fern' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Meena' })).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('avt:v1:profiles')!));
-  expect(Object.keys(saved[0]).sort()).toEqual(['avatar', 'camera', 'createdAt', 'curriculum', 'grade', 'id', 'language', 'nickname', 'subjects', 'voiceInput']);
-  expect(saved[0]).toMatchObject({ grade: 'c2', voiceInput: false, camera: false });
+  expect(Object.keys(saved[0]).sort()).toEqual(['avatar', 'camera', 'createdAt', 'curriculum', 'grade', 'id', 'language', 'nickname', 'subjects', 'teacher', 'voiceInput']);
+  expect(saved[0]).toMatchObject({ grade: 'c2', voiceInput: false, camera: false, teacher: 'fern' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'fern');
 });
 
 test('a lesson survives a reload and continues from the dashboard', async ({ page }) => {

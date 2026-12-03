@@ -9,7 +9,8 @@ import type { SeenLine } from '@/lib/work/check';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-const MAX_BYTES = 8 * 1024 * 1024;
+// Vercel refuses request bodies over 4.5 MB before the app sees them.
+const MAX_BYTES = process.env.VERCEL ? 4_300_000 : 8 * 1024 * 1024;
 const REF = /^[A-Za-z0-9_-]{8,64}$/;
 
 /**

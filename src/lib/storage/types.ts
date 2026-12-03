@@ -18,6 +18,8 @@ export interface Profile {
   camera?: boolean;
   /** Which of the teacher's three voices this student chose. Automatic when absent. */
   voice?: 'female_a' | 'female_b' | 'male_a';
+  /** The cartoon teacher this student chose. Absent for students set up before teachers could be chosen: they are asked once. */
+  teacher?: 'pip' | 'momo' | 'astra' | 'fern' | 'cosmo';
   createdAt: string;
 }
 

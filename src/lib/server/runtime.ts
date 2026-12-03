@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { createProvider, readConfig, type AppConfig } from './config';
 import { ReplyCache } from '../teaching/replies';
-import { FileLedgerStorage, UsageLedger, type UsageRecord } from './ledger';
+import { FileLedgerStorage, SupabaseLedgerStorage, UnavailableLedgerStorage, UsageLedger, type UsageRecord } from './ledger';
+import { SupabaseDocuments } from './documents';
 import { AttemptLimiter } from './auth';
 import { Slots } from './slots';
 import { ConsentStore } from './consent';
@@ -10,6 +11,8 @@ import { AudioCache } from '../voice/cache';
 /** One instance per server process. */
 interface Runtime {
   config: AppConfig;
+  /** The database that holds the server's records, when they are not kept in files. */
+  documents: SupabaseDocuments | null;
   ledger: UsageLedger;
   attempts: AttemptLimiter;
   replies: ReplyCache;
@@ -46,9 +49,17 @@ const outOfDate = (current: Runtime) => process.env.NODE_ENV === 'development' &
 export function runtime(): Runtime {
   if (!globalRuntime.__avtRuntime || outOfDate(globalRuntime.__avtRuntime)) {
     const config = readConfig();
+    const database = config.stateStore === 'supabase';
+    const documents = database && config.supabase?.serviceKey ? new SupabaseDocuments(config.supabase.url, config.supabase.serviceKey) : null;
+    const missing = 'Server storage is not set up: it needs NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.';
     globalRuntime.__avtRuntime = {
       config,
-      ledger: new UsageLedger(new FileLedgerStorage(config.dataDir), config.limits, config.pricing, undefined, usageMirror(config)),
+      documents,
+      // On a host with no durable disk the database holds the records. The service role key's own usage mirror is not needed then.
+      ledger: new UsageLedger(
+        database ? (documents ? new SupabaseLedgerStorage(documents) : new UnavailableLedgerStorage(missing)) : new FileLedgerStorage(config.dataDir),
+        config.limits, config.pricing, undefined, database ? undefined : usageMirror(config),
+      ),
       attempts: new AttemptLimiter(),
       replies: new ReplyCache(),
       slots: {
@@ -57,7 +68,7 @@ export function runtime(): Runtime {
         tts: new Slots(config.concurrency.tts, config.concurrency.waitMs),
       },
       audio: new AudioCache(),
-      consents: new ConsentStore(config.dataDir, config.retentionDays),
+      consents: new ConsentStore(config.dataDir, config.retentionDays, undefined, database ? (documents ?? { unavailable: missing }) : undefined),
       problem: null,
     };
   }

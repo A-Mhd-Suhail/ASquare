@@ -9,7 +9,7 @@ Optional. Without it, learning data stays in each browser.
 | Curriculum (readable by anyone) | `curricula`, `curriculum_sources`, `grades`, `subjects`, `chapters`, `topics` |
 | Family | `guardians` (a Supabase Auth user), `students` |
 | Learning | `teaching_sessions`, `animation_state`, `student_questions`, `explanations`, `animation_scenes`, `lesson_progress` |
-| Server only | `usage_records` |
+| Server only | `usage_records`, `server_documents` (usage counts, parents' agreements and uploaded books on hosts without a disk) |
 
 Row Level Security is on for every table. A guardian reaches only rows of their own children. Child tables use a combined key `(session_id, student_id)`, so a row cannot be attached to another family's lesson.
 
@@ -18,7 +18,7 @@ The app reads the curriculum from the code; the database copy comes from `supaba
 ## Set up Supabase
 
 1. Create a project. Consider a region in India.
-2. In the SQL editor run `supabase/migrations/20261201000000_initial.sql`, then `supabase/seed.sql`.
+2. In the SQL editor run every file in `supabase/migrations/` in name order, then `supabase/seed.sql`.
 3. In Authentication settings require email confirmation. **For a private deployment, turn off public sign-ups after creating the parent accounts**: any signed-in user may use the AI teacher, within the limits.
 4. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` **before** building, and `SUPABASE_SERVICE_ROLE_KEY` on the server if usage should be copied to the database.
 5. Parent area, Account and data: sign in, then optionally copy this device's learners to the account.

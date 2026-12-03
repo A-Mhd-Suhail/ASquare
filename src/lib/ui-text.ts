@@ -48,3 +48,6 @@ const TELUGU: UiText = {
 };
 
 export const uiText = (language: LanguageId | undefined): UiText => (language === 'ta' ? TAMIL : language === 'te' ? TELUGU : ENGLISH);
+
+/** Puts the student's chosen cartoon teacher in place of "Nebula", the name of the AI behind every teacher. */
+export const asTeacher = (text: string, name: string) => text.replace(/Nebula|நெபுலா|నెబ్యులా/g, name);

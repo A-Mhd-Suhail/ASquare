@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { SupabaseDocuments } from './documents';
 import path from 'node:path';
 import type { Limits, Pricing } from './config';
 
@@ -89,6 +90,25 @@ export interface LedgerData {
 export interface LedgerStorage {
   load(): Promise<LedgerData | null>;
   save(data: LedgerData): Promise<void>;
+  /** When present, changes are made through this (safe with many server instances at once) instead of load then save. */
+  transact?<R>(work: (data: LedgerData) => R | Promise<R>, write: boolean): Promise<R>;
+}
+
+const emptyLedger = (): LedgerData => ({ days: {}, recent: [], limitOverrides: {} });
+
+/** The ledger kept in the database, so spending limits hold across server instances and restarts. */
+export class SupabaseLedgerStorage implements LedgerStorage {
+  constructor(private readonly documents: SupabaseDocuments) {}
+  async load() { return (await this.documents.read<LedgerData>('ledger', 'usage'))?.doc ?? null; }
+  async save(data: LedgerData): Promise<void> { await this.documents.transact<LedgerData, void>('ledger', 'usage', emptyLedger, (current) => { Object.assign(current, data); }, true); }
+  transact<R>(work: (data: LedgerData) => R | Promise<R>, write: boolean) { return this.documents.transact('ledger', 'usage', emptyLedger, work, write); }
+}
+
+/** Stands in when the database is meant to hold the records but is not set up: every use is refused, never silently skipped. */
+export class UnavailableLedgerStorage implements LedgerStorage {
+  constructor(private readonly reason: string) {}
+  async load(): Promise<LedgerData | null> { throw new Error(this.reason); }
+  async save(): Promise<void> { throw new Error(this.reason); }
 }
 
 export class FileLedgerStorage implements LedgerStorage {
@@ -189,7 +209,8 @@ export class UsageLedger {
   /** Serialises read-modify-write cycles so concurrent requests cannot lose counts. */
   private locked<T>(work: (data: LedgerData) => T | Promise<T>, write: boolean): Promise<T> {
     const run = this.queue.then(async () => {
-      const data = (await this.storage.load()) ?? { days: {}, recent: [], limitOverrides: {} };
+      if (this.storage.transact) return this.storage.transact(work, write);
+      const data = (await this.storage.load()) ?? emptyLedger();
       const result = await work(data);
       if (write) await this.storage.save(data);
       return result;

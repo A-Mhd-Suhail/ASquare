@@ -45,7 +45,8 @@ export function countingLesson(from: number, to: number, context: BuiltinContext
   }
   if (high > low && high <= 30) {
     steps.push({
-      say: `Here are all our numbers in a line. Each step to the right is one more.`,
+      // Said in order, so the teacher can walk the line number by number as each one is spoken.
+      say: `Here are all our numbers in a line${high - low >= 2 && high - low <= 9 ? `: ${Array.from({ length: high - low + 1 }, (_, i) => numberWord(low + i)).join(', ')}` : ''}. Each step to the right is one more.`,
       actions: [{ do: 'show', id: 'line', visual: { kind: 'number_line', min: low, max: high, step: 1 } }],
     });
   }

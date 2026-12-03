@@ -94,7 +94,7 @@ export function Bubble({ x, y, w, text, color = CHALK.white }: { x: number; y: n
   return (
     <g>
       <Line d={`M${x - w / 2 + 12} ${y - 18} h${w - 24} q12 0 12 12 v12 q0 12 -12 12 h${-(w / 2 - 18)} l-12 12 l0 -12 h${-(w / 2 - 18)} q-12 0 -12 -12 v-12 q0 -12 12 -12 Z`} color={color} />
-      <g data-anim="write"><text x={x} y={y + 1} fontSize={13} fill={color} textAnchor="middle" dominantBaseline="middle">{text}</text></g>
+      <g data-anim="write"><text x={x} y={y + 1} fontSize={15} fill={color} textAnchor="middle" dominantBaseline="middle">{text}</text></g>
     </g>
   );
 }

@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { StudyReport } from '@/components/tests/StudyReport';
 import { TestRunner } from '@/components/tests/TestRunner';
 import { LearnerPage } from '@/components/ui/SiteHeader';
-import { useLearner } from '@/lib/client/learner';
+import { useLearner, useTeacher } from '@/lib/client/learner';
+import { CHARACTERS } from '@/lib/characters/registry';
 import { authHeaders } from '@/lib/client/supabase';
 import { useBooks, useStudentData } from '@/lib/client/useRecords';
 import { formatWhen } from '@/lib/client/useLearningData';
@@ -15,9 +17,10 @@ import { asClass, GRADES } from '@/lib/grades';
 import { asLanguage, LANGUAGES } from '@/lib/languages';
 import { builtinMathsPaper } from '@/lib/tests/builtin';
 import { subjectStatus } from '@/lib/tests/completion';
+import { clearDraft, loadDraft, type TestDraft } from '@/lib/tests/draft';
 import type { Attempt, Paper } from '@/lib/tests/types';
 
-type View = { kind: 'home' } | { kind: 'paper'; paper: Paper; retryOf?: string } | { kind: 'report'; attempt: Attempt };
+type View = { kind: 'home' } | { kind: 'paper'; paper: Paper; retryOf?: string; draft?: TestDraft } | { kind: 'report'; attempt: Attempt; live: boolean };
 type Wanted = { subject: SubjectId } | { book: { id: string; from: number; to: number } };
 
 function Tests() {
@@ -29,6 +32,13 @@ function Tests() {
   const [making, setMaking] = useState('');
   const [problem, setProblem] = useState<{ text: string; parent: boolean } | null>(null);
   const [pages, setPages] = useState<Record<string, [number, number]>>({});
+  const teacher = useTeacher().id;
+  const teacherName = CHARACTERS[teacher].name;
+  const [cleared, setCleared] = useState(0);
+  // A test left half way is kept on this device until it is finished or the child starts again.
+  // "cleared" says the saved test was removed, so it is looked for again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const draft = useMemo(() => (profile && view.kind === 'home' ? loadDraft(profile.id) : null), [profile, view.kind, cleared]);
   if (!profile || !store) return null;
   const grade = asClass(profile.grade);
   const language = asLanguage(profile.language);
@@ -58,8 +68,8 @@ function Tests() {
   }
 
   if (view.kind === 'paper') {
-    return <TestRunner key={`${view.paper.id}-${view.retryOf ?? ''}`} paper={view.paper} profile={profile} store={store} retryOf={view.retryOf}
-      onLeave={() => setView({ kind: 'home' })} onDone={(attempt) => { setView({ kind: 'report', attempt }); void reload(); window.scrollTo(0, 0); }} />;
+    return <TestRunner key={`${view.paper.id}-${view.retryOf ?? ''}-${view.draft?.attemptId ?? ''}`} paper={view.paper} profile={profile} store={store} retryOf={view.retryOf} draft={view.draft}
+      onLeave={() => setView({ kind: 'home' })} onDone={(attempt) => { setView({ kind: 'report', attempt, live: true }); void reload(); window.scrollTo(0, 0); }} />;
   }
   if (view.kind === 'report') {
     return (
@@ -67,8 +77,9 @@ function Tests() {
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-quiet" onClick={() => setView({ kind: 'home' })}>All tests</button>
           <button type="button" className="btn btn-sun" onClick={() => setView({ kind: 'paper', paper: view.attempt.paper, retryOf: view.attempt.id })}>Retry this test</button>
+          <Link href="/dashboard" className="btn btn-quiet">Back to my learning</Link>
         </div>
-        <StudyReport attempt={view.attempt} />
+        <StudyReport attempt={view.attempt} viewer={{ profile, teacher, live: view.live }} />
       </div>
     );
   }
@@ -78,20 +89,30 @@ function Tests() {
   const askedBook = params.get('material');
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold">Test</h1>
-        <p className="text-soft">{GRADES[grade].label}, {LANGUAGES[language].name}. Choose what to be tested on.</p>
+      <div className="flex items-center gap-4">
+        <CharacterFigure id={teacher} state="idle" className="h-20 w-auto shrink-0" label={`${teacherName}, your teacher`} />
+        <div>
+          <h1 className="font-display text-3xl font-bold">Test</h1>
+          <p className="text-soft">{GRADES[grade].label}, {LANGUAGES[language].name}. Choose what to be tested on.</p>
+        </div>
       </div>
+      {draft && (
+        <section className="panel flex flex-wrap items-center gap-3 !border-marigold" data-testid="resume-test" aria-label="Test in progress">
+          <p className="min-w-0 flex-1 text-lg font-bold">Continue your test: {draft.paper.title}, question {Math.min(draft.index + 1, draft.paper.questions.length)} of {draft.paper.questions.length}</p>
+          <button type="button" className="btn btn-sun" onClick={() => setView({ kind: 'paper', paper: draft.paper, retryOf: draft.retryOf, draft })}>Continue test</button>
+          <button type="button" className="btn btn-quiet" onClick={() => { clearDraft(profile.id); setCleared(cleared + 1); }}>Start again</button>
+        </section>
+      )}
       {failed && <p role="alert" className="panel border-danger">Saved results could not be loaded. <button type="button" className="link" onClick={() => void reload()}>Try again</button></p>}
       {problem && <p role="alert" className="panel border-danger" data-testid="test-problem">{problem.text} {problem.parent && <Link href="/parent?tab=privacy" className="link">Ask a grown-up to open Parent area</Link>}</p>}
-      {making && <p role="status" className="panel">Nebula is writing your test…</p>}
+      {making && <p role="status" className="panel">{teacherName} is writing your test…</p>}
 
       <section aria-labelledby="by-subject">
-        <h2 id="by-subject" className="text-xl font-bold">Subject tests</h2>
+        <h2 id="by-subject" className="font-display text-xl font-bold">Subject tests</h2>
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {subjects.map((s) => (
             <li key={s.subject} className={`panel space-y-2 ${asked === s.subject || s.due ? '!border-marigold' : ''}`} data-testid={`subject-${s.subject}`}>
-              <h3 className="text-lg font-bold">{SUBJECT_TITLES[s.subject]}</h3>
+              <h3 className="font-display text-lg font-bold">{SUBJECT_TITLES[s.subject]}</h3>
               <p className="text-soft">{s.due ? 'All lessons finished. Your subject test is ready!' : `${s.completed} of ${s.total} lessons finished`}</p>
               {s.subject !== 'maths' && <p className="text-sm text-soft">Uses the AI teacher.</p>}
               <button type="button" className={`btn ${asked === s.subject || s.due ? 'btn-sun' : 'btn-primary'}`} disabled={Boolean(making)} onClick={() => void start({ subject: s.subject }, s.subject)}>Start {SUBJECT_TITLES[s.subject]} test</button>
@@ -101,13 +122,13 @@ function Tests() {
       </section>
 
       <section aria-labelledby="written-work" className="panel flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1"><h2 id="written-work" className="text-xl font-bold">Check My Written Work</h2><p className="text-soft">Solve a sum on paper, show it to the camera, and find the step that went wrong.</p></div>
+        <div className="min-w-0 flex-1"><h2 id="written-work" className="font-display text-xl font-bold">Check My Written Work</h2><p className="text-soft">Solve a sum on paper, show it to the camera, and find the step that went wrong.</p></div>
         <Link href="/test/written" className="btn btn-sun">Check My Written Work</Link>
       </section>
 
       {books && books.length > 0 && (
         <section aria-labelledby="from-books">
-          <h2 id="from-books" className="text-xl font-bold">Tests from your books</h2>
+          <h2 id="from-books" className="font-display text-xl font-bold">Tests from your books</h2>
           <ul className="mt-3 space-y-3">
             {books.map((book) => {
               const [from, to] = pages[book.id] ?? [book.readablePages[0], book.readablePages[Math.min(2, book.readablePages.length - 1)]];
@@ -130,13 +151,13 @@ function Tests() {
       )}
 
       <section aria-labelledby="past" className="panel">
-        <h2 id="past" className="text-xl font-bold">Past tests</h2>
+        <h2 id="past" className="font-display text-xl font-bold">Past tests</h2>
         {!data ? <p role="status" className="mt-2 text-soft">Loading…</p> : data.tests.length === 0 ? <p className="mt-2 text-soft">No tests yet. Your results appear here after your first test.</p> : (
           <ul className="mt-3 divide-y divide-line">
             {data.tests.map((attempt) => (
               <li key={attempt.id} className="flex flex-wrap items-center gap-3 py-2" data-testid="past-test">
                 <span className="min-w-0 flex-1"><strong>{attempt.paper.title}</strong><span className="block text-sm text-soft">{formatWhen(attempt.at)}. {attempt.correct} of {attempt.marked} right.</span></span>
-                <button type="button" className="btn btn-quiet" onClick={() => setView({ kind: 'report', attempt })}>Review</button>
+                <button type="button" className="btn btn-quiet" onClick={() => setView({ kind: 'report', attempt, live: false })}>Review</button>
                 <button type="button" className="btn btn-quiet" onClick={() => setView({ kind: 'paper', paper: attempt.paper, retryOf: attempt.id })}>Retry</button>
               </li>
             ))}

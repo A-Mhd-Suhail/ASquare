@@ -1,6 +1,6 @@
 # Deployment
 
-**Nothing has been deployed, and the Dockerfile has not been built** (Docker is not installed on the build computer).
+**Nothing has been deployed, and the Dockerfile has not been built.** Hosting on Vercel: see [VERCEL_PRODUCTION_DEPLOYMENT.md](VERCEL_PRODUCTION_DEPLOYMENT.md). (Docker is not installed on the build computer).
 
 ## Recommended shape for about 10 students a day
 
@@ -10,7 +10,7 @@ One small Node server (a container host such as Render, Railway or Fly.io, or a 
 - a persistent, backed up disk for `AVT_DATA_DIR`, otherwise spending and permission records reset on each restart,
 - HTTPS (browsers allow the microphone only on HTTPS or localhost).
 
-Serverless hosting is not suitable as it stands: it has no durable disk and runs many instances. Moving the ledger into the database would be needed first.
+Serverless hosting (Vercel) is supported when `AVT_STATE_STORE=supabase`: records then live in the database. See [VERCEL_PRODUCTION_DEPLOYMENT.md](VERCEL_PRODUCTION_DEPLOYMENT.md).
 
 Check current prices and the data location with the host you choose.
 

@@ -104,12 +104,12 @@ function PaintedObjects({ v, element }: VisualProps<'objects'>) {
         const known = look !== 'unknown';
         return (
           <g key={i} data-look={look}>
-            <g data-anim="pop">
+            <g data-anim="pop" data-anchor={`${element.id}:item:${i + 1}`} data-anchor-kind="item" data-n={i + 1}>
               {known
                 ? <circle cx={x} cy={y} r={25} fill={PAINT_FILL[look]} stroke="#ffffff" strokeWidth={look === 'black' ? 2 : 1} strokeOpacity={0.7} />
                 : <circle cx={x} cy={y} r={25} fill="none" stroke="#d8d8d8" strokeWidth={2} strokeDasharray="5 5" />}
               <g style={{ filter: known ? 'grayscale(1)' : 'grayscale(1) brightness(2.4)' }} opacity={known ? 0.55 : 0.45}><Emoji x={x} y={y} size={26} char={iconChar(v.object)} /></g>
-              <Label x={x} y={y + 38} size={13} color={known ? CHALK.white : CHALK.yellow}>{known ? look : '?'}</Label>
+              <Label x={x} y={y + 38} size={15} color={known ? CHALK.white : CHALK.yellow}>{known ? look : '?'}</Label>
             </g>
             {element.highlight && <g data-born={element.highlight.step}><circle data-anim="count" cx={x} cy={y} r={29} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
           </g>
@@ -151,8 +151,8 @@ export function Objects({ v, element }: VisualProps<'objects'>) {
             {/* Those who join walk in from the side. */}
             <g data-anim={item.born === null ? 'pop' : 'move'} data-dx={item.born === null ? undefined : 150} data-dy={item.born === null ? undefined : 0}>
               {item.color && <circle cx={x} cy={y} r={27} fill="none" stroke={CHALK.green} strokeWidth={2} strokeDasharray="4 4" />}
-              <g opacity={item.removed === null ? 1 : 0.45}><Emoji x={x} y={y} size={38} char={item.char} /></g>
-              {number !== null && <Label x={x} y={y + 31} size={13} color={CHALK.yellow}>{number}</Label>}
+              <g opacity={item.removed === null ? 1 : 0.45} data-anchor={number !== null ? `${element.id}:item:${number}` : undefined} data-anchor-kind={number !== null ? 'item' : undefined} data-n={number ?? undefined}><Emoji x={x} y={y} size={38} char={item.char} /></g>
+              {number !== null && <Label x={x} y={y + 31} size={15} color={CHALK.yellow}>{number}</Label>}
             </g>
             {counting && <g data-born={element.highlight!.step}><circle data-anim="count" cx={x} cy={y} r={27} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
             {item.removed !== null && (
@@ -188,7 +188,7 @@ export function NumberLine({ v, element }: VisualProps<'number_line'>) {
     <Svg w={w} h={125} label={`Number line from ${v.min} to ${v.max}${element.jumps.map((j) => `, jump from ${j.from} to ${j.to}`).join('')}`} max={w * 1.1}>
       <path data-anim="draw" d={`M10 85 L${w - 10} 85`} stroke={CHALK.white} strokeWidth={3} strokeLinecap="round" />
       {Array.from({ length: marks + 1 }, (_, i) => v.min + i * v.step).map((value) => (
-        <g key={value} data-anim="fade">
+        <g key={value} data-anim="fade" data-anchor={`${element.id}:tick:${value}`} data-anchor-kind="tick" data-n={value}>
           <line x1={x(value)} x2={x(value)} y1={78} y2={92} stroke={CHALK.white} strokeWidth={2} />
           <Label x={x(value)} y={108} size={marks > 20 ? 11 : 15}>{value}</Label>
         </g>
@@ -227,7 +227,7 @@ export function ArrayGrid({ v }: VisualProps<'array'>) {
               ? <circle key={c} cx={c * cell + cell / 2} cy={r * cell + cell / 2} r={cell * 0.28} fill={CYCLE[r % CYCLE.length]} />
               : <Emoji key={c} x={c * cell + cell / 2} y={r * cell + cell / 2} size={cell * 0.66} char={iconChar(v.object)} />))}
           </g>
-          <g data-anim="fade"><Label x={v.cols * cell + 22} y={r * cell + cell / 2} size={14} color={CHALK.yellow}>{(r + 1) * v.cols}</Label></g>
+          <g data-anim="fade"><Label x={v.cols * cell + 22} y={r * cell + cell / 2} size={16} color={CHALK.yellow}>{(r + 1) * v.cols}</Label></g>
         </g>
       ))}
       <g data-anim="fade"><Label x={(v.cols * cell) / 2} y={h - 12}>{`${v.rows} rows × ${v.cols} in each`}</Label></g>
@@ -355,7 +355,7 @@ export function Shape({ v }: VisualProps<'shape'>) {
         return (
           <g key={i} data-anim="pop">
             <circle cx={(x + nx) / 2} cy={(y + ny) / 2} r={11} fill="var(--board-deep)" stroke={CHALK.blue} strokeWidth={2} />
-            <Label x={(x + nx) / 2} y={(y + ny) / 2 + 1} size={13}>{i + 1}</Label>
+            <Label x={(x + nx) / 2} y={(y + ny) / 2 + 1} size={15}>{i + 1}</Label>
           </g>
         );
       })}

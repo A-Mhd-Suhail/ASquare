@@ -54,7 +54,7 @@ export function Ruler({ v }: VisualProps<'ruler'>) {
       <g data-anim="fade">{Array.from({ length: v.lengthCm + 1 }, (_, i) => (
         <g key={i}>
           <line x1={30 + i * unit} x2={30 + i * unit} y1={62} y2={76} stroke={CHALK.white} strokeWidth={2} />
-          <Label x={30 + i * unit} y={90} size={12}>{i}</Label>
+          <Label x={30 + i * unit} y={90} size={14}>{i}</Label>
         </g>
       ))}</g>
       <g data-anim="fade"><Label x={w / 2} y={122} color={CHALK.yellow} size={17}>{`${v.lengthCm} cm`}</Label></g>
@@ -76,8 +76,8 @@ export function PlaceValue({ v }: VisualProps<'place_value'>) {
             <rect data-anim="draw" x={i * 112 + 4} y={4} width={104} height={86} rx={10} fill="none" stroke={CYCLE[place % CYCLE.length]} strokeWidth={3} />
             <g data-anim="pop"><Label x={i * 112 + 56} y={48} size={46} color={CYCLE[place % CYCLE.length]}>{digit}</Label></g>
             <g data-anim="fade">
-              <Label x={i * 112 + 56} y={104} size={14}>{PLACES[place]}</Label>
-              <Label x={i * 112 + 56} y={122} size={13} color={CHALK.yellow}>{digit * 10 ** place}</Label>
+              <Label x={i * 112 + 56} y={104} size={16}>{PLACES[place]}</Label>
+              <Label x={i * 112 + 56} y={122} size={15} color={CHALK.yellow}>{digit * 10 ** place}</Label>
             </g>
           </g>
         );
@@ -148,7 +148,7 @@ export function BarChart({ v }: VisualProps<'bar_chart'>) {
               <rect x={i * 82 + 28} y={188 - height} width={46} height={height} rx={4} fill={CYCLE[i % CYCLE.length]} opacity={0.85} />
               <Label x={i * 82 + 51} y={176 - height} size={15}>{bar.value}</Label>
             </g>
-            <g data-anim="fade"><Label x={i * 82 + 51} y={208} size={13}>{bar.label}</Label></g>
+            <g data-anim="fade"><Label x={i * 82 + 51} y={208} size={15}>{bar.label}</Label></g>
           </g>
         );
       })}
@@ -232,7 +232,7 @@ export function Flow({ v, element }: VisualProps<'flow'>) {
           return (
             <g key={i}>
               <path data-anim="draw" d={`M${sx} ${sy} L${ex} ${ey}`} stroke={CHALK.blue} strokeWidth={3} strokeLinecap="round" markerEnd={`url(#${marker})`} />
-              {arrow.label && <g data-anim="fade"><Label x={(sx + ex) / 2} y={(sy + ey) / 2 - 9} size={12} color={CHALK.yellow}>{arrow.label}</Label></g>}
+              {arrow.label && <g data-anim="fade"><Label x={(sx + ex) / 2} y={(sy + ey) / 2 - 9} size={14} color={CHALK.yellow}>{arrow.label}</Label></g>}
             </g>
           );
         })}
@@ -246,7 +246,7 @@ function Part({ name, element, children }: { name: string; element: VisualProps<
   const part = element.highlight?.part?.toLowerCase();
   const active = part === name || part === `${name}s` || `${part}s` === name;
   return (
-    <g data-hl={active ? element.highlight!.step : undefined} data-part={name} data-active={active || undefined} opacity={part && !active ? 0.4 : 1}>
+    <g data-hl={active ? element.highlight!.step : undefined} data-part={name} data-anchor={`${element.id}:part:${name}`} data-anchor-kind="part" data-active={active || undefined} opacity={part && !active ? 0.4 : 1}>
       {children}
     </g>
   );

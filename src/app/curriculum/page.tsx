@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { SiteHeader } from '@/components/ui/SiteHeader';
-import { useLearner } from '@/lib/client/learner';
+import { SubjectIcon } from '@/components/ui/SubjectIcon';
+import { CHARACTERS } from '@/lib/characters/registry';
+import { useLearner, useTeacher } from '@/lib/client/learner';
 import { CURRICULUM, SOURCES, type SubjectId } from '@/lib/curriculum';
 import { CLASS_IDS, GRADES, isGradeId, type GradeId } from '@/lib/grades';
 import { understand } from '@/lib/teaching/intent';
@@ -12,6 +14,7 @@ import { understand } from '@/lib/teaching/intent';
 function Explorer() {
   const params = useSearchParams();
   const { profile, ready } = useLearner();
+  const teacherName = CHARACTERS[useTeacher().id].name;
   const [chosenGrade, setGrade] = useState<GradeId | null>(() => { const g = params.get('grade'); return isGradeId(g) ? g : null; });
   const [chosenSubject, setSubject] = useState<SubjectId | null>(() => params.get('subject') as SubjectId | null);
   if (!ready) return <p role="status">Loading…</p>;
@@ -22,22 +25,28 @@ function Explorer() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Lessons by class</h1>
+      <h1 className="font-display text-3xl font-bold">Lessons by class</h1>
       <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
-        {CLASS_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} className={`btn ${g === grade ? 'btn-primary' : 'btn-quiet'}`} onClick={() => setGrade(g)}>{GRADES[g].label}</button>)}
+        {CLASS_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} className={`inline-flex min-h-12 items-center gap-2 rounded-full border-2 px-5 text-lg font-bold ${g === grade ? 'border-pen-deep bg-pen text-white' : 'border-line bg-surface text-ink hover:border-pen'}`} onClick={() => setGrade(g)}>{g === grade && <span aria-hidden="true">✓</span>}{GRADES[g].label}</button>)}
       </div>
-      <div role="group" aria-label="Subject" className="flex flex-wrap gap-2 border-b border-line pb-3">
-        {curriculum.subjects.map((s) => <button key={s.id} type="button" aria-pressed={s.id === subject.id} className="rounded-lg px-4 py-2 font-bold aria-pressed:bg-marigold-soft" onClick={() => setSubject(s.id)}>{s.title}</button>)}
+      <div role="group" aria-label="Subject" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {curriculum.subjects.map((s) => (
+          <button key={s.id} type="button" aria-pressed={s.id === subject.id} className={`flex min-h-16 items-center gap-3 rounded-[var(--radius-card)] border-2 p-3 text-left font-bold ${s.id === subject.id ? 'border-pen bg-marigold-soft ring-2 ring-pen' : 'border-line bg-surface hover:border-pen'}`} onClick={() => setSubject(s.id)}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper text-pen-deep"><SubjectIcon id={s.id} className="h-7 w-7" /></span>
+            <span className="min-w-0 flex-1">{s.title}</span>
+            {s.id === subject.id && <span aria-hidden="true">✓</span>}
+          </button>
+        ))}
       </div>
-      {otherClass && <p className="rounded-xl bg-marigold-soft px-4 py-3">These are {GRADES[grade].label} topics. {profile.nickname} is in {GRADES[profile.grade].label}, so Nebula will explain them at that level.</p>}
+      {otherClass && <p className="rounded-[var(--radius-card)] bg-marigold-soft px-4 py-3">These are {GRADES[grade].label} topics. {profile.nickname} is in {GRADES[profile.grade].label}, so {teacherName} will explain them at that level.</p>}
       {subject.chapters.map((chapter) => (
         <section key={chapter.id} aria-labelledby={chapter.id}>
-          <h2 id={chapter.id} className="text-2xl font-bold">{chapter.title}</h2>
-          <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface">
+          <h2 id={chapter.id} className="text-xl font-bold">{chapter.title}</h2>
+          <ul className="mt-3 space-y-2">
             {chapter.topics.map((topic) => {
               const builtin = understand({ message: topic.prompt, grade, mode: 'lesson' }).kind === 'builtin';
               return (
-                <li key={topic.id} className="flex flex-wrap items-center gap-3 p-4">
+                <li key={topic.id} className="flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border-2 border-line bg-surface p-4">
                   <div className="min-w-0 flex-1">
                     <h3 className="text-lg font-bold">{topic.title}</h3>
                     <p className="text-soft">You will learn to {topic.goals.join('; ')}.</p>

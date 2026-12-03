@@ -5,6 +5,7 @@ import '@fontsource-variable/lexend';
 import 'katex/dist/katex.min.css';
 import './globals.css';
 import { LearnerProvider } from '@/lib/client/learner';
+import { THEME_KEY } from '@/lib/characters/registry';
 
 export const metadata: Metadata = {
   title: { default: 'AI Visual Teacher', template: '%s | AI Visual Teacher' },
@@ -14,7 +15,11 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN">
+    <html lang="en-IN" data-theme="pip" suppressHydrationWarning>
+      <head>
+        {/* Paints the last chosen teacher's colours before the page shows, so there is no flash of another theme. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('${THEME_KEY}');if(/^(pip|momo|astra|fern|cosmo)$/.test(t))document.documentElement.dataset.theme=t}catch(e){}` }} />
+      </head>
       <body>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:p-3">Skip to the main content</a>
         <LearnerProvider>{children}</LearnerProvider>

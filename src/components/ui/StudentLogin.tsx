@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CharacterFigure } from '@/components/characters/CharacterFigure';
+import { asCharacter } from '@/lib/characters/registry';
 import { useLearner } from '@/lib/client/learner';
 import { checkStudentPin, hasStudentPin, isStudentPin, setStudentPin } from '@/lib/client/student-pin';
 import { GRADES } from '@/lib/grades';
@@ -62,6 +64,7 @@ function PinForm({ student }: { student: Profile }) {
   if (known === null) return problem ? <p role="alert" className="text-danger">{problem} <button type="button" className="link" onClick={() => void look()}>Try again</button></p> : <p role="status">Loading…</p>;
   return (
     <form onSubmit={submit} className="space-y-4">
+      <div className="flex justify-center" aria-hidden="true"><CharacterFigure id={asCharacter(student.teacher)} state="happy" className="h-36 w-auto" /></div>
       <h1 className="text-2xl font-bold">{known ? `Hello, ${student.nickname}. Enter your PIN` : `${student.nickname}, choose your PIN`}</h1>
       {!known && <p id="pin-rules" className="text-soft">Five digits you can remember. 12345 is only an example: choose your own.</p>}
       <PinField id="student-pin" label="Your five-digit PIN" value={pin} onChange={setPin} describedBy={known ? undefined : 'pin-rules'} />
@@ -79,7 +82,7 @@ export function StudentLogin() {
   if (!profile) return null;
   return (
     <div className="mx-auto max-w-xl space-y-5" data-testid="student-login">
-      <div className="panel"><PinForm key={profile.id} student={profile} /></div>
+      <div className="panel p-6 sm:p-8"><PinForm key={profile.id} student={profile} /></div>
       <div className="panel space-y-3">
         <h2 className="text-lg font-bold">Who is learning?</h2>
         <ul className="flex flex-wrap gap-2">

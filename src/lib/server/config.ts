@@ -118,6 +118,8 @@ export interface AppConfig {
   allowAnonymousAI: boolean;
   supabase: { url: string; anonKey: string; serviceKey?: string } | null;
   dataDir: string;
+  /** Where usage counts, parents' agreements and uploaded books are kept: files in dataDir, or the Supabase database (needed where there is no durable disk, as on Vercel). */
+  stateStore: 'file' | 'supabase';
   /** Days the processing log is kept. Never less than a year. */
   retentionDays: number;
   trustProxy: boolean;
@@ -460,6 +462,7 @@ export function readConfig(env: Env = process.env): AppConfig {
     allowAnonymousAI: env.ALLOW_ANONYMOUS_AI === '1' || env.ALLOW_ANONYMOUS_AI === 'true',
     supabase: url && anonKey ? { url, anonKey, serviceKey: value(env, 'SUPABASE_SERVICE_ROLE_KEY') } : null,
     dataDir: value(env, 'AVT_DATA_DIR') ?? '.data',
+    stateStore: value(env, 'AVT_STATE_STORE') === 'supabase' || (value(env, 'AVT_STATE_STORE') !== 'file' && env.VERCEL === '1') ? 'supabase' : 'file',
     retentionDays: Math.max(365, numberValue(env, 'DATA_RETENTION_DAYS', 365)),
     // Vercel sets the client address itself, so there the header can be trusted without a setting.
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true' || env.VERCEL === '1',

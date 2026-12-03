@@ -10,6 +10,7 @@ import { asClass } from '../grades';
 import { asLanguage } from '../languages';
 import { historyCutoff } from '../storage/retention';
 import { removeReport } from '../storage/reports';
+import { asCharacter, THEME_KEY, type CharacterId } from '../characters/registry';
 
 const ACTIVE = 'avt:v1:active-profile';
 /** The student who has entered their PIN in this tab. */
@@ -120,6 +121,17 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
     try { sessionStorage.setItem(ACTIVE, profile.id); } catch { /* private mode */ }
   }, [ready, profile]);
 
+  // The chosen teacher's theme covers every screen. Remembered on the device so a reload paints
+  // in the same colours before the profile has loaded (see the script in app/layout.tsx).
+  const teacher = profile?.teacher;
+  useEffect(() => {
+    if (!ready) return;
+    let theme: string = asCharacter(teacher);
+    if (!teacher) { try { theme = localStorage.getItem(THEME_KEY) ?? theme; } catch { /* private mode */ } }
+    document.documentElement.dataset.theme = asCharacter(theme);
+    try { if (teacher) localStorage.setItem(THEME_KEY, teacher); } catch { /* private mode */ }
+  }, [ready, teacher]);
+
   const value = useMemo<LearnerContextValue>(() => ({
     store, profiles, profile, ready, problem, email, select, refresh, signedIn, signIn, signOut,
     async save(p) { await store!.saveProfile(p); await refresh(); },
@@ -136,6 +148,19 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
   }), [store, profiles, profile, ready, problem, email, select, refresh, signedIn, signIn, signOut]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+
+/**
+ * The cartoon teacher of the student in this tab: the one place every screen reads it from.
+ * "chosen" is false for a student who has not picked one yet; they are shown Pip until then.
+ */
+export function useTeacher(): { id: CharacterId; chosen: boolean; choose(id: CharacterId): Promise<void> } {
+  const { profile, save } = useLearner();
+  return {
+    id: asCharacter(profile?.teacher),
+    chosen: Boolean(profile?.teacher),
+    choose: async (id) => { if (profile) await save({ ...profile, teacher: id }); },
+  };
 }
 
 export function useLearner() {
