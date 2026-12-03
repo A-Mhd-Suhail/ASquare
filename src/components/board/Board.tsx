@@ -12,7 +12,7 @@ import { SceneCard } from './scenes/SceneCard';
 /** About how long a sentence takes to say, in seconds. */
 const speakingTime = (text: string) => Math.min(6, Math.round(text.length * 5.5) / 100);
 
-const Section = memo(function Section({ track, animator, active, doubtNumber, grade }: { track: Track; animator: BoardAnimator; active: boolean; doubtNumber: number; grade?: GradeId }) {
+const Section = memo(function Section({ track, animator, active, doubtNumber, grade, doubtHeading }: { track: Track; animator: BoardAnimator; active: boolean; doubtNumber: number; grade?: GradeId; doubtHeading?: (n: number) => string }) {
   const ref = useRef<HTMLElement>(null);
   const elements = boardAt(track.steps, track.cursor);
   const { request, title, topicId, source, steps, cursor } = track;
@@ -32,7 +32,7 @@ const Section = memo(function Section({ track, animator, active, doubtNumber, gr
   // Runs after the board changes and before the browser paints it.
   useLayoutEffect(() => { animator.commit(track.id, track.cursor); }, [animator, track]);
 
-  const heading = track.kind === 'doubt' ? `Your question ${doubtNumber}: ${track.request}` : track.title;
+  const heading = track.kind === 'doubt' ? `${doubtHeading?.(doubtNumber) ?? `Your question ${doubtNumber}:`} ${track.request}` : track.title;
   return (
     <section
       ref={ref}
@@ -60,12 +60,14 @@ interface BoardProps {
   empty?: React.ReactNode;
   /** The learner's class, used to choose animations. Taken from the topic when absent. */
   grade?: GradeId;
+  /** "Your question 2:" in the learner's language. */
+  doubtHeading?: (n: number) => string;
 }
 
 const ZOOMS = [0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5];
 
 /** A scrollable, zoomable chalkboard. Sections are added below one another and never erased. */
-export function Board({ tracks, activeId, animator, empty, grade }: BoardProps) {
+export function Board({ tracks, activeId, animator, empty, grade, doubtHeading }: BoardProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(3);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -135,7 +137,7 @@ export function Board({ tracks, activeId, animator, empty, grade }: BoardProps) 
         {tracks.length === 0 ? <div className="grid h-full place-items-center p-6 text-center">{empty}</div> : (
           <div className="mx-auto w-full max-w-5xl space-y-6 p-3 pb-16 sm:p-6" style={{ zoom: ZOOMS[zoom] }}>
             {tracks.map((track) => (
-              <Section key={track.id} track={track} animator={animator} grade={grade} active={track.id === activeId || (!activeId && track === tracks[tracks.length - 1])} doubtNumber={doubts.indexOf(track) + 1} />
+              <Section key={track.id} track={track} animator={animator} grade={grade} doubtHeading={doubtHeading} active={track.id === activeId || (!activeId && track === tracks[tracks.length - 1])} doubtNumber={doubts.indexOf(track) + 1} />
             ))}
           </div>
         )}

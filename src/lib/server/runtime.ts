@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { createBackupProvider, createProvider, readConfig, type AppConfig } from './config';
+import { createProvider, readConfig, type AppConfig } from './config';
 import { ReplyCache } from '../teaching/replies';
 import { FileLedgerStorage, UsageLedger, type UsageRecord } from './ledger';
 import { AttemptLimiter } from './auth';
@@ -65,7 +65,6 @@ export function runtime(): Runtime {
 }
 
 export const provider = () => createProvider(runtime().config);
-export const backupProvider = () => createBackupProvider(runtime().config);
 
 export function reportProblem(message: string | null) {
   runtime().problem = message ? { message, at: new Date().toISOString() } : null;

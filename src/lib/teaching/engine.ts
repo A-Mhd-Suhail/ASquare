@@ -59,6 +59,11 @@ const fail = (code: ErrorCode, message: string, retryable: boolean): TeachEvent 
 const QUOTA_MESSAGE = 'Your AI teacher is paused for now because today’s free usage limit has been reached. Your lesson is saved. Lessons on letters, numbers, sums, shapes and fractions still work, and the teacher will be back when the free limit resets.';
 const BUSY_MESSAGE = 'Lots of questions right now! Wait a minute and ask again.';
 const quotaError = () => fail('quota_exhausted', QUOTA_MESSAGE, false);
+const REDRAWN_NOTICE: Record<string, string> = {
+  en: 'A drawing could not be shown, so the words are on the board instead.',
+  ta: 'ஒரு படத்தைக் காட்ட முடியவில்லை, அதனால் சொற்கள் பலகையில் உள்ளன.',
+  te: 'ఒక బొమ్మను చూపించలేకపోయాం, అందుకే మాటలు బోర్డుపై ఉన్నాయి.',
+};
 const busyError = () => fail('rate_limited', BUSY_MESSAGE, true);
 
 const SERVICE_NAMES: Record<string, string> = { gemini: 'Google Gemini', groq: 'Groq', anthropic: 'Claude' };
@@ -404,7 +409,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
       } else {
         ok = true;
         if (rejected.length && steps > 0) yield show({ type: 'notice', message: 'A part of the answer was left out because it did not pass the accuracy check.' });
-        if (redrawn) yield show({ type: 'notice', message: 'A drawing could not be shown, so the words are on the board instead.' });
+        if (redrawn) yield show({ type: 'notice', message: REDRAWN_NOTICE[request.language] ?? REDRAWN_NOTICE.en });
         settled = { events: shown };
       }
     } catch (error) {

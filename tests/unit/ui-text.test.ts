@@ -11,13 +11,13 @@ describe('classroom wording', () => {
     for (const id of LANGUAGE_IDS) {
       const text = uiText(id);
       expect(Object.keys(text).sort(), id).toEqual(Object.keys(english).sort());
-      for (const [key, value] of Object.entries(text)) expect(JSON.stringify(typeof value === 'function' ? value('x') : value).length, `${id}.${key}`).toBeGreaterThan(2);
+      for (const [key, value] of Object.entries(text)) expect(JSON.stringify(typeof value === 'function' ? (value as (a: never) => string)('x' as never) : value).length, `${id}.${key}`).toBeGreaterThan(2);
     }
   });
   it('writes Tamil and Telugu in their own script, not English', () => {
     for (const id of ['ta', 'te'] as const) {
       for (const [key, value] of Object.entries(uiText(id))) {
-        const words = typeof value === 'function' ? [value('Asha')] : typeof value === 'object' ? Object.values(value) : [value];
+        const words = typeof value === 'function' ? [(value as (a: never) => string)('Asha' as never)] : typeof value === 'object' ? Object.values(value) : [value];
         for (const word of words) expect(word, `${id}.${key}`).toMatch(SCRIPT[id]);
       }
     }

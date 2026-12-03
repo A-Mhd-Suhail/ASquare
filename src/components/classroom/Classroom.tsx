@@ -186,6 +186,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             activeId={active?.id}
             animator={room.animator}
             grade={profile.grade}
+            doubtHeading={t.yourQuestion}
             empty={(
               <div className="max-w-md">
                 <p className="text-2xl">{loadProblem ?? t.greeting(profile.nickname)}</p>

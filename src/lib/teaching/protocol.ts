@@ -39,7 +39,6 @@ export const TeachRequestSchema = z.object({
 });
 export type TeachRequest = z.infer<typeof TeachRequestSchema>;
 export type TeachRequestInput = z.input<typeof TeachRequestSchema>;
-export type LessonContext = NonNullable<TeachRequest['lesson']>;
 
 export const ERROR_CODES = [
   'bad_request', 'ai_not_configured', 'access_required', 'consent_required', 'rate_limited', 'budget_reached', 'quota_exhausted',

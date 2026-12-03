@@ -10,7 +10,6 @@ export const TEACHER_VOICES = [
 ] as const;
 export type TeacherVoice = (typeof TEACHER_VOICES)[number];
 export type TeacherVoiceId = TeacherVoice['id'];
-export const isTeacherVoice = (value: unknown): value is TeacherVoiceId => TEACHER_VOICES.some((v) => v.id === value);
 
 type Gender = 'female' | 'male' | 'unknown';
 const FEMALE = /\b(?:female|woman|girl)\b|samantha|karen|moira|tessa|fiona|victoria|allison|\bava\b|susan|zira|neerja|\bisha\b|veena|lekha|vani\b|geeta|shruti|heera|swara|kalpana|pallavi|sangeeta|aditi|raveena|priya|kanya|chitra|nora|catherine|serena|kate\b|alice|ellen|paulina|monica|zoe|libby|sonia|natasha|clara|jenny|aria\b|emma|michelle|\bana\b|sara\b|google (?:uk|us) english female/i;
