@@ -33,30 +33,34 @@ function Dashboard() {
   const subjects = CURRICULUM[profile.grade].subjects.filter((s) => profile.subjects.includes(s.id));
 
   const teacherName = CHARACTERS[teacher.id].name;
-  const card = 'rounded-[var(--radius-card)] border-2 border-line bg-surface p-4 sm:p-5';
+  const card = 'rounded-[var(--radius-card)] border-2 border-line bg-surface p-4 sm:p-5 shadow-[var(--shadow-card)]';
 
   return (
     <div className="space-y-6">
-      <section aria-labelledby="ask" className="rounded-[var(--radius-card)] p-5 sm:p-7" style={{ background: 'var(--hero)', color: 'var(--hero-ink)' }}>
-        <div className="grid items-center gap-4 sm:grid-cols-[1fr_auto]">
+      {/* Who is teaching, and the one big thing to do: ask. */}
+      <section aria-labelledby="ask" className="rounded-[var(--radius-card)] p-5 shadow-[var(--shadow-lift)] sm:p-7" style={{ background: 'var(--hero)', color: 'var(--hero-ink)' }}>
+        <div className="grid items-center gap-5 sm:grid-cols-[1fr_auto] sm:gap-6">
           <div className="min-w-0">
-            <h1 className="font-display text-3xl font-bold">Hello, {profile.nickname}</h1>
-            <p>{GRADES[profile.grade].label}</p>
+            <p className="text-sm font-bold uppercase tracking-wide opacity-80">{GRADES[profile.grade].label}</p>
+            <h1 className="font-display text-3xl font-bold sm:text-4xl">Hello, {profile.nickname}</h1>
             <h2 id="ask" className="mt-4 text-lg font-bold">Ask your AI teacher</h2>
             <form className="mt-2 flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (question.trim()) router.push(`/classroom?q=${encodeURIComponent(question.trim())}`); }}>
               <label htmlFor="dash-question" className="sr-only">What do you want to learn?</label>
-              <input id="dash-question" className="field !min-h-12 !text-lg" value={question} maxLength={500} onChange={(e) => setQuestion(e.target.value)} placeholder="What do you want to learn?" />
+              <input id="dash-question" className="field !text-lg" value={question} maxLength={500} onChange={(e) => setQuestion(e.target.value)} placeholder="What do you want to learn?" />
               <button type="submit" className="btn btn-sun whitespace-nowrap !text-lg" disabled={!question.trim()}>Teach me</button>
             </form>
             <div className="mt-3 flex flex-wrap gap-2">
-              {suggestions(profile.grade).map((s) => <Link key={s} href={`/classroom?q=${encodeURIComponent(s)}`} className="inline-flex min-h-11 items-center rounded-full border-2 border-current px-4 hover:bg-white/10">{s}</Link>)}
-              <Link href="/classroom" className="inline-flex min-h-11 items-center rounded-full border-2 border-current px-4 hover:bg-white/10">Ask with your voice</Link>
+              {suggestions(profile.grade).map((s) => <Link key={s} href={`/classroom?q=${encodeURIComponent(s)}`} className="chip">{s}</Link>)}
+              <Link href="/classroom" className="chip !bg-transparent">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+                Ask with your voice
+              </Link>
             </div>
           </div>
           <div className="flex flex-row items-end gap-3 sm:flex-col sm:items-center" data-testid="dashboard-teacher" data-character={teacher.id}>
-            <CharacterFigure id={teacher.id} state="idle" className="h-36 w-auto sm:h-52" label={`${teacherName}, your teacher`} />
+            <CharacterFigure id={teacher.id} state="idle" className="h-32 w-auto sm:h-48" label={`${teacherName}, your teacher`} />
             <div className="min-w-0 sm:text-center">
-              <p className="inline-block rounded-[var(--radius-card)] bg-surface px-3 py-2 font-bold text-ink">{teacherName}: Ready when you are!</p>
+              <p className="inline-block rounded-[var(--radius-btn)] bg-surface px-3 py-2 font-bold text-ink">{teacherName}: Ready when you are!</p>
               <p><Link href="/settings#teacher" className="inline-flex min-h-11 items-center underline underline-offset-4">Change teacher</Link></p>
             </div>
           </div>
@@ -80,11 +84,11 @@ function Dashboard() {
       ))}
 
       <nav aria-label="Learn or test" className="grid grid-cols-2 gap-3" data-testid="learn-test">
-        <a href="#ask" className="flex min-h-24 flex-col justify-center rounded-[var(--radius-card)] border-2 border-board bg-board px-4 py-4 text-center text-chalk">
+        <a href="#ask" className="flex min-h-24 flex-col items-start justify-center rounded-[var(--radius-card)] border-2 border-board bg-board px-5 py-4 text-left text-chalk shadow-[var(--shadow-card)] transition-transform hover:-translate-y-0.5 motion-reduce:transition-none">
           <span className="block font-display text-2xl font-bold sm:text-3xl">Learn</span>
-          <span className="block text-base">Ask {teacherName} or open a lesson</span>
+          <span className="block text-base opacity-90">Ask {teacherName} or open a lesson</span>
         </a>
-        <Link href="/test" className="flex min-h-24 flex-col justify-center rounded-[var(--radius-card)] border-2 border-ink bg-marigold px-4 py-4 text-center text-ink">
+        <Link href="/test" className="flex min-h-24 flex-col items-start justify-center rounded-[var(--radius-card)] border-2 border-ink bg-marigold px-5 py-4 text-left text-ink shadow-[var(--shadow-card)] transition-transform hover:-translate-y-0.5 motion-reduce:transition-none">
           <span className="block font-display text-2xl font-bold sm:text-3xl">Test</span>
           <span className="block text-base">Check what you know</span>
         </Link>
@@ -99,12 +103,12 @@ function Dashboard() {
                 const all = s.chapters.flatMap((c) => c.topics);
                 const completed = all.filter((t) => done.has(t.id)).length;
                 return (
-                  <li key={s.id}><Link href={`/curriculum?grade=${profile.grade}&subject=${s.id}`} className={`${card} flex h-full items-center gap-3 hover:border-pen`}>
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-marigold-soft text-pen-deep"><SubjectIcon id={s.id} /></span>
+                  <li key={s.id}><Link href={`/curriculum?grade=${profile.grade}&subject=${s.id}`} className={`${card} card-link flex h-full items-center gap-3`}>
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-marigold-soft text-pen-deep"><SubjectIcon id={s.id} className="h-8 w-8" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-bold">{s.title}</span>
                       <span className="block text-sm text-soft">{completed} of {all.length} topics completed</span>
-                      <span className="mt-2 block h-2.5 overflow-hidden rounded-full bg-paper"><span className="block h-full bg-leaf" style={{ width: `${all.length ? (completed / all.length) * 100 : 0}%` }} /></span>
+                      <span className="mt-2 block h-2.5 overflow-hidden rounded-full bg-paper"><span className="block h-full rounded-full bg-leaf" style={{ width: `${all.length ? (completed / all.length) * 100 : 0}%` }} /></span>
                     </span>
                   </Link></li>
                 );
@@ -116,8 +120,8 @@ function Dashboard() {
               <h2 id="next" className="text-xl font-bold">Try next</h2>
               <ul className="mt-3 grid gap-3 sm:grid-cols-2">
                 {next.map((t) => (
-                  <li key={t.id}><Link href={`/classroom?topic=${t.id}`} className={`${card} flex h-full items-center gap-3 hover:border-pen`}>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper text-pen-deep"><SubjectIcon id={t.subject} className="h-6 w-6" /></span>
+                  <li key={t.id}><Link href={`/classroom?topic=${t.id}`} className={`${card} card-link flex h-full items-center gap-3`}>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper text-pen-deep"><SubjectIcon id={t.subject} className="h-6 w-6" /></span>
                     <span className="min-w-0"><span className="block font-bold">{t.title}</span><span className="block text-sm text-soft">{t.chapter}</span></span>
                   </Link></li>
                 ))}
