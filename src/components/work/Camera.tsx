@@ -11,11 +11,14 @@ const PROBLEMS: Record<string, string> = {
 };
 
 /** The live camera. It runs only between Start camera and Stop camera. */
-export function Camera({ onCapture }: { onCapture(picture: Blob): void }) {
+export const PHONE = 'phone-camera';
+
+export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: Blob): void; /** The phone's live picture, when a phone is connected. It is an in-app source, not a system camera. */ phoneStream?: MediaStream | null }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   /** Counts starts and stops, so a camera that opens late is closed at once. */
   const turn = useRef(0);
+  const usingPhone = useRef(false);
   const [on, setOn] = useState(false);
   const [starting, setStarting] = useState(false);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -26,7 +29,9 @@ export function Camera({ onCapture }: { onCapture(picture: Blob): void }) {
 
   const stop = useCallback(() => {
     turn.current++;
-    stream.current?.getTracks().forEach((t) => t.stop());
+    // The phone's picture belongs to the phone connection: only this computer's own cameras are switched off here.
+    if (!usingPhone.current) stream.current?.getTracks().forEach((t) => t.stop());
+    usingPhone.current = false;
     stream.current = null;
     if (video.current) video.current.srcObject = null;
     setOn(false);
@@ -34,7 +39,18 @@ export function Camera({ onCapture }: { onCapture(picture: Blob): void }) {
     setHint(null);
   }, []);
 
+  function showPhone(media: MediaStream) {
+    stop();
+    usingPhone.current = true;
+    stream.current = media;
+    setProblem('');
+    setChosen(PHONE);
+    if (video.current) { video.current.srcObject = media; void video.current.play().catch(() => undefined); }
+    setOn(true);
+  }
+
   async function start(deviceId?: string) {
+    if (deviceId === PHONE) { if (phoneStream) showPhone(phoneStream); else setProblem('The phone camera is not connected.'); return; }
     stop();
     const mine = turn.current;
     setProblem('');
@@ -57,6 +73,14 @@ export function Camera({ onCapture }: { onCapture(picture: Blob): void }) {
       if (mine === turn.current) setStarting(false);
     }
   }
+
+  // If the phone goes away while its picture is showing, say so and return to this computer's cameras.
+  useEffect(() => {
+    if (phoneStream || !usingPhone.current) return;
+    stop();
+    setChosen('');
+    setProblem('The phone camera disconnected. Press Start camera to use this computer’s camera.');
+  }, [phoneStream, stop]);
 
   // Never left running: not after leaving the page, and not while it is out of sight.
   useEffect(() => {
@@ -93,13 +117,15 @@ export function Camera({ onCapture }: { onCapture(picture: Blob): void }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        {!on && <button type="button" className="btn btn-sun" disabled={starting} onClick={() => void start(chosen || undefined)}>{starting ? 'Starting…' : 'Start camera'}</button>}
+        {!on && <button type="button" className="btn btn-sun" disabled={starting} onClick={() => void start(chosen === PHONE && !phoneStream ? undefined : chosen || undefined)}>{starting ? 'Starting…' : 'Start camera'}</button>}
         {(on || starting) && <button type="button" className="btn btn-danger" onClick={stop}>Stop camera</button>}
-        {on && <p className="flex items-center gap-2 font-bold text-danger" role="status" data-testid="camera-on"><span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-danger motion-reduce:animate-none" />Camera is on</p>}
-        {devices.length > 1 && (
+        {on && <p className="flex items-center gap-2 font-bold text-danger" role="status" data-testid="camera-on" data-source={chosen === PHONE ? 'phone' : 'device'}><span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-danger motion-reduce:animate-none" />Camera is on</p>}
+        {(devices.length > 1 || phoneStream) && (
           <label className="flex items-center gap-2">Camera
-            <select className="field w-auto" value={chosen} onChange={(e) => { setChosen(e.target.value); if (on) void start(e.target.value); }}>
+            <select className="field w-auto" data-testid="camera-select" value={chosen} onChange={(e) => { setChosen(e.target.value); if (on) void start(e.target.value); }}>
+              {!devices.length && <option value="">This computer’s camera</option>}
               {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</option>)}
+              {phoneStream && <option value={PHONE}>Phone Camera</option>}
             </select>
           </label>
         )}
