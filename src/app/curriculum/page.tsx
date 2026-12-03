@@ -9,6 +9,7 @@ import { CHARACTERS } from '@/lib/characters/registry';
 import { useLearner, useTeacher } from '@/lib/client/learner';
 import { CURRICULUM, SOURCES, type SubjectId } from '@/lib/curriculum';
 import { CLASS_IDS, GRADES, isGradeId, type GradeId } from '@/lib/grades';
+import { subjectTint, subjectWash } from '@/lib/subject-tint';
 import { understand } from '@/lib/teaching/intent';
 
 function Explorer() {
@@ -29,14 +30,16 @@ function Explorer() {
       <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
         {CLASS_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} className={`inline-flex min-h-12 items-center gap-2 rounded-full border-2 px-5 text-lg font-bold ${g === grade ? 'border-pen-deep bg-pen text-white' : 'border-line bg-surface text-ink hover:border-pen'}`} onClick={() => setGrade(g)}>{g === grade && <span aria-hidden="true">✓</span>}{GRADES[g].label}</button>)}
       </div>
-      <div role="group" aria-label="Subject" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {curriculum.subjects.map((s) => (
-          <button key={s.id} type="button" aria-pressed={s.id === subject.id} className={`flex min-h-16 items-center gap-3 rounded-[var(--radius-card)] border-2 p-3 text-left font-bold ${s.id === subject.id ? 'border-pen bg-marigold-soft ring-2 ring-pen' : 'border-line bg-surface hover:border-pen'}`} onClick={() => setSubject(s.id)}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper text-pen-deep"><SubjectIcon id={s.id} className="h-7 w-7" /></span>
-            <span className="min-w-0 flex-1">{s.title}</span>
-            {s.id === subject.id && <span aria-hidden="true">✓</span>}
-          </button>
-        ))}
+      <div role="group" aria-label="Subject" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {curriculum.subjects.map((s) => {
+          const on = s.id === subject.id;
+          return (
+            <button key={s.id} type="button" aria-pressed={on} className={`card-link flex min-h-32 flex-col items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 p-3 text-center font-display text-lg font-bold ${on ? 'border-pen bg-marigold-soft ring-2 ring-pen' : 'border-line bg-surface'}`} onClick={() => setSubject(s.id)}>
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: subjectWash(s.id), color: subjectTint(s.id) }}><SubjectIcon id={s.id} className="h-10 w-10" /></span>
+              <span className="min-w-0">{s.title}{on && <span aria-hidden="true"> ✓</span>}</span>
+            </button>
+          );
+        })}
       </div>
       {otherClass && <p className="rounded-[var(--radius-card)] bg-marigold-soft px-4 py-3">These are {GRADES[grade].label} topics. {profile.nickname} is in {GRADES[profile.grade].label}, so {teacherName} will explain them at that level.</p>}
       {subject.chapters.map((chapter) => (
@@ -49,10 +52,13 @@ function Explorer() {
                 <li key={topic.id} className="flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border-2 border-line bg-surface p-4">
                   <div className="min-w-0 flex-1">
                     <h3 className="text-lg font-bold">{topic.title}</h3>
-                    <p className="text-soft">You will learn to {topic.goals.join('; ')}.</p>
-                    <span className="tag mt-1">{builtin ? 'Works without AI setup' : 'Needs the AI teacher'}</span>
+                    <details className="text-soft">
+                      <summary className="cursor-pointer">What you will learn</summary>
+                      <p className="mt-1">You will learn to {topic.goals.join('; ')}.</p>
+                    </details>
+                    {!builtin && <span className="tag mt-1">Needs the AI teacher</span>}
                   </div>
-                  <Link href={`/classroom?topic=${topic.id}`} className="btn btn-primary" aria-label={`Teach me ${topic.title}`}>Teach me</Link>
+                  <Link href={`/classroom?topic=${topic.id}`} className="btn btn-sun" aria-label={`Teach me ${topic.title}`}>Teach me</Link>
                 </li>
               );
             })}

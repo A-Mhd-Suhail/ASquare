@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 export type Grade = 'prek' | 'lkg' | 'ukg' | 'c1' | 'c2' | 'c3' | 'c4' | 'c5';
 
@@ -154,4 +154,10 @@ export async function until(page: Page, line: string, timeout = 60_000) {
 export async function giveConsent(request: APIRequestContext, base: string, studentRef: string, purposes = ['speech_to_text', 'text_to_speech'], code = 'e2e-admin-passcode') {
   const response = await request.post(`${base}/api/consent`, { data: { studentRef, purposes, relationship: 'parent', adult: true, version: '2026-12-01', code } });
   expect(response.status(), await response.text()).toBe(200);
+}
+
+/** Types the family access code where the Permission panel asks for it. A device already unlocked is not asked again. */
+export async function enterFamilyCode(panel: Locator, code: string) {
+  const field = panel.getByLabel('Family access code');
+  if (await field.count()) await field.fill(code);
 }

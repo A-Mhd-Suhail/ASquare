@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { FAKE_GEMINI_VOICE_URL, FAMILY_CODE, GEMINI_VOICE_URL } from '../../playwright.config';
-import { ask, room, sections, withLearners } from './helpers';
+import { enterFamilyCode, ask, room, sections, withLearners } from './helpers';
 import { childSpeaksWav } from './wav';
 
 test.describe.configure({ mode: 'serial' });
@@ -61,7 +61,7 @@ test('nothing reaches Gemini until a parent unlocks it and gives permission, and
     await expect(panel).toContainText('A recording of the child’s voice');
     for (const box of await panel.getByRole('group').getByRole('checkbox').all()) await box.check();
     await panel.getByLabel(/I am 18 or older/).check();
-    await panel.getByLabel('Family access code').fill(FAMILY_CODE);
+    await enterFamilyCode(panel, FAMILY_CODE);
     await panel.getByRole('button', { name: 'Give permission' }).click();
     await expect(panel).toContainText('Permission given');
 

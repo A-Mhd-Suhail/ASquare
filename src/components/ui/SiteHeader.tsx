@@ -63,9 +63,9 @@ export function SiteHeader() {
           <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:gap-3 md:max-lg:ml-auto">
             {ready && profile && (
               <div className="flex items-center gap-2">
-                <CharacterFigure id={teacher.id} className="h-9 w-auto" />
+                <CharacterFigure id={teacher.id} className="hidden h-9 w-auto 2xl:block" />
                 <label className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="text-2xl">{profile.avatar}</span>
+                  <span aria-hidden="true" className="hidden text-2xl 2xl:inline">{profile.avatar}</span>
                   <span className="sr-only">Who is learning</span>
                   <select className="field w-auto max-w-[8.5rem] !min-h-11 !px-2 !py-1 text-sm sm:max-w-none sm:!px-3.5 sm:text-base" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
                     {profiles.map((p) => <option key={p.id} value={p.id}>{p.nickname}, {GRADES[p.grade].label}</option>)}

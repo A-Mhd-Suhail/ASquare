@@ -7,6 +7,7 @@ import { suggestions } from '@/components/classroom/Classroom';
 import { SessionList } from '@/components/ui/SessionList';
 import { TeacherVoice } from '@/components/classroom/TeacherVoice';
 import { CharacterFigure } from '@/components/characters/CharacterFigure';
+import { subjectTint, subjectWash } from '@/lib/subject-tint';
 import { SubjectIcon } from '@/components/ui/SubjectIcon';
 import { CHARACTERS } from '@/lib/characters/registry';
 import { LearnerPage } from '@/components/ui/SiteHeader';
@@ -94,42 +95,41 @@ function Dashboard() {
         </Link>
       </nav>
 
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-        <div className="space-y-6">
-          <section aria-labelledby="subjects">
-            <h2 id="subjects" className="text-xl font-bold">Subjects</h2>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-              {subjects.map((s) => {
-                const all = s.chapters.flatMap((c) => c.topics);
-                const completed = all.filter((t) => done.has(t.id)).length;
-                return (
-                  <li key={s.id}><Link href={`/curriculum?grade=${profile.grade}&subject=${s.id}`} className={`${card} card-link flex h-full items-center gap-3`}>
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-marigold-soft text-pen-deep"><SubjectIcon id={s.id} className="h-8 w-8" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-bold">{s.title}</span>
-                      <span className="block text-sm text-soft">{completed} of {all.length} topics completed</span>
-                      <span className="mt-2 block h-2.5 overflow-hidden rounded-full bg-paper"><span className="block h-full rounded-full bg-leaf" style={{ width: `${all.length ? (completed / all.length) * 100 : 0}%` }} /></span>
-                    </span>
-                  </Link></li>
-                );
-              })}
-            </ul>
-          </section>
-          {next.length > 0 && (
-            <section aria-labelledby="next">
-              <h2 id="next" className="text-xl font-bold">Try next</h2>
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                {next.map((t) => (
-                  <li key={t.id}><Link href={`/classroom?topic=${t.id}`} className={`${card} card-link flex h-full items-center gap-3`}>
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper text-pen-deep"><SubjectIcon id={t.subject} className="h-6 w-6" /></span>
-                    <span className="min-w-0"><span className="block font-bold">{t.title}</span><span className="block text-sm text-soft">{t.chapter}</span></span>
-                  </Link></li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
-        <div className="space-y-6 self-start">
+      {/* Subjects come first and big: a child taps a picture, not a sentence. */}
+      <section aria-labelledby="subjects">
+        <h2 id="subjects" className="text-2xl font-bold">Pick a subject</h2>
+        <ul className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+          {subjects.map((s) => {
+            const all = s.chapters.flatMap((c) => c.topics);
+            const completed = all.filter((t) => done.has(t.id)).length;
+            const tint = subjectTint(s.id);
+            return (
+              <li key={s.id}><Link href={`/curriculum?grade=${profile.grade}&subject=${s.id}`} className={`${card} card-link flex h-full flex-col items-center gap-2 !p-4 text-center`}>
+                <span className="flex h-20 w-20 items-center justify-center rounded-3xl" style={{ background: subjectWash(s.id), color: tint }}><SubjectIcon id={s.id} className="h-12 w-12" /></span>
+                <span className="block font-display text-xl font-bold">{s.title}</span>
+                <span className="block text-sm text-soft">{completed} of {all.length} topics completed</span>
+                <span className="block h-3 w-full overflow-hidden rounded-full bg-paper"><span className="block h-full rounded-full" style={{ width: `${all.length ? (completed / all.length) * 100 : 0}%`, background: tint }} /></span>
+              </Link></li>
+            );
+          })}
+        </ul>
+      </section>
+      {next.length > 0 && (
+        <section aria-labelledby="next">
+          <h2 id="next" className="text-xl font-bold">Try next</h2>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {next.map((t) => (
+              <li key={t.id}><Link href={`/classroom?topic=${t.id}`} className={`${card} card-link flex h-full items-center gap-3`}>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper text-pen-deep"><SubjectIcon id={t.subject} className="h-6 w-6" /></span>
+                <span className="min-w-0"><span className="block font-bold">{t.title}</span><span className="block text-sm text-soft">{t.chapter}</span></span>
+              </Link></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6 self-start lg:col-span-2 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0">
           <section aria-labelledby="recent" className={card}>
             <h2 id="recent" className="text-xl font-bold">Recent lessons</h2>
             <div className="mt-3">

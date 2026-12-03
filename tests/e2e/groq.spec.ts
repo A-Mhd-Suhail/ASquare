@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { CANARY, FAKE_GROQ_URL, FAMILY_CODE, GROQ_URL } from '../../playwright.config';
-import { ask, finish, frame, giveConsent, room, sections, spoken, speechDoubles, withLearners } from './helpers';
+import { enterFamilyCode, ask, finish, frame, giveConsent, room, sections, spoken, speechDoubles, withLearners } from './helpers';
 import { childSpeaksWav } from './wav';
 
 test.describe.configure({ mode: 'serial' });
@@ -80,7 +80,7 @@ test('nothing reaches Groq until a parent unlocks it and agrees, and nothing aft
     await expect(panel).toContainText('Groq processes it in the United States');
     for (const box of await panel.getByRole('group').getByRole('checkbox').all()) await box.check();
     await panel.getByLabel(/I am 18 or older/).check();
-    await panel.getByLabel('Family access code').fill(FAMILY_CODE);
+    await enterFamilyCode(panel, FAMILY_CODE);
     await panel.getByRole('button', { name: 'Give permission' }).click();
     await expect(panel).toContainText('Permission given');
 
