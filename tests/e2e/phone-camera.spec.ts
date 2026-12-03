@@ -62,7 +62,10 @@ test('a phone pairs by QR, its live picture can be chosen, captured, and is swit
 
   // It is offered only now, next to the computer's own camera.
   const select = page.getByTestId('camera-select');
-  await expect(select.locator('option')).toHaveText(['This computer’s camera', 'Phone Camera']);
+  // All three sources are listed; the Desk View camera is not on this test machine, so it is shown as not found.
+  await expect(select.locator('option', { hasText: 'MacBook Camera' })).toHaveCount(1);
+  await expect(select.locator('option', { hasText: 'MacBook Desk View Camera' })).toBeDisabled();
+  await expect(select.locator('option', { hasText: 'Phone Camera' })).toBeEnabled();
   await select.selectOption({ label: 'Phone Camera' });
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.getByTestId('camera-on')).toHaveAttribute('data-source', 'phone');
@@ -72,7 +75,7 @@ test('a phone pairs by QR, its live picture can be chosen, captured, and is swit
   await page.screenshot({ path: 'test-results/phone-camera-selected.png', fullPage: true });
 
   // Switching to this computer's camera and back keeps the phone connected.
-  await page.getByTestId('camera-select').selectOption('');
+  await page.getByTestId('camera-select').selectOption({ label: 'MacBook Camera' });
   await expect(page.getByTestId('camera-on')).toHaveAttribute('data-source', 'device');
   await page.getByTestId('camera-select').selectOption({ label: 'Phone Camera' });
   await expect(page.getByTestId('camera-on')).toHaveAttribute('data-source', 'phone');
@@ -86,7 +89,7 @@ test('a phone pairs by QR, its live picture can be chosen, captured, and is swit
   // The phone stays connected for the next picture.
   await page.getByRole('button', { name: 'Take another picture' }).click();
   await expect(page.getByTestId('phone-connected')).toBeVisible();
-  await expect(page.getByTestId('camera-select').locator('option', { hasText: 'Phone Camera' })).toHaveCount(1);
+  await expect(page.getByTestId('camera-select').locator('option[value="phone-camera"]')).toHaveCount(1);
 
   // The phone turns the camera off: the stream stops and the option disappears.
   await mobile.getByRole('button', { name: 'Disconnect' }).click();
@@ -130,14 +133,14 @@ test('refreshing the computer page or the phone page reconnects', async ({ page,
 
   await page.reload();
   await expect(page.getByTestId('phone-connected')).toBeVisible();
-  await expect(page.getByTestId('camera-select').locator('option', { hasText: 'Phone Camera' })).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByTestId('camera-select').locator('option[value="phone-camera"]')).toHaveCount(1, { timeout: 30_000 });
 
   // The phone's camera needs one new tap after its page reloads, then it is back on the computer.
   await mobile.reload();
   await expect(mobile.getByTestId('phone-page')).toHaveAttribute('data-phase', 'ready');
   await mobile.getByRole('button', { name: 'Start Camera' }).click();
   await expect(mobile.getByTestId('phone-status')).toHaveText('Connected', { timeout: 30_000 });
-  await expect(page.getByTestId('camera-select').locator('option', { hasText: 'Phone Camera' })).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByTestId('camera-select').locator('option[value="phone-camera"]')).toHaveCount(1, { timeout: 30_000 });
   await context.close();
 });
 

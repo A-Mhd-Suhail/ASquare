@@ -105,11 +105,20 @@ function Tests() {
       )}
       {failed && <p role="alert" className="panel border-danger">Saved results could not be loaded. <button type="button" className="link" onClick={() => void reload()}>Try again</button></p>}
       {problem && <p role="alert" className="panel border-danger" data-testid="test-problem">{problem.text} {problem.parent && <Link href="/parent?tab=privacy" className="link">Ask a grown-up to open Parent area</Link>}</p>}
-      {making && <p role="status" className="panel">{teacherName} is writing your test…</p>}
+      {making && (
+        <section role="status" className="panel flex flex-wrap items-center gap-5" data-testid="test-making">
+          <CharacterFigure id={teacher} state="thinking" className="h-24 w-auto shrink-0" label="" />
+          <div className="min-w-0 flex-1 space-y-3">
+            <p className="font-display text-xl font-bold">{teacherName} is writing your test…</p>
+            <p className="text-soft">This can take up to a minute. Questions are written fresh for you, then checked.</p>
+            <div aria-hidden="true" className="space-y-2"><div className="shimmer h-3 w-4/5 rounded-full" /><div className="shimmer h-3 w-3/5 rounded-full" /><div className="shimmer h-3 w-2/3 rounded-full" /></div>
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="by-subject">
         <h2 id="by-subject" className="font-display text-xl font-bold">Subject tests</h2>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        <ul className="fill-row mt-3 [--min:18rem]">
           {subjects.map((s) => (
             <li key={s.subject} className={`panel space-y-2 ${asked === s.subject || s.due ? '!border-marigold' : ''}`} data-testid={`subject-${s.subject}`}>
               <h3 className="font-display text-lg font-bold">{SUBJECT_TITLES[s.subject]}</h3>
@@ -129,7 +138,7 @@ function Tests() {
       {books && books.length > 0 && (
         <section aria-labelledby="from-books">
           <h2 id="from-books" className="font-display text-xl font-bold">Tests from your books</h2>
-          <ul className="mt-3 space-y-3">
+          <ul className="fill-row mt-3 [--min:24rem]">
             {books.map((book) => {
               const [from, to] = pages[book.id] ?? [book.readablePages[0], book.readablePages[Math.min(2, book.readablePages.length - 1)]];
               const picker = (label: string, value: number, change: (n: number) => void) => (

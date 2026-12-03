@@ -45,7 +45,9 @@
     ".next-anim/types/**/*.ts",
     ".next-anim/dev/types/**/*.ts",
     ".next-vercel/types/**/*.ts",
-    ".next-vercel/dev/types/**/*.ts"
+    ".next-vercel/dev/types/**/*.ts",
+    ".next-phone/types/**/*.ts",
+    ".next-phone/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -17,7 +17,7 @@ export function ProgressSummary({ profile, progress }: { profile: Profile; progr
   return (
     <div className="space-y-6">
       <dl className="grid gap-3 sm:grid-cols-3" data-testid="stats">
-        {stats.map(([label, value]) => <div key={label} className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-4"><dt className="text-soft">{label}</dt><dd className="font-display text-4xl font-bold">{value}</dd></div>)}
+        {stats.map(([label, value]) => <div key={label} className="stat"><dt className="text-soft">{label}</dt><dd className="font-display text-4xl font-bold">{value}</dd></div>)}
       </dl>
       <section className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-5">
         <h2 className="text-xl font-bold">Curriculum progress</h2>

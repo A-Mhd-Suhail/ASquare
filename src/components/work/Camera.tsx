@@ -39,6 +39,19 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
     setHint(null);
   }, []);
 
+  const refreshDevices = useCallback(async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    setDevices((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.deviceId));
+  }, []);
+
+  // The list is read when the page opens and whenever a camera is plugged in, switched on or taken away.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading the camera list is the point of this effect.
+    void refreshDevices();
+    navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices);
+  }, [refreshDevices]);
+
   function showPhone(media: MediaStream) {
     stop();
     usingPhone.current = true;
@@ -66,7 +79,7 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
       setOn(true);
       setChosen(track.getSettings().deviceId ?? deviceId ?? '');
       // Camera names are only given once a camera has been allowed.
-      setDevices((await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'));
+      await refreshDevices();
     } catch (error) {
       if (mine === turn.current) setProblem(PROBLEMS[(error as Error).name] ?? 'The camera could not be started.');
     } finally {
@@ -114,34 +127,56 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
     onCapture(picture);
   }
 
+  // Three sources, always listed: this Mac's camera, its Desk View camera, and the phone.
+  // Desk View is a camera macOS offers to the browser; it is listed here when the browser can see it.
+  const desk = devices.find((d) => /desk view/i.test(d.label));
+  const own = devices.filter((d) => d !== desk);
+  const picker = (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="flex items-center gap-2 font-bold">Camera
+        <select className="field w-auto" data-testid="camera-select" value={chosen} onChange={(e) => { setChosen(e.target.value); if (on) void start(e.target.value); }}>
+          <option value={own[0]?.deviceId ?? ''}>MacBook Camera</option>
+          {own.slice(1).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 2}`}</option>)}
+          {desk ? <option value={desk.deviceId}>MacBook Desk View Camera</option> : <option value="no-desk-view" disabled>MacBook Desk View Camera (not found)</option>}
+          {phoneStream ? <option value={PHONE}>Phone Camera</option> : <option value="no-phone" disabled>Phone Camera (not connected)</option>}
+        </select>
+      </label>
+      <button type="button" className="btn btn-tool" onClick={() => void refreshDevices()}>Refresh cameras</button>
+      {!desk && <p className="basis-full text-sm opacity-80" data-testid="desk-view-tip">Desk View not listed? On the Mac, open the Desk View app, then press Refresh cameras. It needs a MacBook with a Center Stage camera.</p>}
+    </div>
+  );
+
+  // While the camera is on, it gets a whole screen of its own: picture first, one big shutter button.
+  // It is the same page and the same video element, so nothing restarts when it opens.
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        {!on && <button type="button" className="btn btn-sun" disabled={starting} onClick={() => void start(chosen === PHONE && !phoneStream ? undefined : chosen || undefined)}>{starting ? 'Starting…' : 'Start camera'}</button>}
-        {(on || starting) && <button type="button" className="btn btn-danger" onClick={stop}>Stop camera</button>}
-        {on && <p className="flex items-center gap-2 font-bold text-danger" role="status" data-testid="camera-on" data-source={chosen === PHONE ? 'phone' : 'device'}><span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-danger motion-reduce:animate-none" />Camera is on</p>}
-        {(devices.length > 1 || phoneStream) && (
-          <label className="flex items-center gap-2">Camera
-            <select className="field w-auto" data-testid="camera-select" value={chosen} onChange={(e) => { setChosen(e.target.value); if (on) void start(e.target.value); }}>
-              {!devices.length && <option value="">This computer’s camera</option>}
-              {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</option>)}
-              {phoneStream && <option value={PHONE}>Phone Camera</option>}
-            </select>
-          </label>
-        )}
-      </div>
-      <div className={on ? 'relative overflow-hidden rounded-xl bg-black' : 'hidden'}>
-        <video ref={video} muted playsInline className={`block w-full ${upsideDown ? 'rotate-180' : ''}`} aria-label="Live camera picture" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-[8%] rounded-lg border-4 border-dashed border-marigold" />
-      </div>
-      {on && (
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-primary !px-8" onClick={() => void take()}>Capture</button>
-          <p role="status" data-testid="camera-hint">{hint ? HINTS[hint] : 'Put the paper inside the dashed frame.'}</p>
-          <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={upsideDown} onChange={(e) => setUpsideDown(e.target.checked)} /> Turn the picture upside down</label>
+      {!on && (
+        <div className="panel flex flex-wrap items-center gap-3" data-testid="camera-start">
+          <button type="button" className="btn btn-sun btn-big" disabled={starting} onClick={() => void start(chosen === PHONE && !phoneStream ? undefined : chosen || undefined)}>{starting ? 'Starting…' : 'Start camera'}</button>
+          {starting && <button type="button" className="btn btn-danger" onClick={stop}>Stop camera</button>}
+          {picker}
         </div>
       )}
-      {problem && <p role="alert" className="rounded-xl bg-red-50 p-3 text-danger" data-testid="camera-problem">{problem}</p>}
+      <div className={on ? 'camera-mode' : 'hidden'} role={on ? 'dialog' : undefined} aria-modal={on || undefined} aria-label="Camera" data-testid={on ? 'camera-mode' : undefined}>
+        <div className="camera-mode-top">
+          <p className="flex items-center gap-2 font-bold" role="status" data-testid="camera-on" data-source={chosen === PHONE ? 'phone' : 'device'}>
+            <span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />Camera is on
+          </p>
+          {picker}
+          <button type="button" className="btn btn-danger !bg-transparent !text-red-300" onClick={stop}>Stop camera</button>
+        </div>
+        <div className="camera-mode-stage">
+          <video ref={video} muted playsInline className={`block ${upsideDown ? 'rotate-180' : ''}`} aria-label="Live camera picture" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-[7%] rounded-xl border-4 border-dashed border-marigold/80" />
+        </div>
+        <div className="camera-mode-bottom">
+          <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--marigold)]" checked={upsideDown} onChange={(e) => setUpsideDown(e.target.checked)} /> Turn the picture upside down</label>
+          <button type="button" className="shutter" onClick={() => void take()} aria-label="Capture" />
+          <p role="status" data-testid="camera-hint" className="max-w-xs text-sm">{hint ? HINTS[hint] : 'Put the paper inside the dashed frame.'}</p>
+        </div>
+        {on && problem && <p role="alert" className="absolute inset-x-4 top-20 rounded-xl bg-red-950/90 p-3 text-red-100" data-testid="camera-problem">{problem}</p>}
+      </div>
+      {!on && problem && <p role="alert" className="rounded-xl bg-red-50 p-3 text-danger" data-testid="camera-problem">{problem}</p>}
     </div>
   );
 }

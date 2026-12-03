@@ -33,7 +33,11 @@ test('the camera runs only when started; a wrong step is marked on the paper and
   expect(await page.evaluate(() => window.__cameraAsked)).toBe(0);
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.getByTestId('camera-on')).toBeVisible();
+  // The camera has a screen of its own: the picture, a shutter button and Stop.
+  await expect(page.getByTestId('camera-mode')).toBeVisible();
+  expect(await page.getByTestId('camera-mode').evaluate((e) => { const b = e.getBoundingClientRect(); return b.width >= innerWidth - 1 && b.height >= innerHeight - 1; })).toBe(true);
   await page.getByRole('button', { name: 'Stop camera' }).click();
+  await expect(page.getByTestId('camera-mode')).toHaveCount(0);
   await expect(page.getByTestId('camera-on')).toHaveCount(0);
   expect(await live()).toBe(0);
 
@@ -42,6 +46,7 @@ test('the camera runs only when started; a wrong step is marked on the paper and
   await page.getByRole('button', { name: 'Capture', exact: true }).click();
   // One picture is enough: the camera is off as soon as it is taken.
   await expect(page.getByRole('button', { name: 'Check My Work' })).toBeVisible();
+  await expect(page.getByTestId('camera-mode')).toHaveCount(0);
   await expect.poll(live).toBe(0);
   await expect(page.getByTestId('camera-on')).toHaveCount(0);
   await page.getByRole('button', { name: 'Check My Work' }).click();

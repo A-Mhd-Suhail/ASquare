@@ -30,7 +30,7 @@ function Explorer() {
       <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
         {CLASS_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} className={`inline-flex min-h-12 items-center gap-2 rounded-full border-2 px-5 text-lg font-bold ${g === grade ? 'border-pen-deep bg-pen text-white' : 'border-line bg-surface text-ink hover:border-pen'}`} onClick={() => setGrade(g)}>{g === grade && <span aria-hidden="true">✓</span>}{GRADES[g].label}</button>)}
       </div>
-      <div role="group" aria-label="Subject" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div role="group" aria-label="Subject" className="fill-row [--min:10rem]">
         {curriculum.subjects.map((s) => {
           const on = s.id === subject.id;
           return (
