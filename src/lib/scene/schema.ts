@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { ICON_NAMES } from './icons';
 
+/** The colours a child can state for the things on the board; `unknown` is drawn as a plain outline, never as a colour. */
+export const PAINT_NAMES = ['red', 'green', 'yellow', 'orange', 'brown', 'blue', 'pink', 'purple', 'white', 'black', 'unknown'] as const;
+
 /**
  * The scene description language. This is the ONLY thing the teaching board
  * understands: AI output is parsed into these shapes or rejected. Nothing here
@@ -43,7 +46,8 @@ export const VisualSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('letter'), letter: z.string().regex(/^[A-Za-z]$/), case: z.enum(['upper', 'lower', 'both']).default('both'), trace: z.boolean().default(true) }),
   z.object({ kind: z.literal('word_picture'), word: text(16), icon }),
   z.object({ kind: z.literal('number'), value: int(0, 100000), word: text(40).optional(), trace: z.boolean().default(false) }),
-  z.object({ kind: z.literal('objects'), object: icon, count: int(0, 30), label: text(30).optional() }),
+  z.object({ kind: z.literal('objects'), object: icon, count: int(0, 30), label: text(30).optional(), paint: z.array(z.enum(PAINT_NAMES)).max(30).optional() })
+    .refine((v) => !v.paint || v.paint.length === v.count, 'paint needs one colour for each thing'),
   z.object({ kind: z.literal('equation'), expression: text(60), isWrongExample: z.boolean().optional() }),
   z.object({ kind: z.literal('number_line'), min: int(0, 100000), max: int(1, 100000), step: int(1, 10000).default(1) })
     .refine((v) => v.max > v.min && (v.max - v.min) / v.step <= 30, 'number line needs max > min and at most 30 marks'),

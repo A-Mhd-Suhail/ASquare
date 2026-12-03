@@ -79,7 +79,49 @@ export function WordPicture({ v }: VisualProps<'word_picture'>) {
   );
 }
 
+/** What each stated colour looks like on the dark board. `unknown` is never a colour. */
+const PAINT_FILL: Record<string, string> = {
+  red: '#e5534b', green: '#3fb950', yellow: '#f2cc3d', orange: '#f0883e', brown: '#8b5a2b', blue: '#4c8dff',
+  pink: '#ff7eb6', purple: '#a371f7', white: '#f4f4f4', black: '#1b1b1b',
+};
+
+/** Things whose colours were stated: each is a disc of exactly that colour, or a plain dashed outline when nobody said. */
+function PaintedObjects({ v, element }: VisualProps<'objects'>) {
+  const paint = v.paint!;
+  const columns = Math.min(5, Math.max(1, paint.length));
+  const rows = Math.max(1, Math.ceil(paint.length / columns));
+  const cell = 62;
+  const w = Math.max(columns * cell, v.label ? 200 : cell);
+  const h = rows * (cell + 20) + (v.label ? 24 : 0);
+  const counts = new Map<string, number>();
+  for (const p of paint) counts.set(p, (counts.get(p) ?? 0) + 1);
+  const spoken = [...counts].map(([p, n]) => `${n} ${p === 'unknown' ? 'of unknown colour' : p}`).join(', ');
+  return (
+    <Svg w={w} h={h} label={`${paint.length} ${iconNoun(v.object, paint.length)}: ${spoken}`} max={w * 1.2}>
+      {paint.map((look, i) => {
+        const x = (i % columns) * cell + cell / 2;
+        const y = Math.floor(i / columns) * (cell + 20) + cell / 2 - 2;
+        const known = look !== 'unknown';
+        return (
+          <g key={i} data-look={look}>
+            <g data-anim="pop">
+              {known
+                ? <circle cx={x} cy={y} r={25} fill={PAINT_FILL[look]} stroke="#ffffff" strokeWidth={look === 'black' ? 2 : 1} strokeOpacity={0.7} />
+                : <circle cx={x} cy={y} r={25} fill="none" stroke="#d8d8d8" strokeWidth={2} strokeDasharray="5 5" />}
+              <g style={{ filter: known ? 'grayscale(1)' : 'grayscale(1) brightness(2.4)' }} opacity={known ? 0.55 : 0.45}><Emoji x={x} y={y} size={26} char={iconChar(v.object)} /></g>
+              <Label x={x} y={y + 38} size={13} color={known ? CHALK.white : CHALK.yellow}>{known ? look : '?'}</Label>
+            </g>
+            {element.highlight && <g data-born={element.highlight.step}><circle data-anim="count" cx={x} cy={y} r={29} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
+          </g>
+        );
+      })}
+      {v.label && <Label x={w / 2} y={h - 10} size={16}>{v.label}</Label>}
+    </Svg>
+  );
+}
+
 export function Objects({ v, element }: VisualProps<'objects'>) {
+  if (v.paint) return <PaintedObjects v={v} element={element} />;
   type Item = { char: string; born: number | null; removed: number | null; color: boolean };
   const items: Item[] = Array.from({ length: v.count }, () => ({ char: iconChar(v.object), born: null, removed: null, color: false }));
   for (const addition of element.additions) {

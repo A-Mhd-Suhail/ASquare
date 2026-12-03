@@ -4,6 +4,9 @@ import { checkStatement, findFalseClaims, wordsToDigits } from './math';
 /** Tracks which elements exist in one board section so later actions can be checked. */
 export type SectionIndex = Map<string, VisualKind>;
 
+/** Elements whose things carry stated colours: adding to or removing from them would leave the colours unsaid. */
+const PAINTED = new WeakMap<SectionIndex, Set<string>>();
+
 export type StepResult =
   | { ok: true; step: Step; dropped: string[] }
   | { ok: false; reason: string };
@@ -54,12 +57,14 @@ export function validateStep(raw: unknown, section: SectionIndex): StepResult {
       }
       if (section.has(action.id)) { dropped.push(`duplicate element ${action.id}`); continue; }
       section.set(action.id, action.visual.kind);
+      if (action.visual.kind === 'objects' && action.visual.paint) PAINTED.set(section, (PAINTED.get(section) ?? new Set()).add(action.id));
       actions.push(action);
       continue;
     }
     const kind = section.get(action.target);
     if (!kind) { dropped.push(`unknown target ${action.target}`); continue; }
     if ((action.do === 'add' || action.do === 'remove') && kind !== 'objects') { dropped.push(`${action.do} needs objects`); continue; }
+    if ((action.do === 'add' || action.do === 'remove') && PAINTED.get(section)?.has(action.target)) { dropped.push(`${action.do} would leave the colours unsaid`); continue; }
     if (action.do === 'stage' && kind !== 'stage') { dropped.push('stage needs a stage'); continue; }
     if (action.do === 'jump' && kind !== 'number_line') { dropped.push('jump needs a number line'); continue; }
     actions.push(action);

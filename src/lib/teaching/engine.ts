@@ -1,4 +1,5 @@
 import { replyLanguage } from './language';
+import { factsLesson, readFacts, verifyLesson } from '../scene/facts';
 import { isEarlyYears } from '../grades';
 import { createHash } from 'node:crypto';
 import { AIError, type AIProvider } from '../ai/types';
@@ -124,6 +125,27 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     return;
   }
   const safeRequest: TeachRequest = redactContext({ ...request, message: screened.message });
+  // What the child stated about a group of things (how many, which colours) is drawn and said from those facts alone.
+  // The AI is not asked: it could add a fifth apple or paint one red. Nothing unstated is ever filled in.
+  if (request.language === 'en') {
+    const facts = readFacts([request.lesson?.request ?? '', ...request.history.map((h) => h.question), safeRequest.message].filter(Boolean));
+    if (facts) {
+      if (!facts.ok) {
+        yield { type: 'clarify', question: facts.question, options: [] };
+        yield done();
+        return;
+      }
+      const lesson = factsLesson(facts);
+      const issues = verifyLesson(facts, lesson.steps);
+      if (!issues.length) {
+        yield* builtin(lesson, request.language);
+        await note(deps.ledger.recordBuiltin(request.studentRef, Date.now() - started));
+        yield done({ firstStepMs: Date.now() - started });
+        return;
+      }
+      console.error(`The lesson built from the child's facts did not match them: ${issues[0]}`);
+    }
+  }
   const topic = request.topicId ? findTopic(request.topicId) : undefined;
 
   const intent = understand({ message: safeRequest.message, grade: request.grade, mode: request.mode, focus: request.lesson?.focus });
