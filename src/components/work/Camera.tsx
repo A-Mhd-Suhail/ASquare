@@ -158,6 +158,7 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
         </div>
       )}
       <div className={on ? 'camera-mode' : 'hidden'} role={on ? 'dialog' : undefined} aria-modal={on || undefined} aria-label="Camera" data-testid={on ? 'camera-mode' : undefined}>
+        {on && (
         <div className="camera-mode-top">
           <p className="flex items-center gap-2 font-bold" role="status" data-testid="camera-on" data-source={chosen === PHONE ? 'phone' : 'device'}>
             <span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />Camera is on
@@ -165,15 +166,18 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
           {picker}
           <button type="button" className="btn btn-danger !bg-transparent !text-red-300" onClick={stop}>Stop camera</button>
         </div>
+        )}
         <div className="camera-mode-stage">
           <video ref={video} muted playsInline className={`block ${upsideDown ? 'rotate-180' : ''}`} aria-label="Live camera picture" />
           <div aria-hidden="true" className="pointer-events-none absolute inset-[7%] rounded-xl border-4 border-dashed border-marigold/80" />
         </div>
+        {on && (
         <div className="camera-mode-bottom">
           <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--marigold)]" checked={upsideDown} onChange={(e) => setUpsideDown(e.target.checked)} /> Turn the picture upside down</label>
           <button type="button" className="shutter" onClick={() => void take()} aria-label="Capture" />
           <p role="status" data-testid="camera-hint" className="max-w-xs text-sm">{hint ? HINTS[hint] : 'Put the paper inside the dashed frame.'}</p>
         </div>
+        )}
         {on && problem && <p role="alert" className="absolute inset-x-4 top-20 rounded-xl bg-red-950/90 p-3 text-red-100" data-testid="camera-problem">{problem}</p>}
       </div>
       {!on && problem && <p role="alert" className="rounded-xl bg-red-50 p-3 text-danger" data-testid="camera-problem">{problem}</p>}
