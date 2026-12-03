@@ -17,3 +17,6 @@ create table public.server_documents (
 alter table public.server_documents enable row level security;
 -- No policy is created on purpose: with row level security on, anon and authenticated users see nothing.
 revoke all on public.server_documents from anon, authenticated;
+-- The server's own role (service role key) is the only one that may use the table. Some projects do not grant it
+-- new tables by default, so say it here; it changes nothing where it is already granted.
+grant select, insert, update, delete on public.server_documents to service_role;
