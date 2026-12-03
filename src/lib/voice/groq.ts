@@ -29,12 +29,15 @@ interface Segment { text?: string; no_speech_prob?: number; avg_logprob?: number
 
 const silent = (s: Segment) => (s.no_speech_prob ?? 0) > SILENCE.noSpeech && (s.avg_logprob ?? 0) < SILENCE.logprob;
 
-/** Transcribes in the spoken language. Groq's translation endpoint is never used. */
-export const transcribe: SpeechToText<SttConfig, HeardLanguage> = async (config, audio, language, signal) => {
+/** What Whisper calls the languages a Tamil or Telugu learner may really be speaking. */
+const SWITCHABLE = new Set(['tamil', 'telugu', 'english']);
+
+/** One request to the transcription endpoint. `language` unset lets Whisper listen and name the language. */
+async function hear(config: SttConfig, audio: Blob, language: HeardLanguage, forced: boolean, signal: AbortSignal): Promise<{ text: string; detected: string }> {
   const form = new FormData();
   form.append('file', audio, fileName(audio));
   form.append('model', sttModel(config, language));
-  if (language !== 'auto' && !UNLISTED.has(language)) form.append('language', language);
+  if (forced && language !== 'auto' && !UNLISTED.has(language)) form.append('language', language);
   // Carries each segment's likelihood of being silence. Word timings are not asked for: nothing here uses them.
   form.append('response_format', 'verbose_json');
   form.append('temperature', '0');
@@ -42,11 +45,24 @@ export const transcribe: SpeechToText<SttConfig, HeardLanguage> = async (config,
   const hint = recognitionHint(language);
   if (hint) form.append('prompt', hint);
   const response = await voiceRequest('transcription', endpoint(config.baseURL, '/audio/transcriptions'), { headers: { authorization: `Bearer ${config.apiKey}` }, body: form }, signal);
-  const body = (await response.json().catch(() => null)) as { text?: unknown; segments?: Segment[] } | null;
+  const body = (await response.json().catch(() => null)) as { text?: unknown; language?: unknown; segments?: Segment[] } | null;
   if (typeof body?.text !== 'string') throw new VoiceError('unavailable', 'transcription returned no text');
   const segments = Array.isArray(body.segments) ? body.segments : [];
   const heard = segments.some(silent) ? segments.filter((s) => !silent(s)).map((s) => s.text ?? '').join('') : body.text;
-  return withoutHintEcho(heard.trim(), language);
+  return { text: withoutHintEcho(heard.trim(), language), detected: typeof body.language === 'string' ? body.language.toLowerCase() : '' };
+}
+
+/**
+ * Transcribes in the spoken language. Groq's translation endpoint is never used.
+ * A Tamil or Telugu learner may switch between Tamil, Telugu and English from one question to the next, so
+ * Whisper first listens and names the language; if it names anything else, the recording is heard once more
+ * in the learner's saved language, as before.
+ */
+export const transcribe: SpeechToText<SttConfig, HeardLanguage> = async (config, audio, language, signal) => {
+  if (language !== 'ta' && language !== 'te') return (await hear(config, audio, language, true, signal)).text;
+  const first = await hear(config, audio, language, false, signal);
+  if (!first.detected || SWITCHABLE.has(first.detected)) return first.text;
+  return (await hear(config, audio, language, true, signal)).text;
 };
 
 /** The most characters Groq's voice takes at once. */

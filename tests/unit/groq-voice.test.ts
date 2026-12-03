@@ -65,17 +65,19 @@ describe('listening with Whisper on Groq', () => {
       expect(fake.log).toHaveLength(1);
       expect(fake.log[0].path).toBe('/audio/transcriptions');
       expect(fake.log[0].headers.authorization).toBe(`Bearer ${KEY}`);
-      expect(fake.log[0].body).toMatchObject({ model: language === 'en' ? 'whisper-large-v3-turbo' : 'whisper-large-v3', language, response_format: 'verbose_json', temperature: '0' });
+      // Tamil and Telugu learners are heard without a forced language, so a switch to the other one is understood.
+      expect(fake.log[0].body).toMatchObject({ model: language === 'en' ? 'whisper-large-v3-turbo' : 'whisper-large-v3', response_format: 'verbose_json', temperature: '0' });
+      if (language === 'en') expect(fake.log[0].body.language).toBe('en'); else expect(fake.log[0].body).not.toHaveProperty('language');
       expect(fake.log[0].body.file).toMatchObject({ filename: 'question.wav' });
       if (language === 'en') expect(fake.log[0].body).not.toHaveProperty('prompt'); else expect(fake.log[0].body).toHaveProperty('prompt');
     });
 
-  it('always sends a language: the learner’s, and English for "auto" or a language not offered', async () => {
+  it('sends English for "auto" or a language not offered, and leaves Tamil and Telugu to be detected', async () => {
     await start();
     await record({ language: 'ta' });
     await record({ language: 'auto', studentRef: child(2) });
     await record({ language: 'or', studentRef: child(3) });
-    expect(fake.log.map((e) => e.body.language)).toEqual(['ta', 'en', 'en']);
+    expect(fake.log.map((e) => e.body.language)).toEqual([undefined, 'en', 'en']);
   });
 
   it('uses the accuracy model, at its price, only for the chosen languages', async () => {
@@ -100,15 +102,31 @@ describe('listening with Whisper on Groq', () => {
     expect(fake.log.map((e) => e.body.language)).toEqual(['en', 'en']);
   });
 
-  it('sends Tamil and Telugu with their language, the larger model by default and a spelling hint, and never translates', async () => {
+  it('sends Tamil and Telugu to the larger model with a spelling hint, and never translates', async () => {
     await start();
     await record({ language: 'ta' });
     await record({ language: 'te', studentRef: child(2) });
     expect(fake.log.map((e) => e.path)).toEqual(['/audio/transcriptions', '/audio/transcriptions']);
-    expect(fake.log.map((e) => e.body.language)).toEqual(['ta', 'te']);
     expect(fake.log.map((e) => e.body.model)).toEqual(['whisper-large-v3', 'whisper-large-v3']);
     expect(String(fake.log[0].body.prompt)).toMatch(/\p{Script=Tamil}/u);
     expect(String(fake.log[1].body.prompt)).toMatch(/\p{Script=Telugu}/u);
+  });
+
+  const raw = (language: string, text: string) => ({ raw: { task: 'transcribe', language, duration: 2, text, segments: [{ id: 0, text, avg_logprob: -0.1, no_speech_prob: 0.01 }] } });
+
+  it('understands a Tamil learner who asks in Telugu: one request, the detected Telugu kept', async () => {
+    await start();
+    fake.queue.push(raw('Telugu', 'రెండు ప్లస్ మూడు ఎంత?'));
+    expect((await (await record({ language: 'ta' })).json()).text).toBe('రెండు ప్లస్ మూడు ఎంత?');
+    expect(fake.log).toHaveLength(1);
+  });
+
+  it('hears it again in the saved language when the detected language is not one a learner would switch to', async () => {
+    await start();
+    fake.queue.push(raw('Malayalam', 'ഇത് തെറ്റാണ്'), raw('Tamil', 'பின்னம் என்றால் என்ன?'));
+    const body = await (await record({ language: 'ta' })).json();
+    expect(fake.log.map((e) => e.body.language)).toEqual([undefined, 'ta']);
+    expect(body.text).toBe('பின்னம் என்றால் என்ன?');
   });
 
   it('keeps Tamil mixed with English exactly as heard', async () => {

@@ -22,7 +22,9 @@ export function withoutHintEcho(text: string, language: HeardLanguage): string {
   return text.includes(first) ? text.replace(hint, '').replace(first, '').trim() : text;
 }
 
-const SCRIPTS: Partial<Record<HeardLanguage, RegExp>> = { ta: /\p{Script=Tamil}/u, te: /\p{Script=Telugu}/u, en: /\p{Script=Latin}/u };
+// A Tamil or Telugu learner may ask in the other of the two, so either script is expected.
+const BOTH = /[\p{Script=Tamil}\p{Script=Telugu}]/u;
+const SCRIPTS: Partial<Record<HeardLanguage, RegExp>> = { ta: BOTH, te: BOTH, en: /\p{Script=Latin}/u };
 
 /**
  * `unclear` when the words look like a recogniser failure rather than speech: mostly letters from a script the

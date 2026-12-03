@@ -9,6 +9,10 @@ describe('Tamil and Telugu transcripts', () => {
     expect(judgeTranscript('భిన్నాలు అంటే ఏమిటి', 'te')).toBe('ok');
     expect(judgeTranscript('what is a fraction', 'ta')).toBe('ok');
   });
+  it('accepts the other of Tamil and Telugu, because a learner may switch', () => {
+    expect(judgeTranscript('రెండు ప్లస్ మూడు ఎంత?', 'ta')).toBe('ok');
+    expect(judgeTranscript('இரண்டு கூட்டி மூன்று எவ்வளவு?', 'te')).toBe('ok');
+  });
   it('rejects text in a script the child does not use', () => {
     expect(judgeTranscript('ما هو الكسر في الرياضيات', 'ta')).toBe('unclear');
     expect(judgeTranscript('什么是分数 请解释一下', 'te')).toBe('unclear');

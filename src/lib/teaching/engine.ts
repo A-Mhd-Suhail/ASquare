@@ -1,3 +1,4 @@
+import { replyLanguage } from './language';
 import { createHash } from 'node:crypto';
 import { AIError, type AIProvider } from '../ai/types';
 import { validateStep, type SectionIndex } from '../scene/validate';
@@ -95,7 +96,9 @@ function replyKey(request: TeachRequest, identity: string): string {
   ])).digest('hex');
 }
 
-export async function* teach(request: TeachRequest, deps: EngineDeps): AsyncGenerator<TeachEvent> {
+export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenerator<TeachEvent> {
+  // Answer in the language the child just asked in, not only the saved choice.
+  const request: TeachRequest = { ...asked, language: replyLanguage(asked.message, asked.language, asked.mode) };
   const started = Date.now();
   const now = deps.now ?? (() => new Date());
   const done = (extra: Partial<Extract<TeachEvent, { type: 'done' }>['timing']> = {}, usage?: { inputTokens: number; outputTokens: number }): TeachEvent =>

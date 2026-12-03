@@ -115,8 +115,11 @@ export function createFakeGroq({ delays: given = {} } = {}) {
         if (Array.isArray(planned)) return fail(planned);
         await wait(delays.stt);
         if (planned?.raw !== undefined) return json(200, planned.raw);
-        const text = planned?.heard ?? HEARD[body.language ?? 'auto'] ?? HEARD.en;
-        return json(200, { task: 'transcribe', language: body.language ?? 'english', duration: 2, text, segments: [{ id: 0, text, avg_logprob: -0.2, no_speech_prob: 0.02, compression_ratio: 1.1 }], x_groq: { id: 'req_fake' } });
+        // Without a forced language the imitation "hears" the learner's own language, which the spelling hint's script reveals.
+        const guessed = body.language ?? (/[\u0B80-\u0BFF]/.test(body.prompt ?? '') ? 'ta' : /[\u0C00-\u0C7F]/.test(body.prompt ?? '') ? 'te' : undefined);
+        const text = planned?.heard ?? HEARD[guessed ?? 'auto'] ?? HEARD.en;
+        const NAMES = { ta: 'Tamil', te: 'Telugu', en: 'english', hi: 'Hindi' };
+        return json(200, { task: 'transcribe', language: NAMES[guessed] ?? guessed ?? 'english', duration: 2, text, segments: [{ id: 0, text, avg_logprob: -0.2, no_speech_prob: 0.02, compression_ratio: 1.1 }], x_groq: { id: 'req_fake' } });
       }
       if (path === '/audio/speech') {
         const planned = queue.shift();

@@ -1,4 +1,5 @@
 import type { LanguageId } from '../languages';
+import { spokenText } from './spoken';
 import { resolveTeacherVoices, type TeacherVoiceId } from './voices';
 import { systemClock, timerHandle, type Clock, type Narrator, type PlaybackHandle } from '../classroom/ports';
 
@@ -158,7 +159,9 @@ export function browserNarrator(rate: number, onFailure: (reason: string, langua
   const synth = window.speechSynthesis;
   /** The language no voice was found for, passed on with the failure. */
   let missing: string | undefined;
-  const engine: Engine = (sentence, events) => {
+  const engine: Engine = (written, events) => {
+    // What the voice is given: signs in a sum written out in Tamil or Telugu. Fixed before any pause, so resuming lines up.
+    const sentence = spokenText(written, speechLanguage(written, options.language));
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let utterance: SpeechSynthesisUtterance | null = null;
     let began = false;

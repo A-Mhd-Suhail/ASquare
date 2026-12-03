@@ -212,7 +212,8 @@ test('a Tamil learner is heard in Tamil, and Tamil is spoken by the device, neve
     await page.goto('/classroom');
     await page.getByTestId('mic').click();
     await expect(sections(page)).toHaveCount(1, { timeout: 30_000 });
-    expect((await to(request, '/audio/transcriptions'))[0].body?.language).toBe('ta');
+    // Tamil and Telugu are heard by detection, so a child may switch between them; the saved language is the fallback.
+    expect((await to(request, '/audio/transcriptions'))[0].body?.language).toBeUndefined();
     await expect(page.locator('[data-section="s1"]')).toContainText('பனி');
     await expect.poll(() => spoken(page), { timeout: 30_000 }).toContain('பனி');
     // The English sentence went to the server voice (which may reuse earlier sound); no Tamil did.
@@ -224,12 +225,12 @@ test('a Tamil learner is heard in Tamil, and Tamil is spoken by the device, neve
     await page.getByLabel('PIN again').fill('2468');
     await page.getByRole('button', { name: 'Create PIN' }).click();
     await expect(page.getByTestId('server-voice-languages')).toContainText('English only');
-    // Automatic detection is gone: there is no spoken-language setting, and Tamil is still sent as Tamil.
+    // There is no spoken-language setting.
     await expect(page.getByTestId('spoken-language')).toHaveCount(0);
     await page.goto('/classroom');
     await page.getByTestId('mic').click();
     await expect.poll(async () => (await to(request, '/audio/transcriptions')).length, { timeout: 20_000 }).toBe(2);
-    expect((await to(request, '/audio/transcriptions'))[1].body?.language).toBe('ta');
+    expect((await to(request, '/audio/transcriptions'))[1].body?.language).toBeUndefined();
   } finally {
     await browser.close();
   }
@@ -258,7 +259,8 @@ test('choosing Tamil for the lesson makes the next spoken question go to the ser
     await expect(page.getByTestId('lesson-language')).toHaveValue('ta');
     await page.getByTestId('mic').click();
     await expect(sections(page)).toHaveCount(1, { timeout: 30_000 });
-    expect((await to(request, '/audio/transcriptions'))[0].body?.language).toBe('ta');
+    // Tamil and Telugu are heard by detection, so a child may switch between them; the saved language is the fallback.
+    expect((await to(request, '/audio/transcriptions'))[0].body?.language).toBeUndefined();
     await expect.poll(async () => (await to(request, '/chat/completions')).at(-1)?.body?.messages?.at(-1)?.content ?? '', { timeout: 30_000 }).toContain('Reply only in Tamil');
   } finally {
     await browser.close();
@@ -372,7 +374,8 @@ for (const language of ['en', 'ta', 'te'] as const) {
       await plan(request, reply(words.again));
       await page.getByTestId('mic').click();
       await expect(page.locator('[data-section="s3"]')).toContainText(words.again, { timeout: 40_000 });
-      expect((await to(request, '/audio/transcriptions')).at(-1)!.body?.language).toBe(language);
+      // English is sent as English; Tamil and Telugu are detected, so a child may switch between them.
+      expect((await to(request, '/audio/transcriptions')).at(-1)!.body?.language).toBe(language === 'en' ? 'en' : undefined);
       await expect.poll(async () => (await voices()).find((v) => v.text === words.again)?.lang, { timeout: 20_000 }).toBe(`${language}-IN`);
       // The first lesson runs on to its end, past where it was stopped.
       await finish(page);
