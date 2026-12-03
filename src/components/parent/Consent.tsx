@@ -51,7 +51,7 @@ function Permission({ child }: { child: Profile }) {
         {!notice && <ItemBadge state={failed ? 'error' : 'pending'} purpose="all" />}
       </div>
       {!notice ? (failed
-        ? <p role="alert" className="text-danger">Permissions could not be loaded (the server was slow or unreachable). <button type="button" className="btn btn-quiet ml-2" onClick={() => void load()}>Try again</button></p>
+        ? <p role="alert" className="text-danger">Permissions could not be loaded (the server was slow or unreachable). <button type="button" className="btn btn-quiet ml-2" onClick={() => void load()}>Check again</button></p>
         : <p role="status" className="animate-pulse">Checking the saved permissions…</p>
       ) : notice.items.length === 0 ? (
         <p>No outside AI or speech service is switched on, so nothing about {child.nickname} is sent to one.</p>

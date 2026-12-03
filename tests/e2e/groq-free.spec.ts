@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium, expect, test, type APIRequestContext } from '@playwright/test';
 import { FAKE_FREE_URL, FAMILY_CODE, FREE_URL } from '../../playwright.config';
-import { ask, finish, giveConsent, room, sections, speechDoubles, withLearners } from './helpers';
+import { enterFamilyCode, ask, finish, giveConsent, room, sections, speechDoubles, withLearners } from './helpers';
 import { childSpeaksWav } from './wav';
 
 interface Logged { method: string; path: string; body: { model?: string; language?: string; service_tier?: string } | null }
@@ -48,7 +48,7 @@ test('a parent gives permission, and a child asks typed and spoken doubts one af
     await panel.getByLabel(/AI teacher: Groq/).check();
     await panel.getByLabel(/Voice questions: Groq/).check();
     await panel.getByLabel(/I am 18 or older/).check();
-    await panel.getByLabel('Family access code').fill(FAMILY_CODE);
+    await enterFamilyCode(panel, FAMILY_CODE);
     await panel.getByRole('button', { name: 'Give permission' }).click();
     await expect(panel).toContainText('Permission given');
     expect(await sent(request)).toEqual([]);
@@ -118,7 +118,7 @@ test('the permission screen shows what is saved: ticks stay after saving, reload
   await expect(state('teaching')).toHaveAttribute('data-state', 'pending');
   await box(/AI tests: Groq/).check();
   await panel.getByLabel(/I am 18 or older/).check();
-  await panel.getByLabel('Family access code').fill(FAMILY_CODE);
+  await enterFamilyCode(panel, FAMILY_CODE);
   await panel.getByRole('button', { name: 'Give permission' }).click();
   await expect(panel).toContainText('Permission saved.');
   for (const purpose of ['teaching', 'tests']) await expect(state(purpose)).toHaveText('✓ Granted');
@@ -139,7 +139,8 @@ test('the permission screen shows what is saved: ticks stay after saving, reload
   // A save that fails shows an error, and no green tick.
   await box(/Uploaded books: Groq/).check();
   await panel.getByLabel(/I am 18 or older/).check();
-  await panel.getByLabel('Family access code').fill('wrong-code');
+  // The device was unlocked when permission was first given, so a failed save is made by refusing the request.
+  await page.route('**/api/consent', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The server could not save this.' }) }) : route.continue()));
   await panel.getByRole('button', { name: 'Give permission' }).click();
   await expect(panel.getByRole('alert')).toContainText('Not saved');
   await expect(state('materials')).toHaveAttribute('data-state', 'error');

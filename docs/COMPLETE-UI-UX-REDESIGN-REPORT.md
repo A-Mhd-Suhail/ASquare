@@ -117,3 +117,33 @@ Real captures of the redesigned system, rendered in Chromium: `mobile.png` (375Ã
 ---
 
 *Authored and committed by Suhail (amhdsuhail2007@gmail.com). No AI identity appears in the contributor list.*
+
+
+---
+
+## Follow-up (4 December 2026): verification pass and what changed after it
+
+The first pass could not run the project's own checks. They were run afterwards on a full checkout, and they found regressions that were then fixed.
+
+**Found by the full end-to-end run (15 failures out of 189 tests) and fixed**
+
+| Problem | Cause | Fix |
+|---|---|---|
+| About, Settings and Parent area missing from the "Main" navigation | The redesign moved them to a separate landmark | One "Main" landmark on desktop holds the four child places and the grown-up links; on phones the thumb bar is named "Learning" and the top row is "Main" |
+| Onboarding tests could not find the form | The four-step wizard hid fields behind steps | Onboarding restored to the original single form (behaviour change is not a styling change) |
+| "Learn" button missing on the landing page | Renamed to "Start learning" | Restored to "Learn" |
+| Contrast failure on the dashboard (axe) | Translucent suggestion chips and a faded class label | Transparent chips with a stronger border; label no longer faded |
+| Sideways scroll at 768px | Header too wide | Header wraps, logo text hidden between 768 and 1023px |
+
+**Permission screen changes (made earlier the same day)**
+
+- Giving permission with the family code now also unlocks the AI on that device, and the code is not asked again there.
+- The permission notice reads the saved record once instead of once per item.
+- The screen waits up to 30 seconds and retries once when the server is slow.
+- Item details and the rights text are collapsed; "Tick all" was added.
+
+**Dashboard (this pass)**: subjects come first as large, colour-coded tiles (one colour per subject), the right-hand column became a quieter row below. The header fits on one line at 1280px.
+
+**Design skills**: `frontend-design` was read and applied. `ui-ux-pro-max` is not installed in this environment and was not used.
+
+**Still not done**: the full redesign brief asks for every screen to be rethought. This pass changed the dashboard, header and permission screen only. Lessons, progress, settings, written-work, books, about and the classroom board surround have not been redesigned again, and Tamil and Telugu rendering was not re-inspected in the browser.

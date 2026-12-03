@@ -1,3 +1,4 @@
+import { subjectTint, subjectWash } from '@/lib/subject-tint';
 import { SubjectIcon } from '@/components/ui/SubjectIcon';
 import { CURRICULUM } from '@/lib/curriculum';
 import type { Profile, ProgressEntry } from '@/lib/storage/types';
@@ -16,7 +17,7 @@ export function ProgressSummary({ profile, progress }: { profile: Profile; progr
   return (
     <div className="space-y-6">
       <dl className="grid gap-3 sm:grid-cols-3" data-testid="stats">
-        {stats.map(([label, value]) => <div key={label} className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-4"><dt className="text-soft">{label}</dt><dd className="font-display text-3xl font-bold">{value}</dd></div>)}
+        {stats.map(([label, value]) => <div key={label} className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-4"><dt className="text-soft">{label}</dt><dd className="font-display text-4xl font-bold">{value}</dd></div>)}
       </dl>
       <section className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-5">
         <h2 className="text-xl font-bold">Curriculum progress</h2>
@@ -26,8 +27,8 @@ export function ProgressSummary({ profile, progress }: { profile: Profile; progr
             const completed = all.filter((t) => done.has(t.id)).length;
             return (
               <li key={s.id}>
-                <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 font-bold"><SubjectIcon id={s.id} className="h-6 w-6 text-pen-deep" />{s.title}</span><span className="text-soft">{completed} of {all.length}</span></div>
-                <progress className="h-3 w-full accent-[var(--leaf)]" max={all.length} value={completed} aria-label={`${s.title}: ${completed} of ${all.length} topics completed`} />
+                <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 font-bold"><span className="flex h-10 w-10 items-center justify-center rounded-xl" style={{ background: subjectWash(s.id), color: subjectTint(s.id) }}><SubjectIcon id={s.id} className="h-6 w-6" /></span>{s.title}</span><span className="text-soft">{completed} of {all.length}</span></div>
+                <progress className="mt-1 h-4 w-full" style={{ accentColor: subjectTint(s.id) }} max={all.length} value={completed} aria-label={`${s.title}: ${completed} of ${all.length} topics completed`} />
               </li>
             );
           })}
