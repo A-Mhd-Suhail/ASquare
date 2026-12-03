@@ -157,8 +157,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
 
   return (
     <div className="flex h-dvh flex-col gap-2 p-2 sm:gap-3 sm:p-3" data-testid="classroom" data-phase={phase}>
+      {/* A slim, quiet frame: the board is the screen, the lesson needs nothing else around it. */}
       <header className="flex items-center gap-2 sm:gap-3">
-        <Link href="/dashboard" className="btn btn-quiet !px-3" aria-label="Back to my learning">{icon(ICON.back)}</Link>
+        <Link href="/dashboard" className="btn btn-tool !px-3" aria-label="Back to my learning">{icon(ICON.back)}</Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-bold sm:text-xl" data-testid="lesson-title">{state.tracks[0]?.title ?? 'Classroom'}</h1>
           <p className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-sm text-soft sm:flex-wrap">
@@ -168,19 +169,19 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </p>
         </div>
         <select
-          className="field !w-auto shrink-0 !px-1 text-sm sm:!px-3 sm:text-base" aria-label="Language" data-testid="lesson-language" value={asLanguage(profile.language)} disabled={mic.listening}
+          className="field !min-h-11 !w-auto shrink-0 !px-2 text-sm sm:!px-3 sm:text-base" aria-label="Language" data-testid="lesson-language" value={asLanguage(profile.language)} disabled={mic.listening}
           onChange={(e) => { room.retrySound(); void save({ ...profile, language: asLanguage(e.target.value) }).catch(() => setLoadProblem('The language could not be saved.')); }}
         >
           {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{LANGUAGES[id].own}</option>)}
         </select>
-        {state.tracks.length > 0 && <button type="button" className="btn btn-quiet !px-3" onClick={() => { mic.cancel(); room.clear(); setTimeout(() => input.current?.focus(), 0); }}>{icon(ICON.new)}<span className="hidden sm:inline">{t.newLesson}</span></button>}
-        <button type="button" className="btn btn-quiet !px-3" aria-expanded={voiceOpen} aria-controls="teacher-voice-panel" data-testid="voice-button"
+        {state.tracks.length > 0 && <button type="button" className="btn btn-tool" onClick={() => { mic.cancel(); room.clear(); setTimeout(() => input.current?.focus(), 0); }}>{icon(ICON.new)}<span className="hidden sm:inline">{t.newLesson}</span></button>}
+        <button type="button" className="btn btn-tool" aria-expanded={voiceOpen} aria-controls="teacher-voice-panel" data-testid="voice-button"
           onClick={() => {
             // The lesson waits while a voice is chosen, so the preview is not talked over.
             if (!voiceOpen && director.getState().phase === 'teaching') { mic.cancel(); director.interrupt(); }
             setVoiceOpen((v) => !v);
           }}>{icon(ICON.sound)}<span className="hidden sm:inline">{t.teacherVoice}</span></button>
-        <button type="button" className="btn btn-quiet !px-3" aria-expanded={notes} aria-controls="lesson-notes" onClick={() => setNotes((v) => !v)}>{icon(ICON.notes)}<span className="hidden sm:inline">{t.lessonNotes}</span></button>
+        <button type="button" className="btn btn-tool" aria-expanded={notes} aria-controls="lesson-notes" onClick={() => setNotes((v) => !v)}>{icon(ICON.notes)}<span className="hidden sm:inline">{t.lessonNotes}</span></button>
       </header>
 
       <div className="relative flex min-h-0 flex-1 gap-3">
@@ -201,7 +202,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
               <div className="max-w-md">
                 <p className="text-2xl">{loadProblem ?? t.greeting(profile.nickname)}</p>
                 <div className="mt-5 flex flex-col items-stretch gap-3">
-                  {suggestions(profile.grade).map((s) => <button key={s} type="button" className="btn btn-sun" onClick={() => startLesson(s)}>{s}</button>)}
+                  {suggestions(profile.grade).map((s) => <button key={s} type="button" className="btn btn-sun !text-lg" onClick={() => startLesson(s)}>{s}</button>)}
                 </div>
               </div>
             )}
@@ -236,7 +237,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         )}
       </div>
 
-      <section aria-label="Teacher and your questions" className="panel flex flex-col gap-1.5 !p-2 sm:gap-3 sm:!p-3">
+      <section aria-label="Teacher and your questions" className="panel flex flex-col gap-2 !p-2 sm:gap-3 sm:!p-3">
         {(room.soundProblem || mic.message || room.saveProblem || (active?.notices.length ?? 0) > 0) && (
           <div className="flex flex-col gap-2" aria-live="polite">
             {room.soundProblem && <p className="flex flex-wrap items-center gap-3 rounded-xl bg-marigold-soft px-3 py-2" data-testid="sound-problem">{NO_VOICE[room.soundProblem.language ?? ''] ?? 'Sound is not playing, so the words are shown instead.'}<button type="button" className="btn btn-quiet !min-h-9" onClick={() => { room.retrySound(); director.replayStep(); }}>Try sound again</button></p>}
@@ -284,25 +285,26 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </div>
         </div>
 
-        {/* On a phone only the small tools scroll sideways: Pause and "I have a doubt" always stay in view. */}
-        <div className="flex items-center gap-2 sm:flex-wrap [&_.btn]:!min-h-10 sm:[&_.btn]:!min-h-11">
+        {/* Two big buttons a child can find without reading: hold the lesson, or raise a doubt.
+            Everything else is a small quiet tool beside them. */}
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex shrink-0 items-center gap-2">
           {phase === 'paused'
-            ? <button type="button" className="btn btn-primary" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} {t.continue}</button>
-            : <button type="button" className="btn btn-primary" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} {t.pause}</button>}
+            ? <button type="button" className="btn btn-primary !text-lg" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} {t.continue}</button>
+            : <button type="button" className="btn btn-primary !text-lg" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} {t.pause}</button>}
           {/* Always there once a lesson exists: after a pause, an answer or a failure, the next doubt can be asked at once. */}
-          <button type="button" className="btn btn-sun" disabled={state.tracks.length === 0} data-testid="raise-hand"
+          <button type="button" className="btn btn-sun !text-lg" disabled={state.tracks.length === 0} data-testid="raise-hand"
             onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} {t.doubt}</button>
           </div>
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pb-0 [&>*]:shrink-0">
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => { setReplays((n) => n + 1); director.replayStep(); }} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => { setReplays((n) => n + 1); director.replayLesson(); }} disabled={!state.tracks[0]?.steps.length} aria-label={t.replayLesson} title={t.replayLesson}>{icon(ICON.restart)}</button>
-          <button type="button" className="btn btn-quiet !px-3" data-testid="next-step" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label={t.nextStep} title={t.nextStep}>{icon(ICON.skip)}</button>
-          <button type="button" className="btn btn-quiet !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? t.soundOn : t.soundOff} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
-          <button type="button" className="btn btn-quiet !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
-          {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0 [&>*]:shrink-0">
+          <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => { setReplays((n) => n + 1); director.replayStep(); }} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
+          <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => { setReplays((n) => n + 1); director.replayLesson(); }} disabled={!state.tracks[0]?.steps.length} aria-label={t.replayLesson} title={t.replayLesson}>{icon(ICON.restart)}</button>
+          <button type="button" className="btn btn-tool !min-h-11 !px-3" data-testid="next-step" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label={t.nextStep} title={t.nextStep}>{icon(ICON.skip)}</button>
+          <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? t.soundOn : t.soundOff} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
+          <button type="button" className="btn btn-tool !min-h-11 !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
+          {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet !min-h-11" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
           {profile.voiceInput && (
-            <label className="ml-auto flex min-h-10 items-center gap-2 whitespace-nowrap text-sm sm:min-h-11" title="Works best with headphones">
+            <label className="ml-auto flex min-h-11 items-center gap-2 whitespace-nowrap text-sm" title="Works best with headphones">
               <input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={mic.handsFree} onChange={(e) => mic.setHandsFree(e.target.checked)} />
               {t.stopWhenISpeak}
             </label>
@@ -311,7 +313,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </div>
         </div>
 
-        <form className="flex gap-2 [&_.btn]:!min-h-10 [&_.field]:!min-h-10 sm:[&_.btn]:!min-h-11 sm:[&_.field]:!min-h-11" data-testid="question-form" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
+        <form className="flex gap-2" data-testid="question-form" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
           <label htmlFor="question" className="sr-only">{t.typeQuestion}</label>
           <input id="question" ref={input} className="field" value={text} maxLength={500} autoComplete="off"
             placeholder={state.tracks.length ? t.typeDoubt : t.typeLearn}
