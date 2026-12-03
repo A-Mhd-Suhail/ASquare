@@ -12,7 +12,7 @@ const ENGLISH = {
   askByVoice: 'Ask with your voice', done: 'Done', aiNotice: 'Nebula is a computer and can be wrong. Keep your full name, address and phone number private.',
   report: 'Report this answer', reported: 'Saved for a grown-up to read.',
   stopWhenISpeak: 'Stop when I speak', greeting: (name: string) => `Namaste, ${name}! What shall we learn?`,
-  moods: { speaking: 'Nebula is speaking', listening: 'Nebula is listening', thinking: 'Nebula is getting ready', waiting: 'Nebula is waiting for you', paused: 'Lesson paused' },
+  moods: { speaking: 'Nebula is speaking', explaining: 'Nebula is explaining', listening: 'Nebula is listening', thinking: 'Nebula is getting ready', waiting: 'Nebula is waiting for you', paused: 'Lesson paused' },
 };
 export type UiText = typeof ENGLISH;
 
@@ -27,7 +27,7 @@ const TAMIL: UiText = {
   askByVoice: 'குரலில் கேள்', done: 'முடிந்தது', aiNotice: 'நெபுலா ஒரு கணினி; அது தவறு செய்யலாம். உன் முழுப் பெயர், முகவரி, தொலைபேசி எண்ணை யாரிடமும் சொல்லாதே.',
   report: 'இந்தப் பதிலைப் புகார் செய்', reported: 'பெரியவர் படிப்பதற்காகச் சேமிக்கப்பட்டது.',
   stopWhenISpeak: 'நான் பேசினால் நிறுத்து', greeting: (name) => `வணக்கம், ${name}! இன்று என்ன கற்றுக்கொள்வோம்?`,
-  moods: { speaking: 'நெபுலா பேசுகிறது', listening: 'நெபுலா கேட்கிறது', thinking: 'நெபுலா தயாராகிறது', waiting: 'நெபுலா உனக்காகக் காத்திருக்கிறது', paused: 'பாடம் நிறுத்தப்பட்டுள்ளது' },
+  moods: { speaking: 'நெபுலா பேசுகிறது', explaining: 'நெபுலா விளக்குகிறது', listening: 'நெபுலா கேட்கிறது', thinking: 'நெபுலா தயாராகிறது', waiting: 'நெபுலா உனக்காகக் காத்திருக்கிறது', paused: 'பாடம் நிறுத்தப்பட்டுள்ளது' },
 };
 
 const TELUGU: UiText = {
@@ -41,7 +41,7 @@ const TELUGU: UiText = {
   askByVoice: 'గొంతుతో అడుగు', done: 'అయింది', aiNotice: 'నెబ్యులా ఒక కంప్యూటర్; అది తప్పు చెప్పవచ్చు. నీ పూర్తి పేరు, చిరునామా, ఫోన్ నంబర్ ఎవరికీ చెప్పకు.',
   report: 'ఈ జవాబును తెలియజేయి', reported: 'పెద్దలు చదవడానికి భద్రపరిచాను.',
   stopWhenISpeak: 'నేను మాట్లాడితే ఆపు', greeting: (name) => `నమస్కారం, ${name}! ఈ రోజు ఏం నేర్చుకుందాం?`,
-  moods: { speaking: 'నెబ్యులా మాట్లాడుతోంది', listening: 'నెబ్యులా వింటోంది', thinking: 'నెబ్యులా సిద్ధమవుతోంది', waiting: 'నెబ్యులా నీ కోసం ఎదురు చూస్తోంది', paused: 'పాఠం ఆగింది' },
+  moods: { speaking: 'నెబ్యులా మాట్లాడుతోంది', explaining: 'నెబ్యులా వివరిస్తోంది', listening: 'నెబ్యులా వింటోంది', thinking: 'నెబ్యులా సిద్ధమవుతోంది', waiting: 'నెబ్యులా నీ కోసం ఎదురు చూస్తోంది', paused: 'పాఠం ఆగింది' },
 };
 
 export const uiText = (language: LanguageId | undefined): UiText => (language === 'ta' ? TAMIL : language === 'te' ? TELUGU : ENGLISH);

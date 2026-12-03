@@ -68,7 +68,7 @@ const WORDS: Partial<Record<LanguageId, typeof ENGLISH_WORDS>> = {
  * testable.
  */
 export class Director {
-  private state: ClassroomState = { tracks: [], stack: [], phase: 'idle', caption: '', interruptions: 0 };
+  private state: ClassroomState = { tracks: [], stack: [], phase: 'idle', caption: '', sounding: false, interruptions: 0 };
   private readonly listeners = new Set<() => void>();
   /** The live animation and speech of each section, kept while suspended. */
   private readonly runs = new Map<string, Run>();
@@ -86,6 +86,9 @@ export class Director {
 
   getState = (): ClassroomState => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+
+  /** What the narrator reports: whether sound is really being made. Ignored once the state is already that. */
+  private readonly sound = (on: boolean) => { if (this.state.sounding !== on) this.update({ sounding: on }); };
 
   private update(patch: Partial<ClassroomState>) {
     this.state = { ...this.state, ...patch };
@@ -342,7 +345,7 @@ export class Director {
     this.patchTrack(trackId, { cursor: index, waiting: false, check: track.check?.stepIndex === index ? undefined : track.check, savedAt: undefined });
     this.update({ phase: 'teaching', caption: step.say });
     const animation = this.options.animator.play(trackId, index);
-    const speech = this.options.narrator.speak(step.say, { onStart: () => this.measure(trackId, 'first_audio') });
+    const speech = this.options.narrator.speak(step.say, { onStart: () => this.measure(trackId, 'first_audio'), onSound: this.sound });
     this.runs.set(trackId, this.startRun(trackId, [animation, speech], () => this.afterStep(trackId, index)));
   }
 
@@ -362,7 +365,7 @@ export class Director {
     const track = this.track(trackId)!;
     const question = track.steps[track.check!.stepIndex].check!.question;
     this.update({ phase: 'checking', caption: question });
-    this.runs.set(trackId, this.startRun(trackId, [this.options.narrator.speak(question)], () => undefined));
+    this.runs.set(trackId, this.startRun(trackId, [this.options.narrator.speak(question, { onSound: this.sound })], () => undefined));
   }
 
   private advance(trackId: string) {
@@ -371,7 +374,7 @@ export class Director {
     if (track.cursor + 1 < track.steps.length) return this.playStep(trackId, track.cursor + 1);
     if (track.clarify && track.steps.length === 0) {
       this.update({ phase: 'clarifying', caption: track.clarify.question });
-      this.runs.set(trackId, this.startRun(trackId, [this.options.narrator.speak(track.clarify.question)], () => undefined));
+      this.runs.set(trackId, this.startRun(trackId, [this.options.narrator.speak(track.clarify.question, { onSound: this.sound })], () => undefined));
       return;
     }
     if (track.stream === 'loading') {
@@ -397,7 +400,7 @@ export class Director {
     if (!parent) return this.update({ phase: 'finished' });
     const line = parent.kind === 'lesson' ? this.words.back : this.words.backToQuestion;
     this.update({ phase: 'returning', caption: line });
-    this.transition = this.startRun(parent.id, [this.options.narrator.speak(line)], () => this.continueTrack(parent.id));
+    this.transition = this.startRun(parent.id, [this.options.narrator.speak(line, { onSound: this.sound })], () => this.continueTrack(parent.id));
   }
 
   /** Picks a suspended section up exactly where it stopped. */
@@ -503,7 +506,7 @@ export class Director {
     }
     this.cancelRun(track.id);
     this.update({ caption: feedback, phase: resolved ? 'teaching' : 'checking' });
-    this.runs.set(track.id, this.startRun(track.id, [this.options.narrator.speak(feedback)], resolved ? () => this.advance(track.id) : () => undefined));
+    this.runs.set(track.id, this.startRun(track.id, [this.options.narrator.speak(feedback, { onSound: this.sound })], resolved ? () => this.advance(track.id) : () => undefined));
   }
 
   skipCheck() {
@@ -634,7 +637,7 @@ export class Director {
     for (const controller of this.streams.values()) controller.abort();
     this.streams.clear();
     this.timing.clear();
-    this.update({ tracks: [], stack: [], phase: 'idle', caption: '', interruptions: 0 });
+    this.update({ tracks: [], stack: [], phase: 'idle', caption: '', sounding: false, interruptions: 0 });
   }
 
   dispose() {

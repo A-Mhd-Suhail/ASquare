@@ -1,6 +1,6 @@
 import type { UiText } from '@/lib/ui-text';
 
-export type TeacherMood = 'speaking' | 'listening' | 'thinking' | 'waiting' | 'paused';
+export type TeacherMood = 'speaking' | 'explaining' | 'listening' | 'thinking' | 'waiting' | 'paused';
 
 /** Nebula, the teacher's face. Its movement shows what the teacher is doing. */
 export function Teacher({ mood, words }: { mood: TeacherMood; words: UiText['moods'] }) {

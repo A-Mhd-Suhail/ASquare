@@ -135,6 +135,30 @@ describe('narration', () => {
     expect(finished).toBe(true);
   });
 
+  it('reports sound only while a sentence is really being spoken', () => {
+    const on: boolean[] = [];
+    let events!: Parameters<Engine>[1];
+    const engine: Engine = (_s, e) => { events = e; return { pause() {}, resume() {}, stop() {} }; };
+    const handle = new SentenceNarrator(engine, { speak: () => { throw new Error('unused'); } }, () => undefined).speak('A. B.', { onSound: (v) => on.push(v) });
+    expect(on).toEqual([]);
+    events.start();
+    expect(on).toEqual([true]);
+    handle.pause();
+    expect(on).toEqual([true, false]);
+    handle.cancel();
+    events.start();
+    expect(on.at(-1)).toBe(false);
+  });
+
+  it('makes no sound when the voice fails and the words are only shown', async () => {
+    const on: boolean[] = [];
+    const fallback = vi.fn(() => ({ pause() {}, resume() {}, cancel() {}, done: new Promise<void>(() => undefined), progress: () => 0 }));
+    const engine: Engine = (_s, events) => { queueMicrotask(() => { events.start(); events.fail('boom'); }); return { pause() {}, resume() {}, stop() {} }; };
+    new SentenceNarrator(engine, { speak: fallback }, () => undefined).speak('A. B.', { onSound: (v) => on.push(v) });
+    await Promise.resolve();
+    expect(on).toEqual([true, false]);
+  });
+
   it('falls back and reports when the engine fails', () => {
     const failure = vi.fn();
     const fallback = vi.fn(() => ({ pause() {}, resume() {}, cancel() {}, done: new Promise<void>(() => undefined), progress: () => 0 }));

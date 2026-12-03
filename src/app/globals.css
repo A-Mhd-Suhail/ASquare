@@ -85,10 +85,12 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.012em; line-he
 /* Teacher face states */
 .tara-mouth { transform-origin: 50% 66%; transform-box: view-box; }
 [data-teacher="speaking"] .tara-mouth { animation: tara-talk 0.32s ease-in-out infinite alternate; }
+[data-teacher="explaining"] svg, [data-teacher="speaking"] svg { animation: tara-sway 3.2s ease-in-out infinite alternate; }
 [data-teacher="listening"] .tara-ring { animation: tara-listen 1.1s ease-out infinite; }
 [data-teacher="thinking"] .tara-dot { animation: tara-think 1s ease-in-out infinite; }
 .tara-eye { transform-box: fill-box; transform-origin: center; animation: tara-blink 5s infinite; }
 @keyframes tara-talk { from { transform: scaleY(0.35); } to { transform: scaleY(1.35); } }
+@keyframes tara-sway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
 @keyframes tara-listen { from { r: 29; opacity: 0.9; } to { r: 37; opacity: 0; } }
 @keyframes tara-think { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 @keyframes tara-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }

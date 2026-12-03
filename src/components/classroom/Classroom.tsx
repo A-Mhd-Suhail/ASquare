@@ -138,7 +138,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     return () => window.removeEventListener('keydown', onKey);
   }, [toggle, mic]);
 
-  const mood: TeacherMood = mic.listening ? 'listening' : phase === 'teaching' || phase === 'returning' ? 'speaking' : phase === 'preparing' ? 'thinking' : phase === 'paused' ? 'paused' : 'waiting';
+  const mood: TeacherMood = mic.listening ? 'listening' : state.sounding ? 'speaking' : phase === 'teaching' || phase === 'returning' ? 'explaining' : phase === 'preparing' ? 'thinking' : phase === 'paused' ? 'paused' : 'waiting';
   const busy = phase === 'teaching' || phase === 'returning' || phase === 'preparing';
   const check = phase !== 'idle' && active?.check && !active.check.resolved ? active.steps[active.check.stepIndex]?.check : undefined;
   const t = uiText(asLanguage(profile.language));

@@ -67,6 +67,8 @@ export interface ClassroomState {
   phase: Phase;
   /** What the teacher is saying now. */
   caption: string;
+  /** Sound is coming out of the speaker right now. */
+  sounding: boolean;
   interruptions: number;
 }
 

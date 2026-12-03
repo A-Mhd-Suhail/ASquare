@@ -52,8 +52,9 @@ class SentenceNarrator implements Narrator {
     private readonly onFailure: (reason: string) => void,
   ) {}
 
-  speak(text: string, options?: { onStart?: () => void }): PlaybackHandle {
+  speak(text: string, options?: { onStart?: () => void; onSound?: (on: boolean) => void }): PlaybackHandle {
     const sentences = splitSentences(text);
+    const sound = (on: boolean) => options?.onSound?.(on);
     let index = 0;
     let paused = false;
     let cancelled = false;
@@ -72,13 +73,15 @@ class SentenceNarrator implements Narrator {
       const live = () => mine === generation && !cancelled;
       const upcoming = sentences[index + 1];
       current = this.engine(sentences[index], {
-        start: () => { if (live() && !started) { started = true; options?.onStart?.(); } },
-        end: () => { if (live()) { current = null; index++; next(); } },
+        start: () => { if (!live()) return; sound(true); if (!started) { started = true; options?.onStart?.(); } },
+        end: () => { if (live()) { sound(false); current = null; index++; next(); } },
         fail: (reason) => {
           if (!live()) return;
           current?.stop();
           current = null;
           generation++;
+          // The rest is shown as captions, which make no sound.
+          sound(false);
           this.onFailure(reason);
           backup = this.fallback.speak(sentences.slice(index).join(' '), options);
           if (paused) backup.pause();
@@ -94,6 +97,7 @@ class SentenceNarrator implements Narrator {
       pause: () => {
         if (paused || cancelled) return;
         paused = true;
+        sound(false);
         if (backup) backup.pause(); else current?.pause();
       },
       resume: () => {
@@ -105,6 +109,7 @@ class SentenceNarrator implements Narrator {
       cancel: () => {
         cancelled = true;
         generation++;
+        sound(false);
         current?.stop();
         backup?.cancel();
       },

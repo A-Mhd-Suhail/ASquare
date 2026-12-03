@@ -16,7 +16,8 @@ export interface Animator {
 }
 
 export interface Narrator {
-  speak(text: string, options?: { onStart?: () => void }): PlaybackHandle;
+  /** `onSound` is true only while sound is really coming out, and false in every gap, pause and cancel. */
+  speak(text: string, options?: { onStart?: () => void; onSound?: (on: boolean) => void }): PlaybackHandle;
 }
 
 export type TeachStream = (request: TeachRequestInput, signal: AbortSignal) => AsyncIterable<TeachEvent>;
