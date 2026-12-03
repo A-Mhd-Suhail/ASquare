@@ -18,8 +18,27 @@ export interface Notice {
   teacher: string | null;
 }
 
+/**
+ * Fetches, trying once more when the server is waking up (a slow first answer or a 5xx) or the connection drops.
+ * A host that runs the server on demand can take many seconds to answer the first request after a quiet spell.
+ */
+export async function reliableFetch(url: string, init: RequestInit = {}, wait = 30_000): Promise<Response> {
+  let last: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(wait) });
+      if (response.status < 500 || attempt === 1) return response;
+      last = new Error(`Server answered ${response.status}.`);
+    } catch (error) {
+      last = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
+  throw last;
+}
+
 export async function readNotice(studentRef: string, teacher?: string): Promise<Notice> {
-  const response = await fetch(`/api/consent?studentRef=${encodeURIComponent(studentRef)}${teacher ? `&teacher=${encodeURIComponent(teacher)}` : ''}`, { cache: 'no-store', headers: await authHeaders(), signal: AbortSignal.timeout(15_000) });
+  const response = await reliableFetch(`/api/consent?studentRef=${encodeURIComponent(studentRef)}${teacher ? `&teacher=${encodeURIComponent(teacher)}` : ''}`, { cache: 'no-store', headers: await authHeaders() });
   if (!response.ok) throw new Error(`Permissions could not be read (${response.status}).`);
   return (await response.json()) as Notice;
 }
