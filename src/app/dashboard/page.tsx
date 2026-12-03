@@ -41,7 +41,7 @@ function Dashboard() {
       <section aria-labelledby="ask" className="rounded-[var(--radius-card)] p-5 shadow-[var(--shadow-lift)] sm:p-7" style={{ background: 'var(--hero)', color: 'var(--hero-ink)' }}>
         <div className="grid items-center gap-5 sm:grid-cols-[1fr_auto] sm:gap-6">
           <div className="min-w-0">
-            <p className="text-sm font-bold uppercase tracking-wide opacity-80">{GRADES[profile.grade].label}</p>
+            <p className="text-sm font-bold uppercase tracking-wide">{GRADES[profile.grade].label}</p>
             <h1 className="font-display text-3xl font-bold sm:text-4xl">Hello, {profile.nickname}</h1>
             <h2 id="ask" className="mt-4 text-lg font-bold">Ask your AI teacher</h2>
             <form className="mt-2 flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (question.trim()) router.push(`/classroom?q=${encodeURIComponent(question.trim())}`); }}>

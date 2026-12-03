@@ -19,7 +19,7 @@ export default function Home() {
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 sm:px-6">
           <Logo />
           <div className="flex flex-wrap items-center justify-end gap-1">
-            <nav aria-label="For grown-ups" className="flex gap-0.5">
+            <nav aria-label="Main" className="flex gap-0.5">
               <Link href="/about" className="grownup-link">About</Link>
               <Link href="/parent" className="grownup-link">Parent area</Link>
             </nav>
@@ -34,7 +34,7 @@ export default function Home() {
             <h1 className="ruled py-2 text-4xl font-bold sm:text-5xl lg:text-[3.4rem]">A teacher who stops when you ask why</h1>
             <p className="mt-6 max-w-xl text-xl text-soft">AI Visual Teacher teaches Classes 1 to 5 on a living chalkboard. It speaks, draws and answers doubts in the middle of a lesson, then picks up where it left off.</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/dashboard" className="btn btn-sun btn-big">Start learning</Link>
+              <Link href="/dashboard" className="btn btn-sun btn-big">Learn</Link>
               <Link href="/test" className="btn btn-primary">Test</Link>
               <Link href="/curriculum" className="btn btn-quiet">See the lessons</Link>
             </div>
