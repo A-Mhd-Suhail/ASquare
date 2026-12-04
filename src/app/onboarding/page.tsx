@@ -68,14 +68,14 @@ function Form({ existing }: { existing?: Profile }) {
     }
   }
 
-  const checkRow = 'flex min-h-11 cursor-pointer gap-3 rounded-xl border-2 border-line bg-surface p-3 has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen';
+  const checkRow = 'choice items-start';
   const box = 'mt-0.5 h-6 w-6 shrink-0 accent-[var(--pen)]';
 
   return (
     <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
       <form onSubmit={submit} className="min-w-0 space-y-5" noValidate>
         <div>
-          <h1 className="text-3xl font-bold">{existing ? `Edit ${existing.nickname}` : 'Set up a learner'}</h1>
+          <h1 className="text-3xl sm:text-4xl">{existing ? `Edit ${existing.nickname}` : 'Set up a learner'}</h1>
           <p className="mt-2 text-soft">For a parent or guardian. We only ask what the lessons need.</p>
         </div>
 
@@ -86,7 +86,7 @@ function Form({ existing }: { existing?: Profile }) {
             <p id="nickname-help" className="text-sm text-soft">A first name or pet name is enough. Please do not use a full name.</p>
             <input id="nickname" aria-describedby="nickname-help" className="field mt-1" value={nickname} maxLength={24} autoComplete="off" onChange={(e) => setNickname(e.target.value)} />
             {twin && !existing && (
-              <p className="mt-2 rounded-xl bg-marigold-soft p-3" data-testid="twin">{twin.nickname} is already set up here. <button type="button" className="link" onClick={() => { signOut(); select(twin.id); router.push('/dashboard'); }}>Log in as {twin.nickname}</button></p>
+              <p className="notice mt-2" data-testid="twin">{twin.nickname} is already set up here. <button type="button" className="link" onClick={() => { signOut(); select(twin.id); router.push('/dashboard'); }}>Log in as {twin.nickname}</button></p>
             )}
           </div>
         </section>
@@ -108,7 +108,7 @@ function Form({ existing }: { existing?: Profile }) {
             <legend className="font-bold">Class</legend>
             <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5">
               {CLASS_IDS.map((id) => (
-                <label key={id} className="flex min-h-16 cursor-pointer items-center justify-center rounded-2xl border-2 border-line bg-surface px-1 text-center font-display text-lg font-bold has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:checked]:ring-2 has-[:checked]:ring-pen has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen">
+                <label key={id} className="choice min-h-16 justify-center px-1 text-center font-display text-lg font-bold has-[:checked]:border-pen has-[:checked]:bg-pen has-[:checked]:text-chalk">
                   <input type="radio" name="grade" className="sr-only" value={id} checked={grade === id} onChange={() => setGrade(id)} />
                   {GRADES[id].label}
                 </label>
@@ -150,7 +150,7 @@ function Form({ existing }: { existing?: Profile }) {
             <legend className="sr-only">Picture</legend>
             <div className="mt-3 flex flex-wrap gap-3">
               {AVATARS.map(([emoji, name]) => (
-                <label key={name} className="grid h-16 w-16 cursor-pointer place-items-center rounded-full border-2 border-line bg-surface text-3xl has-[:checked]:border-pen has-[:checked]:bg-marigold-soft has-[:checked]:ring-2 has-[:checked]:ring-pen has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-pen">
+                <label key={name} className="choice !h-16 !w-16 !justify-center !rounded-full !p-0 text-3xl">
                   <input type="radio" name="avatar" className="sr-only" checked={avatar === emoji} onChange={() => setAvatar(emoji)} aria-label={name} />
                   <span aria-hidden="true">{emoji}</span>
                 </label>
@@ -175,8 +175,8 @@ function Form({ existing }: { existing?: Profile }) {
           </label>
         </section>
 
-        {problem && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-danger">{problem}</p>}
-        <button type="submit" className="btn btn-sun !px-8 !text-lg" disabled={saving}>{existing ? 'Save changes' : 'Start learning'}</button>
+        {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
+        <button type="submit" className="btn btn-sun btn-big" disabled={saving}>{existing ? 'Save changes' : 'Start learning'}</button>
       </form>
 
       <aside aria-label="What happens next" className="panel text-center lg:sticky lg:top-6">

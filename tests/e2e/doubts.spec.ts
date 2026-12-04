@@ -111,10 +111,10 @@ for (const [name, viewport] of [['a computer', { width: 1280, height: 800 }], ['
     const errors = watchErrors(page);
     await page.goto('/');
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-    await expect(page.getByRole('link', { name: 'Parent area' }).first()).toBeInViewport();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Start learning' })).toBeInViewport();
     expect(await fits()).toBe(true);
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'About AI Visual Teacher' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'About Nebula' })).toBeVisible();
     expect(await fits()).toBe(true);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Parent area' })).toBeInViewport();
     for (const [link, path] of [['Start learning', '/dashboard'], ['See the lessons', '/curriculum'], ['Parent area', '/parent'], ['How information is handled', '/privacy']]) {

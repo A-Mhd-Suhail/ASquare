@@ -12,6 +12,7 @@ import { CharacterFigure } from '../characters/CharacterFigure';
 import { usePointAt } from '../characters/usePointAt';
 import { useTeacherVoice, useTestSound } from './TestCompanion';
 import { SHOWN_MARK, shownAs } from './testFlow';
+import { Icon } from '@/components/ui/Icon';
 
 function Topics({ title, topics, empty }: { title: string; topics: TopicResult[]; empty: string }) {
   return (
@@ -125,7 +126,7 @@ export function StudyReport({ attempt, viewer }: { attempt: Attempt; viewer?: Vi
             const border = shown === 'correct' ? 'border-leaf' : shown === 'wrong' ? 'border-danger' : 'border-marigold';
             return (
               <li key={question.id} className={`rounded-xl border-2 bg-surface p-4 ${border}`} data-testid="reviewed" data-verdict={answer?.verdict ?? 'unmarked'} data-shown={shown}>
-                <p className="text-sm font-bold"><span aria-hidden="true">{mark.icon} </span>{mark.text}. {question.topic}{question.page ? ` (page ${question.page})` : ''}</p>
+                <p className="text-sm font-bold"><Icon name={mark.icon} size={16} className="mr-1" />{mark.text}. {question.topic}{question.page ? ` (page ${question.page})` : ''}</p>
                 <p className="mt-1 font-display text-lg font-bold">{i + 1}. {question.prompt}</p>
                 <p className="mt-1" data-testid="review-given">{shown === 'skipped' ? <strong>Skipped</strong> : <>Your answer: <strong>{answer?.given || 'none'}</strong></>}</p>
                 {shown !== 'correct' && <p data-testid="review-right">Right answer: <strong>{rightAnswer(question)}</strong></p>}
