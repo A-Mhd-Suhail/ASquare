@@ -14,6 +14,7 @@ import { asLanguage } from '@/lib/languages';
 import { builtinMathsPaper } from '@/lib/tests/builtin';
 import { checkWork, type SeenLine, type WorkRecord, type WorkResult } from '@/lib/work/check';
 import type { Profile } from '@/lib/storage/types';
+import { Icon } from '@/components/ui/Icon';
 
 interface Picture { url: string; blob: Blob }
 interface Round {
@@ -28,7 +29,8 @@ interface Round {
 
 const SUM = /^[\d\s+\-×÷/().]+= \?$/;
 const STYLE = { correct: 'border-leaf bg-green-50', wrong: 'border-danger bg-red-50', unclear: 'border-marigold bg-marigold-soft', noted: 'border-line' } as const;
-const LABEL = { correct: '✓ Right', wrong: '✗ Check this', unclear: '? Not clear', noted: 'Step' } as const;
+const LABEL = { correct: 'Right', wrong: 'Check this', unclear: 'Not clear', noted: 'Step' } as const;
+const MARK = { correct: 'check', wrong: 'cross', unclear: 'help' } as const;
 const STROKE = { correct: '#17703f', wrong: '#a8231c', unclear: '#ffb000', noted: '#4a78c9' } as const;
 
 function Marked({ picture, round }: { picture: Picture; round: Round }) {
@@ -111,7 +113,7 @@ function WrittenWork({ profile }: { profile: Profile }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">Check My Written Work</h1>
+        <h1 className="text-3xl sm:text-4xl">Check My Written Work</h1>
         <Link href="/test" className="btn btn-quiet">Back to tests</Link>
       </div>
 
@@ -129,7 +131,7 @@ function WrittenWork({ profile }: { profile: Profile }) {
       <section className="panel space-y-3">
         <h2 className="text-xl font-bold">2. Show your paper</h2>
         {!profile.camera ? (
-          <p className="rounded-xl bg-marigold-soft p-3" data-testid="camera-not-allowed">The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then Children, and tick <strong>Camera</strong>. You can still type your steps below.</p>
+          <p className="notice" data-testid="camera-not-allowed">The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then Children, and tick <strong>Camera</strong>. You can still type your steps below.</p>
         ) : picture ? (
           <>
             {round ? <Marked picture={picture} round={round} /> : (
@@ -144,8 +146,7 @@ function WrittenWork({ profile }: { profile: Profile }) {
           </>
         ) : (
           <>
-            <Camera onCapture={show} phoneStream={phone.stream} />
-            <PhoneCameraConnect phone={phone} />
+            <Camera onCapture={show} phoneStream={phone.stream} phoneConnect={<PhoneCameraConnect phone={phone} />} />
             <details>
               <summary className="link cursor-pointer">Which camera works for paper?</summary>
               <ul className="mt-2 list-disc pl-5">
@@ -160,14 +161,14 @@ function WrittenWork({ profile }: { profile: Profile }) {
           </>
         )}
         {!round && <button type="button" className="link block" onClick={() => setRound({ id: crypto.randomUUID(), lines: [{ text: '', confidence: 1, confirmed: true }], paper: null, reader: 'typed', result: null })}>Type my steps instead</button>}
-        {problem && <p role="alert" className="rounded-xl bg-red-50 p-3 text-danger" data-testid="work-problem">{problem}</p>}
+        {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}</p>}
       </section>
 
       {round && (
         <section className="panel space-y-3" aria-live="polite">
           <h2 className="text-xl font-bold">3. {round.reader === 'typed' ? 'Your steps' : 'This is what I read'}</h2>
           {round.reader !== 'typed' && <p className="text-soft">Reading handwriting can go wrong. If a line is not what you wrote, correct it and press Check again.</p>}
-          {round.note && <p className="rounded-xl bg-paper p-3">{round.note}</p>}
+          {round.note && <p className="notice" data-tone="info">{round.note}</p>}
           {result && (
             <div className={`rounded-xl border-2 p-3 ${STYLE[result.result === 'mistake' ? 'wrong' : result.result]}`} data-testid="work-result" data-result={result.result}>
               <p className="text-lg font-bold">{result.result === 'correct' ? 'Your steps are right. Well done!' : result.result === 'mistake' ? (result.firstWrong !== null ? `Look at line ${result.firstWrong + 1} first.` : 'Check your answer.') : 'I could not check all of it yet.'}</p>
@@ -182,7 +183,7 @@ function WrittenWork({ profile }: { profile: Profile }) {
                   <label className="flex flex-wrap items-center gap-3">
                     <span className="font-bold">Line {i + 1}</span>
                     <input className="field min-w-0 flex-1 font-mono !text-xl" value={line.text} maxLength={100} autoComplete="off" onChange={(e) => edit(i, { text: e.target.value, confirmed: true })} />
-                    {checked && <span className="font-bold">{LABEL[checked.verdict]}</span>}
+                    {checked && <span className="font-bold">{checked.verdict !== 'noted' && <Icon name={MARK[checked.verdict]} size={16} className="mr-1" />}{LABEL[checked.verdict]}</span>}
                   </label>
                   {checked?.why && <p className="mt-1">{checked.why}</p>}
                   {checked?.verdict === 'unclear' && !line.confirmed && <button type="button" className="link mt-1" onClick={() => void check({ ...round, lines: round.lines.map((l, j) => (j === i ? { ...l, confirmed: true } : l)) })}>Yes, this is what I wrote</button>}

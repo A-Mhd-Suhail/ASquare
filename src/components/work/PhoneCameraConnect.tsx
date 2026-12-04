@@ -16,7 +16,7 @@ function Qr({ text }: { text: string }) {
     return { d, size: n + 8 };
   }, [text]);
   return (
-    <svg viewBox={`0 0 ${path.size} ${path.size}`} className="mx-auto block h-64 w-64 rounded-xl bg-white" role="img" aria-label="QR code for connecting a phone" data-testid="phone-qr" data-link={text} shapeRendering="crispEdges">
+    <svg viewBox={`0 0 ${path.size} ${path.size}`} className="block h-56 w-56 bg-white sm:h-64 sm:w-64" role="img" aria-label="QR code for connecting a phone" data-testid="phone-qr" data-link={text} shapeRendering="crispEdges">
       <path d={path.d} fill="#000" />
     </svg>
   );
@@ -51,37 +51,44 @@ export function PhoneCameraConnect({ phone }: { phone: PhoneCamera }) {
   return (
     <>
       {status === 'ready' || status === 'paired' ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="status" className="font-bold text-leaf" data-testid="phone-connected">📱 {status === 'ready' ? 'Phone camera connected' : 'Phone connecting…'}</p>
-          <button type="button" className="btn btn-quiet" onClick={disconnect}>Disconnect phone</button>
+        <div className="flex flex-wrap items-center gap-3 px-1">
+          <p role="status" className="status" data-tone={status === 'ready' ? 'ok' : 'wait'} data-testid="phone-connected">{status === 'ready' ? 'Phone camera connected' : 'Phone connecting…'}</p>
+          <button type="button" className="btn btn-quiet !min-h-11" onClick={disconnect}>Disconnect phone</button>
         </div>
       ) : (
-        <button type="button" className="btn btn-quiet" onClick={() => { setOpen(true); void start(); }}>📱 Connect Phone Camera</button>
+        <button type="button" className="btn btn-quiet" onClick={() => { setOpen(true); void start(); }}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2" /></svg>
+          Connect Phone Camera
+        </button>
       )}
-      {status === 'ended' && !open && problem && <p role="status" className="rounded-xl bg-marigold-soft p-3">{problem}</p>}
-      <dialog ref={dialog} className="m-auto w-[min(92vw,26rem)] rounded-2xl p-6 backdrop:bg-black/50" aria-labelledby="phone-title" onClose={() => setOpen(false)} onCancel={() => setOpen(false)}>
-        <div className="space-y-4 text-center">
+      {status === 'ended' && !open && problem && <p role="status" className="notice basis-full">{problem}</p>}
+      <dialog ref={dialog} className="m-auto w-[min(94vw,27rem)] rounded-[var(--radius-card)] border border-line bg-surface p-0 text-ink shadow-[var(--shadow-float)] backdrop:bg-[#10261f]/60" aria-labelledby="phone-title" onClose={() => setOpen(false)} onCancel={() => setOpen(false)}>
+        <div className="space-y-5 p-5 sm:p-6">
           <h2 id="phone-title" className="text-2xl font-bold">Connect Phone Camera</h2>
-          {status === 'starting' && <p role="status">Making your code…</p>}
+          {status === 'starting' && <p role="status" className="status" data-tone="wait">Making your code…</p>}
           {link && status === 'waiting' && (
-            <>
-              <Qr text={link} />
-              <p className="text-lg font-bold">Scan this QR code with your phone.</p>
-              {!reachable && <p className="rounded-xl bg-marigold-soft p-3 text-left text-sm" data-testid="phone-unreachable">A phone far away cannot open this computer’s own address. Open NEBULA from its public https address (or set <code>PHONE_CAMERA_BASE_URL</code>) so the code works on a phone.</p>}
-            </>
+            <div className="space-y-4">
+              <div className="flex justify-center"><div className="qr-frame"><Qr text={link} /></div></div>
+              <ol className="space-y-1.5 text-base">
+                <li><span className="font-semibold">1.</span> Open the camera on your phone.</li>
+                <li><span className="font-semibold">2.</span> Point it at this code and tap the link.</li>
+                <li><span className="font-semibold">3.</span> Tap <strong>Start Camera</strong> on your phone.</li>
+              </ol>
+              {!reachable && <p className="notice text-sm" data-testid="phone-unreachable">A phone far away cannot open this computer’s own address. Open Nebula from its public https address (or set <code>PHONE_CAMERA_BASE_URL</code>) so the code works on a phone.</p>}
+            </div>
           )}
           {(status === 'waiting' || connected) && (
-            <ol className="flex justify-center gap-2 text-sm" aria-label="Progress">
+            <ol className="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Progress">
               {(['waiting', 'paired', 'ready'] as const).map((s) => (
-                <li key={s} data-testid={`phone-step-${s}`} aria-current={s === step ? 'step' : undefined} className={`rounded-full px-3 py-1 ${s === step ? 'bg-[var(--pen)] font-bold text-white' : 'bg-paper text-soft'}`}>{STEPS[s]}</li>
+                <li key={s} data-testid={`phone-step-${s}`} aria-current={s === step ? 'step' : undefined} className={`status ${s === step ? '!font-bold' : 'text-soft'}`} data-tone={s === step ? (s === 'ready' ? 'ok' : 'wait') : undefined}>{STEPS[s]}</li>
               ))}
             </ol>
           )}
-          {status === 'ready' && <p role="status" className="text-lg font-bold text-leaf">Your phone camera is ready. Choose “Phone Camera” in the Camera list.</p>}
-          {status === 'waiting' && <p className="text-soft" data-testid="phone-timer">The code works for {left} more seconds.</p>}
-          {status === 'expired' && <p role="alert" className="rounded-xl bg-marigold-soft p-3" data-testid="phone-expired">This code ran out of time.</p>}
-          {(status === 'error' || status === 'ended') && problem && <p role="alert" className="rounded-xl bg-red-50 p-3 text-danger">{problem}</p>}
-          <div className="flex flex-wrap justify-center gap-3">
+          {status === 'ready' && <p role="status" className="notice" data-tone="ok">Your phone camera is ready. Choose “Phone Camera” in the Camera list.</p>}
+          {status === 'waiting' && <p className="text-sm text-soft tnum" data-testid="phone-timer">The code works for {left} more seconds.</p>}
+          {status === 'expired' && <p role="alert" className="notice" data-testid="phone-expired">This code ran out of time.</p>}
+          {(status === 'error' || status === 'ended') && problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
+          <div className="flex flex-wrap gap-3">
             {(status === 'waiting' || status === 'expired' || status === 'error' || status === 'ended') && <button type="button" className="btn btn-sun" onClick={() => void start()}>Make a new code</button>}
             <button type="button" className="btn btn-quiet" onClick={() => { setOpen(false); if (status !== 'ready' && status !== 'paired') disconnect(); }}>{status === 'ready' ? 'Done' : connected ? 'Close' : 'Cancel'}</button>
           </div>
