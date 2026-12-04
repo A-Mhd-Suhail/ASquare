@@ -27,29 +27,30 @@ function Explorer() {
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-bold">Lessons by class</h1>
-      <div role="group" aria-label="Class" className="flex flex-wrap gap-2">
-        {CLASS_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} className={`inline-flex min-h-12 items-center gap-2 rounded-full border-2 px-5 text-lg font-bold ${g === grade ? 'border-pen-deep bg-pen text-white' : 'border-line bg-surface text-ink hover:border-pen'}`} onClick={() => setGrade(g)}>{g === grade && <span aria-hidden="true">✓</span>}{GRADES[g].label}</button>)}
+      <div role="group" aria-label="Class" className="seg">
+        {CLASS_IDS.map((g) => <button key={g} type="button" aria-pressed={g === grade} onClick={() => setGrade(g)}>{GRADES[g].label}</button>)}
       </div>
-      <div role="group" aria-label="Subject" className="fill-row [--min:10rem]">
+      <div role="group" aria-label="Subject" className="fill-row [--min:12rem]">
         {curriculum.subjects.map((s) => {
           const on = s.id === subject.id;
           return (
-            <button key={s.id} type="button" aria-pressed={on} className={`card-link flex min-h-32 flex-col items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 p-3 text-center font-display text-lg font-bold ${on ? 'border-pen bg-marigold-soft ring-2 ring-pen' : 'border-line bg-surface'}`} onClick={() => setSubject(s.id)}>
-              <span className="flex h-16 w-16 items-center justify-center rounded-2xl" style={{ background: subjectWash(s.id), color: subjectTint(s.id) }}><SubjectIcon id={s.id} className="h-10 w-10" /></span>
-              <span className="min-w-0">{s.title}{on && <span aria-hidden="true"> ✓</span>}</span>
+            <button key={s.id} type="button" aria-pressed={on} className={`panel card-link flex items-center gap-3 !p-3 text-left font-display text-lg font-bold ${on ? '!border-pen !bg-marigold-soft' : ''}`} onClick={() => setSubject(s.id)}>
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl" style={{ background: subjectWash(s.id), color: subjectTint(s.id) }}><SubjectIcon id={s.id} className="h-9 w-9" /></span>
+              <span className="min-w-0 flex-1 leading-tight">{s.title}</span>
+              {on && <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
             </button>
           );
         })}
       </div>
-      {otherClass && <p className="rounded-[var(--radius-card)] bg-marigold-soft px-4 py-3">These are {GRADES[grade].label} topics. {profile.nickname} is in {GRADES[profile.grade].label}, so {teacherName} will explain them at that level.</p>}
+      {otherClass && <p className="notice">These are {GRADES[grade].label} topics. {profile.nickname} is in {GRADES[profile.grade].label}, so {teacherName} will explain them at that level.</p>}
       {subject.chapters.map((chapter) => (
         <section key={chapter.id} aria-labelledby={chapter.id}>
           <h2 id={chapter.id} className="text-xl font-bold">{chapter.title}</h2>
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-3 divide-y divide-line border-y border-line">
             {chapter.topics.map((topic) => {
               const builtin = understand({ message: topic.prompt, grade, mode: 'lesson' }).kind === 'builtin';
               return (
-                <li key={topic.id} className="flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border-2 border-line bg-surface p-4">
+                <li key={topic.id} className="flex flex-wrap items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">
                     <h3 className="text-lg font-bold">{topic.title}</h3>
                     <details className="text-soft">

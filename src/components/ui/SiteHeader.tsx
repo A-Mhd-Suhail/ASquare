@@ -11,14 +11,14 @@ import { StudentLogin } from './StudentLogin';
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <Link href="/" className={`flex min-h-11 items-center gap-2 font-display text-lg font-bold ${light ? 'text-white' : 'text-ink'}`}>
-      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-        <rect x="1" y="3" width="30" height="24" rx="5" style={{ fill: 'var(--hero)', stroke: 'var(--line)' }} strokeWidth="2.5" />
-        <path d="M8 21 L13 9 L18 21 M10 17 H16" style={{ stroke: 'var(--hero-ink)' }} strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="23" cy="19" r="3" style={{ fill: 'var(--marigold)' }} />
+    <Link href="/" aria-label="Nebula, home" className={`flex min-h-11 items-center gap-2.5 font-display text-xl font-bold tracking-tight ${light ? 'text-chalk' : 'text-ink'}`}>
+      {/* A slate with a chalk N: the board is the brand. */}
+      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+        <rect x="1" y="1" width="30" height="30" rx="8" fill="#14453b" />
+        <path d="M9.5 22.5V9.5l13 13v-13" fill="none" stroke="#f5f8f2" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="25" cy="7.5" r="2.1" fill="#f3c13a" />
       </svg>
-      {/* On a phone the mark alone is enough; the full name returns with the space for it. */}
-      <span className="hidden min-[420px]:inline md:max-lg:hidden">AI Visual Teacher</span>
+      <span>Nebula</span>
     </Link>
   );
 }
@@ -48,7 +48,7 @@ export function SiteHeader() {
   }, []);
   return (
     <>
-      <header className="sticky top-0 z-30 border-b-2 border-line bg-surface/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:gap-x-4 sm:px-6">
           <Logo />
           {/* One landmark for the whole bar: the child's four places first, the grown-up links quietly at its right end. */}
@@ -65,13 +65,13 @@ export function SiteHeader() {
               <div className="flex items-center gap-2">
                 <CharacterFigure id={teacher.id} className="hidden h-9 w-auto 2xl:block" />
                 <label className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="hidden text-2xl 2xl:inline">{profile.avatar}</span>
+                  <span aria-hidden="true" className="hidden text-2xl xl:inline">{profile.avatar}</span>
                   <span className="sr-only">Who is learning</span>
-                  <select className="field w-auto max-w-[8.5rem] !min-h-11 !px-2 !py-1 text-sm sm:max-w-none sm:!px-3.5 sm:text-base" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
+                  <select className="field w-auto max-w-[8.75rem] !min-h-11 !py-1 !pl-3 !pr-8 text-sm sm:max-w-none sm:text-base" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
                     {profiles.map((p) => <option key={p.id} value={p.id}>{p.nickname}, {GRADES[p.grade].label}</option>)}
                   </select>
                 </label>
-                {signedIn && <button type="button" className="link inline-flex min-h-11 items-center whitespace-nowrap" onClick={signOut}>Log out</button>}
+                {signedIn && <button type="button" className="grownup-link !text-base" onClick={signOut}>Log out</button>}
               </div>
             )}
           </div>

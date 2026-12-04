@@ -18,7 +18,7 @@ function Progress() {
         : loading ? <p role="status">Loading…</p> : (
           <>
             <ProgressSummary profile={profile} progress={progress} />
-            <section className="rounded-[var(--radius-card)] border-2 border-line bg-surface p-5">
+            <section className="panel">
               <h2 className="text-xl font-bold">Lesson history</h2>
               <div className="mt-3">
                 {sessions.length ? <SessionList sessions={sessions} /> : (

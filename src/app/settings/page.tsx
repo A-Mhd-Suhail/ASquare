@@ -9,7 +9,7 @@ import { LearnerPage } from '@/components/ui/SiteHeader';
 import { CHARACTERS } from '@/lib/characters/registry';
 import { useLearner, useTeacher } from '@/lib/client/learner';
 
-const card = 'rounded-[var(--radius-card)] border-2 border-line bg-surface p-5 sm:p-6';
+const card = 'panel';
 
 function Settings() {
   const { profile, save } = useLearner();
@@ -26,7 +26,7 @@ function Settings() {
       <section id="teacher" data-testid="my-teacher" aria-labelledby="my-teacher-title" className={`${card} scroll-mt-4`}>
         <h2 id="my-teacher-title" className="text-xl font-bold">My teacher</h2>
         <div className="mt-4 flex flex-wrap items-center gap-5">
-          <div className="rounded-[var(--radius-card)] bg-marigold-soft p-3">
+          <div className="rounded-xl bg-accent-soft p-3">
             <CharacterFigure id={id} state="idle" className="h-36 w-auto" label={`${teacher.name}, your teacher`} />
           </div>
           <div className="min-w-0 flex-1">
@@ -35,9 +35,9 @@ function Settings() {
             {!open && <button type="button" className="btn btn-primary mt-4" data-testid="change-teacher" onClick={() => { setSaved(''); setOpen(true); }}>Change teacher</button>}
           </div>
         </div>
-        {saved && <p role="status" className="mt-4 rounded-[var(--radius-btn)] bg-marigold-soft px-4 py-3 font-bold">{saved} is your teacher now.</p>}
+        {saved && <p role="status" className="notice mt-4 font-semibold" data-tone="ok">{saved} is your teacher now.</p>}
         {open && (
-          <div className="mt-6 border-t-2 border-line pt-6">
+          <div className="mt-6 border-t border-line pt-6">
             <ChooseTeacher profile={profile} mode="change" onCancel={() => setOpen(false)}
               onConfirm={async (next) => { await choose(next); setOpen(false); setSaved(CHARACTERS[next].name); }} />
           </div>

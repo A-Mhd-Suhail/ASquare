@@ -118,7 +118,7 @@ export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, 
 
   const doubts = tracks.filter((t) => t.kind === 'doubt');
   return (
-    <div className="board-frame relative flex min-h-0 flex-1 flex-col">
+    <div className="board-frame on-board relative flex min-h-0 flex-1 flex-col">
       <div className="board-shell">
       {stage}
       <div

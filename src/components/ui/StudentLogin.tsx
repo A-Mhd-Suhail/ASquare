@@ -69,8 +69,8 @@ function PinForm({ student }: { student: Profile }) {
       {!known && <p id="pin-rules" className="text-soft">Five digits you can remember. 12345 is only an example: choose your own.</p>}
       <PinField id="student-pin" label="Your five-digit PIN" value={pin} onChange={setPin} describedBy={known ? undefined : 'pin-rules'} />
       {!known && <PinField id="student-pin-again" label="The same PIN again" value={again} onChange={setAgain} />}
-      {problem && <p role="alert" className="text-danger">{problem}</p>}
-      <button type="submit" className="btn btn-sun !px-8" disabled={busy}>{known ? 'Log in' : 'Save PIN and start'}</button>
+      {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
+      <button type="submit" className="btn btn-sun btn-big" disabled={busy}>{known ? 'Log in' : 'Save PIN and start'}</button>
       {known && <p className="text-sm text-soft">Forgot it? A parent can reset it in <Link href="/parent" className="link">Parent area</Link>, under Children.</p>}
     </form>
   );
@@ -87,7 +87,7 @@ export function StudentLogin() {
         <h2 className="text-lg font-bold">Who is learning?</h2>
         <ul className="flex flex-wrap gap-2">
           {profiles.map((p) => (
-            <li key={p.id}><button type="button" aria-pressed={p.id === profile.id} className="btn btn-quiet aria-pressed:!bg-marigold-soft" onClick={() => select(p.id)}><span aria-hidden="true">{p.avatar}</span> {p.nickname}, {GRADES[p.grade].label}</button></li>
+            <li key={p.id}><button type="button" aria-pressed={p.id === profile.id} className="btn btn-quiet aria-pressed:!border-pen aria-pressed:!bg-marigold-soft" onClick={() => select(p.id)}><span aria-hidden="true">{p.avatar}</span> {p.nickname}, {GRADES[p.grade].label}</button></li>
           ))}
         </ul>
         <Link href="/onboarding" className="link inline-block">I am a new student</Link>

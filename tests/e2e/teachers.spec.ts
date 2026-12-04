@@ -43,7 +43,7 @@ test('a new student chooses a teacher after their name, learns with them, change
     await page.getByTestId(`teacher-card-${id}`).click();
     await expect(page.getByTestId(`teacher-card-${id}`)).toHaveAttribute('aria-checked', 'true');
     await expect(chooser).toHaveAttribute('data-theme', id);
-    backgrounds.add(await chooser.evaluate((el) => getComputedStyle(el).getPropertyValue('--paper')));
+    backgrounds.add(await chooser.evaluate((el) => getComputedStyle(el).getPropertyValue('--accent')));
     await shot(page, `03-theme-${id}`);
   }
   expect(backgrounds.size).toBe(5);
