@@ -16,7 +16,9 @@ export interface SeenLine {
 }
 /** "noted" lines make no claim that could be right or wrong. */
 export type LineVerdict = 'correct' | 'wrong' | 'unclear' | 'noted';
-export interface CheckedLine extends SeenLine { verdict: LineVerdict; why?: string }
+/** For a wrong step: the sum, what it really comes to, and what was written. */
+export interface WrongDetail { sum: string; right: string; wrote: string }
+export interface CheckedLine extends SeenLine { verdict: LineVerdict; why?: string; detail?: WrongDetail }
 export interface WorkResult { lines: CheckedLine[]; result: 'correct' | 'mistake' | 'unclear'; firstWrong: number | null; final?: string }
 
 /** What is kept of a check. The picture is not. */
@@ -128,6 +130,7 @@ export function checkWork(seen: SeenLine[], options: { question?: string; langua
       const sum = leftIsSum ? left : right;
       const value = sum ? valueOf(sum) : null;
       line.why = at > 0 && value !== null ? say.step(index + 1, sum, value, leftIsSum ? right : left) : say.compare(index + 1);
+      if (at > 0 && value !== null) line.detail = { sum, right: value, wrote: leftIsSum ? right : left };
     }
   };
 
