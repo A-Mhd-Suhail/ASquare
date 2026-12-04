@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { capture, HINTS, judgeFrame, type PictureHint } from './frame';
 
 const PROBLEMS: Record<string, string> = {
@@ -13,7 +13,16 @@ const PROBLEMS: Record<string, string> = {
 /** The live camera. It runs only between Start camera and Stop camera. */
 export const PHONE = 'phone-camera';
 
-export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: Blob): void; /** The phone's live picture, when a phone is connected. It is an in-app source, not a system camera. */ phoneStream?: MediaStream | null }) {
+const SOURCE_ICON = {
+  laptop: 'M5 6h14v9H5zM2.5 19h19',
+  desk: 'M4 8l8-4 8 4M12 4v9M6 20h12M9 16l-2 4M15 16l2 4',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+} as const;
+const SourceIcon = ({ kind }: { kind: keyof typeof SOURCE_ICON }) => (
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={SOURCE_ICON[kind]} /></svg>
+);
+
+export function Camera({ onCapture, phoneStream = null, phoneConnect = null }: { onCapture(picture: Blob): void; /** The phone's live picture, when a phone is connected. It is an in-app source, not a system camera. */ phoneStream?: MediaStream | null; /** The Connect Phone Camera control, shown in the phone's own row. */ phoneConnect?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   /** Counts starts and stops, so a camera that opens late is closed at once. */
@@ -131,18 +140,40 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
   // Desk View is a camera macOS offers to the browser; it is listed here when the browser can see it.
   const desk = devices.find((d) => /desk view/i.test(d.label));
   const own = devices.filter((d) => d !== desk);
-  const picker = (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="flex items-center gap-2 font-bold">Camera
-        <select className="field w-auto" data-testid="camera-select" value={chosen} onChange={(e) => { setChosen(e.target.value); if (on) void start(e.target.value); }}>
-          <option value={own[0]?.deviceId ?? ''}>MacBook Camera</option>
-          {own.slice(1).map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 2}`}</option>)}
-          {desk ? <option value={desk.deviceId}>MacBook Desk View Camera</option> : <option value="no-desk-view" disabled>MacBook Desk View Camera (not found)</option>}
-          {phoneStream ? <option value={PHONE}>Phone Camera</option> : <option value="no-phone" disabled>Phone Camera (not connected)</option>}
-        </select>
-      </label>
-      <button type="button" className="btn btn-tool" onClick={() => void refreshDevices()}>Refresh cameras</button>
-      {!desk && <p className="basis-full text-sm opacity-80" data-testid="desk-view-tip">Desk View not listed? On the Mac, open the Desk View app, then press Refresh cameras. It needs a MacBook with a Center Stage camera.</p>}
+  const firstOwn = own[0]?.deviceId ?? '';
+  const sources: { id: string; label: string; note: string; ok: boolean; icon: keyof typeof SOURCE_ICON; chosen: boolean }[] = [
+    { id: firstOwn, label: 'MacBook Camera', note: 'The camera above the screen', ok: true, icon: 'laptop', chosen: chosen === '' || (Boolean(firstOwn) && chosen === firstOwn) },
+    ...own.slice(1).map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 2}`, note: 'Another camera', ok: true, icon: 'laptop' as const, chosen: chosen === d.deviceId })),
+    { id: desk?.deviceId ?? 'no-desk-view', label: 'MacBook Desk View Camera', note: desk ? 'Looks down at the desk' : 'Not found', ok: Boolean(desk), icon: 'desk', chosen: Boolean(desk) && chosen === desk?.deviceId },
+    { id: PHONE, label: 'Phone Camera', note: phoneStream ? 'Connected' : 'Not connected', ok: Boolean(phoneStream), icon: 'phone', chosen: chosen === PHONE },
+  ];
+  const picker = (compact: boolean) => (
+    <div className={compact ? 'flex flex-wrap items-center gap-2' : 'space-y-3'}>
+      {!compact && <h3 id="camera-sources" className="text-lg font-bold">Choose a camera</h3>}
+      <div role="radiogroup" aria-label="Camera" aria-labelledby={compact ? undefined : 'camera-sources'} data-testid="camera-select" className={compact ? 'flex flex-wrap gap-2' : 'source-list'}>
+        {sources.map((src) => {
+          const isPhone = src.id === PHONE;
+          const pick = () => { setChosen(src.id); if (on) void start(src.id); };
+          return (
+            <div key={src.label} className={compact ? undefined : 'flex flex-wrap items-stretch gap-2'}>
+              <button type="button" role="radio" aria-checked={src.chosen} disabled={!src.ok} data-compact={compact || undefined} onClick={pick}
+                className={`source ${compact ? '!min-h-11 !w-auto !px-3' : 'min-w-0 flex-1'} disabled:cursor-not-allowed disabled:opacity-60`}>
+                {!compact && <span className="source-icon"><SourceIcon kind={src.icon} /></span>}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-tight">{src.label}</span>
+                  {!compact && <span className="block text-sm text-soft">{src.note}</span>}
+                </span>
+                {src.chosen && <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
+              </button>
+              {isPhone && !compact && phoneConnect}
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <button type="button" className="btn btn-tool" onClick={() => void refreshDevices()}>Refresh cameras</button>
+        {!desk && <p className="basis-full text-sm text-soft" data-testid="desk-view-tip">Desk View not listed? On the Mac, open the Desk View app, then press Refresh cameras. It needs a MacBook with a Center Stage camera.</p>}
+      </div>
     </div>
   );
 
@@ -151,25 +182,25 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
   return (
     <div className="space-y-3">
       {!on && (
-        <div className="panel flex flex-wrap items-center gap-3" data-testid="camera-start">
-          <button type="button" className="btn btn-sun btn-big" disabled={starting} onClick={() => void start(chosen === PHONE && !phoneStream ? undefined : chosen || undefined)}>{starting ? 'Starting…' : 'Start camera'}</button>
-          {starting && <button type="button" className="btn btn-danger" onClick={stop}>Stop camera</button>}
-          {picker}
+        <div className="space-y-5" data-testid="camera-start">
+          {picker(false)}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn btn-sun btn-big" disabled={starting} onClick={() => void start(chosen === PHONE && !phoneStream ? undefined : chosen || undefined)}>{starting ? 'Starting…' : 'Start camera'}</button>
+            {starting && <button type="button" className="btn btn-danger" onClick={stop}>Stop camera</button>}
+          </div>
         </div>
       )}
       <div className={on ? 'camera-mode' : 'hidden'} role={on ? 'dialog' : undefined} aria-modal={on || undefined} aria-label="Camera" data-testid={on ? 'camera-mode' : undefined}>
         {on && (
         <div className="camera-mode-top">
-          <p className="flex items-center gap-2 font-bold" role="status" data-testid="camera-on" data-source={chosen === PHONE ? 'phone' : 'device'}>
-            <span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />Camera is on
-          </p>
-          {picker}
-          <button type="button" className="btn btn-danger !bg-transparent !text-red-300" onClick={stop}>Stop camera</button>
+          <p className="status !text-base" data-tone="live" role="status" data-testid="camera-on" data-source={chosen === PHONE ? 'phone' : 'device'}>Camera is on</p>
+          {picker(true)}
+          <button type="button" className="btn btn-quiet" onClick={stop}>Stop camera</button>
         </div>
         )}
         <div className="camera-mode-stage">
           <video ref={video} muted playsInline className={`block ${upsideDown ? 'rotate-180' : ''}`} aria-label="Live camera picture" />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-[7%] rounded-xl border-4 border-dashed border-marigold/80" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-[7%] rounded-lg border-2 border-dashed border-marigold/80" />
         </div>
         {on && (
         <div className="camera-mode-bottom">
@@ -178,9 +209,9 @@ export function Camera({ onCapture, phoneStream = null }: { onCapture(picture: B
           <p role="status" data-testid="camera-hint" className="max-w-xs text-sm">{hint ? HINTS[hint] : 'Put the paper inside the dashed frame.'}</p>
         </div>
         )}
-        {on && problem && <p role="alert" className="absolute inset-x-4 top-20 rounded-xl bg-red-950/90 p-3 text-red-100" data-testid="camera-problem">{problem}</p>}
+        {on && problem && <p role="alert" className="absolute inset-x-4 top-20 rounded-lg bg-red-950/90 p-3 text-red-100" data-testid="camera-problem">{problem}</p>}
       </div>
-      {!on && problem && <p role="alert" className="rounded-xl bg-red-50 p-3 text-danger" data-testid="camera-problem">{problem}</p>}
+      {!on && problem && <p role="alert" className="notice" data-tone="bad" data-testid="camera-problem">{problem}</p>}
     </div>
   );
 }

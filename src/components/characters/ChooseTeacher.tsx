@@ -92,7 +92,7 @@ export function ChooseTeacher({ profile, mode, onConfirm, onCancel }: Props) {
           ) : (
             <>
               <h2 id="choose-heading" className="font-display text-2xl font-bold">Change teacher</h2>
-              <p className="mt-1 text-soft">Your new teacher will teach your next lesson, and the app changes to their colours.</p>
+              <p className="mt-1 text-soft">Your new teacher will teach your next lesson, and the app takes on their colour.</p>
             </>
           )}
 
@@ -109,21 +109,18 @@ export function ChooseTeacher({ profile, mode, onConfirm, onCancel }: Props) {
                   <span className="min-w-0 flex-1 text-left">
                     <span className="flex items-center gap-2">
                       <span className="font-display text-xl font-bold">{c.name}</span>
-                      {selected && <span className="teacher-card-badge"><span aria-hidden="true">✓</span> Chosen</span>}
+                      {selected && <span className="teacher-card-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg> Chosen</span>}
                       {!selected && current === id && <span className="tag">Your teacher now</span>}
                     </span>
-                    <span className="block text-sm font-bold text-[var(--pen)]">{c.role}</span>
+                    <span className="block text-sm font-semibold">{c.role}</span>
                     <span className="mt-1 block text-sm text-soft">{c.traits.join(', ')}</span>
-                    <span className="mt-2 flex gap-1" aria-label={`${c.name}’s colours`}>
-                      {c.swatch.map((colour) => <span key={colour} className="h-4 w-8 rounded-full border border-black/10" style={{ background: colour }} />)}
-                    </span>
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {problem && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-danger">{problem}</p>}
+          {problem && <p role="alert" className="notice mt-4" data-tone="bad">{problem}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button type="button" className="btn btn-sun !px-8 !text-lg" onClick={() => void confirm()} disabled={saving || (!first && picked === current)} data-testid="confirm-teacher">
               {saving ? 'Saving…' : first ? `Learn with ${character.name}` : picked === current ? `${character.name} is your teacher` : `Change to ${character.name}`}

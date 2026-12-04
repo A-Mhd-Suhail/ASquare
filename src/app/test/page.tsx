@@ -92,19 +92,19 @@ function Tests() {
       <div className="flex items-center gap-4">
         <CharacterFigure id={teacher} state="idle" className="h-20 w-auto shrink-0" label={`${teacherName}, your teacher`} />
         <div>
-          <h1 className="font-display text-3xl font-bold">Test</h1>
+          <h1 className="text-3xl sm:text-4xl">Test</h1>
           <p className="text-soft">{GRADES[grade].label}, {LANGUAGES[language].name}. Choose what to be tested on.</p>
         </div>
       </div>
       {draft && (
-        <section className="panel flex flex-wrap items-center gap-3 !border-marigold" data-testid="resume-test" aria-label="Test in progress">
+        <section className="panel flex flex-wrap items-center gap-3 !border-marigold-deep" data-testid="resume-test" aria-label="Test in progress">
           <p className="min-w-0 flex-1 text-lg font-bold">Continue your test: {draft.paper.title}, question {Math.min(draft.index + 1, draft.paper.questions.length)} of {draft.paper.questions.length}</p>
           <button type="button" className="btn btn-sun" onClick={() => setView({ kind: 'paper', paper: draft.paper, retryOf: draft.retryOf, draft })}>Continue test</button>
           <button type="button" className="btn btn-quiet" onClick={() => { clearDraft(profile.id); setCleared(cleared + 1); }}>Start again</button>
         </section>
       )}
-      {failed && <p role="alert" className="panel border-danger">Saved results could not be loaded. <button type="button" className="link" onClick={() => void reload()}>Try again</button></p>}
-      {problem && <p role="alert" className="panel border-danger" data-testid="test-problem">{problem.text} {problem.parent && <Link href="/parent?tab=privacy" className="link">Ask a grown-up to open Parent area</Link>}</p>}
+      {failed && <p role="alert" className="notice" data-tone="bad">Saved results could not be loaded. <button type="button" className="link" onClick={() => void reload()}>Try again</button></p>}
+      {problem && <p role="alert" className="notice" data-tone="bad" data-testid="test-problem">{problem.text} {problem.parent && <Link href="/parent?tab=privacy" className="link">Ask a grown-up to open Parent area</Link>}</p>}
       {making && (
         <section role="status" className="panel flex flex-wrap items-center gap-5" data-testid="test-making">
           <CharacterFigure id={teacher} state="thinking" className="h-24 w-auto shrink-0" label="" />
@@ -120,7 +120,7 @@ function Tests() {
         <h2 id="by-subject" className="font-display text-xl font-bold">Subject tests</h2>
         <ul className="fill-row mt-3 [--min:18rem]">
           {subjects.map((s) => (
-            <li key={s.subject} className={`panel space-y-2 ${asked === s.subject || s.due ? '!border-marigold' : ''}`} data-testid={`subject-${s.subject}`}>
+            <li key={s.subject} className={`panel space-y-2 ${asked === s.subject || s.due ? '!border-marigold-deep' : ''}`} data-testid={`subject-${s.subject}`}>
               <h3 className="font-display text-lg font-bold">{SUBJECT_TITLES[s.subject]}</h3>
               <p className="text-soft">{s.due ? 'All lessons finished. Your subject test is ready!' : `${s.completed} of ${s.total} lessons finished`}</p>
               {s.subject !== 'maths' && <p className="text-sm text-soft">Uses the AI teacher.</p>}
@@ -147,7 +147,7 @@ function Tests() {
                 </label>
               );
               return (
-                <li key={book.id} className={`panel flex flex-wrap items-center gap-3 ${askedBook === book.id ? '!border-marigold' : ''}`}>
+                <li key={book.id} className={`panel flex flex-wrap items-center gap-3 ${askedBook === book.id ? '!border-marigold-deep' : ''}`}>
                   <h3 className="min-w-0 flex-1 text-lg font-bold">{book.title}</h3>
                   {picker('From page', from, (n) => setPages({ ...pages, [book.id]: [n, Math.max(n, to)] }))}
                   {picker('To page', to, (n) => setPages({ ...pages, [book.id]: [Math.min(from, n), n] }))}

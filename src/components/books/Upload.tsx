@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { authHeaders } from '@/lib/client/supabase';
+import { Icon } from '@/components/ui/Icon';
 
 type State = { kind: 'idle' } | { kind: 'sending'; percent: number } | { kind: 'reading' } | { kind: 'done'; message: string } | { kind: 'failed'; message: string };
 
@@ -56,8 +57,8 @@ export function Upload({ studentRef, onSaved }: { studentRef: string; onSaved(id
       <p className="text-sm text-soft">PDF, JPG or PNG up to 15 MB. The words are read on the computer running this app; the file itself is not kept. Pictures and scanned pages can only be read in English. Tamil and Telugu PDFs often come out wrong: press “See the words” and check them before learning.</p>
       {state.kind === 'sending' && <div role="status"><progress className="h-3 w-full accent-[var(--leaf)]" max={100} value={state.percent} aria-label="Upload progress" /><p>Uploading: {state.percent}%</p></div>}
       {state.kind === 'reading' && <div role="status"><progress className="h-3 w-full accent-[var(--leaf)]" aria-label="Reading the pages" /><p>Reading the pages. The first time can take a minute.</p></div>}
-      {state.kind === 'done' && <p role="status" className="rounded-xl border-2 border-leaf bg-green-50 p-3" data-testid="upload-done">✓ {state.message}</p>}
-      {state.kind === 'failed' && <p role="alert" className="rounded-xl border-2 border-danger bg-red-50 p-3 text-danger" data-testid="upload-failed">{state.message}</p>}
+      {state.kind === 'done' && <p role="status" className="notice" data-tone="ok" data-testid="upload-done"><Icon name="check" className="mr-1" />{state.message}</p>}
+      {state.kind === 'failed' && <p role="alert" className="notice" data-tone="bad" data-testid="upload-failed">{state.message}</p>}
     </div>
   );
 }

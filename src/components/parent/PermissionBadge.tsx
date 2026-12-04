@@ -7,7 +7,7 @@ const WAIT = 'border-marigold bg-marigold-soft text-ink';
 const BAD = 'border-danger bg-red-50 text-danger';
 const OFF = 'border-line bg-surface text-soft';
 
-const ITEM: Record<ItemState, [string, string]> = { granted: ['✓ Granted', GOOD], 'not-granted': ['Not granted', OFF], pending: ['Pending', WAIT], error: ['Error', BAD] };
+const ITEM: Record<ItemState, [string, string]> = { granted: ['Granted', GOOD], 'not-granted': ['Not granted', OFF], pending: ['Pending', WAIT], error: ['Error', BAD] };
 const OVERALL: Record<Overall, string> = { all: GOOD, some: WAIT, none: OFF, renew: WAIT, 'not-needed': OFF };
 
 export function ItemBadge({ state, purpose }: { state: ItemState; purpose: string }) {

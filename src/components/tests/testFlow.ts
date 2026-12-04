@@ -10,11 +10,11 @@ export type Shown = 'correct' | 'wrong' | 'skipped' | 'pending';
 export const shownAs = (answer: Answer): Shown => (answer.given === '' ? 'skipped' : answer.verdict === 'unmarked' ? 'pending' : answer.verdict);
 
 /** Icon and words for a question's step marker or review card. Never colour alone. */
-export const SHOWN_MARK: Record<Shown, { icon: string; text: string }> = {
-  correct: { icon: '✓', text: 'Right' },
-  wrong: { icon: '✗', text: 'Not right' },
-  skipped: { icon: '–', text: 'Skipped' },
-  pending: { icon: '?', text: 'To be checked' },
+export const SHOWN_MARK: Record<Shown, { icon: 'check' | 'cross' | 'dash' | 'help'; text: string }> = {
+  correct: { icon: 'check', text: 'Right' },
+  wrong: { icon: 'cross', text: 'Not right' },
+  skipped: { icon: 'dash', text: 'Skipped' },
+  pending: { icon: 'help', text: 'To be checked' },
 };
 
 /** The moment whose line the teacher says after an answer. */

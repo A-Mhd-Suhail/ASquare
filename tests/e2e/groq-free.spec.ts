@@ -121,7 +121,7 @@ test('the permission screen shows what is saved: ticks stay after saving, reload
   await enterFamilyCode(panel, FAMILY_CODE);
   await panel.getByRole('button', { name: 'Give permission' }).click();
   await expect(panel).toContainText('Permission saved.');
-  for (const purpose of ['teaching', 'tests']) await expect(state(purpose)).toHaveText('✓ Granted');
+  for (const purpose of ['teaching', 'tests']) await expect(state(purpose)).toHaveText('Granted');
   await expect(box(/AI teacher: Groq/)).toBeChecked();
   await expect(box(/AI tests: Groq/)).toBeChecked();
   await expect(state('materials')).toHaveAttribute('data-state', 'not-granted');

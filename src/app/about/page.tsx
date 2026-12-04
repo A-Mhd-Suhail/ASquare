@@ -5,7 +5,7 @@ import { SiteHeader } from '@/components/ui/SiteHeader';
 export const metadata: Metadata = { title: 'About' };
 
 const SECTIONS: [string, string[]][] = [
-  ['What it is', ['AI Visual Teacher teaches Classes 1 to 5 on an animated chalkboard. The teacher, Nebula, speaks and draws one small step at a time.', 'Questions and answers can be in English, Tamil or Telugu. The app’s own screens are in English.']],
+  ['What it is', ['Nebula teaches Classes 1 to 5 on an animated chalkboard. The teacher, Nebula, speaks and draws one small step at a time.', 'Questions and answers can be in English, Tamil or Telugu. The app’s own screens are in English.']],
   ['Getting started', ['A parent sets up each student once, with a name, a class and a five-digit PIN. The student types that PIN to open their own lessons and results. A parent can reset it in the Parent area, under Children.', 'The first screen has two choices: Learn and Test.']],
   ['Asking a doubt', ['Press “I have a doubt”, then type the question or press the microphone. The lesson stops where it is, the answer gets its own space on the board, and the lesson then carries on from the same place.']],
   ['Tests and study reports', ['Take a test at any time with the Test button. A subject test is also offered when all of a subject’s lessons are finished.', 'Maths tests are made and marked by the app. Other tests need the AI teacher. After each test a study report shows every answer, what went well and what to practise. Parents see the same results under Parent area, View student.']],
@@ -21,7 +21,7 @@ export default function About() {
     <>
       <SiteHeader />
       <main id="main" className="page max-w-3xl">
-        <h1 className="text-3xl font-bold">About AI Visual Teacher</h1>
+        <h1 className="text-3xl font-bold">About Nebula</h1>
         {SECTIONS.map(([title, lines]) => (
           <section key={title} className="mt-6"><h2 className="text-xl font-bold">{title}</h2>{lines.map((l) => <p key={l} className="mt-2">{l}</p>)}</section>
         ))}
