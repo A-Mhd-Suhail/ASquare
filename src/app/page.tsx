@@ -38,6 +38,7 @@ const Tick = () => (
 export default function Home() {
   return (
     <div className="lp">
+      <header>
       <div className="hm-id">
         <div className="lp-wrap hm-id-row">
           <Logo />
@@ -45,7 +46,7 @@ export default function Home() {
           <p className="hm-langs"><span lang="en">English</span><span aria-hidden="true">·</span><span lang="ta">தமிழ்</span><span aria-hidden="true">·</span><span lang="te">తెలుగు</span></p>
         </div>
       </div>
-      <header className="hm-nav">
+      <div className="hm-nav">
         <div className="lp-wrap hm-nav-row">
           <nav aria-label="Main" className="hm-nav-links">
             <Link href="/" aria-current="page">Home</Link>
@@ -55,6 +56,7 @@ export default function Home() {
           </nav>
           <Link href="/dashboard" className="btn btn-primary !min-h-11 whitespace-nowrap">Start learning</Link>
         </div>
+      </div>
       </header>
 
       <main id="main">
