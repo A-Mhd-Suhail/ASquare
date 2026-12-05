@@ -22,7 +22,7 @@ const SourceIcon = ({ kind }: { kind: keyof typeof SOURCE_ICON }) => (
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={SOURCE_ICON[kind]} /></svg>
 );
 
-export function Camera({ onCapture, phoneStream = null, phoneConnect = null }: { onCapture(picture: Blob): void; /** The phone's live picture, when a phone is connected. It is an in-app source, not a system camera. */ phoneStream?: MediaStream | null; /** The Connect Phone Camera control, shown in the phone's own row. */ phoneConnect?: ReactNode }) {
+export function Camera({ onCapture, phoneStream = null, phoneConnect = null, inline = false, onVideo, stageOverlay = null, footer = null, onFlip }: { /** Whether the picture is shown upside down, so the page can be read the right way up. */ onFlip?(upsideDown: boolean): void; onCapture?(picture: Blob): void; /** Live Test: the camera stays in the page, with no shutter, and the page reads the video itself. */ inline?: boolean; /** The video element while the camera is on, otherwise null. */ onVideo?(video: HTMLVideoElement | null): void; /** Drawn over the picture, never into it. */ stageOverlay?: ReactNode; /** Shown under the picture while the camera is on (inline only). */ footer?: ReactNode; /** The phone's live picture, when a phone is connected. It is an in-app source, not a system camera. */ phoneStream?: MediaStream | null; /** The Connect Phone Camera control, shown in the phone's own row. */ phoneConnect?: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   /** Counts starts and stops, so a camera that opens late is closed at once. */
@@ -111,6 +111,13 @@ export function Camera({ onCapture, phoneStream = null, phoneConnect = null }: {
     return () => { document.removeEventListener('visibilitychange', away); stop(); };
   }, [stop]);
 
+  useEffect(() => { onFlip?.(upsideDown); }, [upsideDown, onFlip]);
+
+  useEffect(() => {
+    onVideo?.(on ? video.current : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- "onVideo" is read when the camera turns on or off.
+  }, [on]);
+
   useEffect(() => {
     if (!on) return;
     const small = document.createElement('canvas');
@@ -133,7 +140,7 @@ export function Camera({ onCapture, phoneStream = null, phoneConnect = null }: {
     if (!picture) return setProblem('The picture is not ready yet. Wait a moment and press Capture again.');
     // One picture is enough: the camera goes off straight away.
     stop();
-    onCapture(picture);
+    onCapture?.(picture);
   }
 
   // Three sources, always listed: this Mac's camera, its Desk View camera, and the phone.
@@ -190,7 +197,7 @@ export function Camera({ onCapture, phoneStream = null, phoneConnect = null }: {
           </div>
         </div>
       )}
-      <div className={on ? 'camera-mode' : 'hidden'} role={on ? 'dialog' : undefined} aria-modal={on || undefined} aria-label="Camera" data-testid={on ? 'camera-mode' : undefined}>
+      <div className={on ? (inline ? 'camera-inline' : 'camera-mode') : 'hidden'} role={on && !inline ? 'dialog' : undefined} aria-modal={on && !inline ? true : undefined} aria-label="Camera" data-testid={on ? (inline ? 'camera-inline' : 'camera-mode') : undefined}>
         {on && (
         <div className="camera-mode-top">
           <p className="status !text-base" data-tone="live" role="status" data-testid="camera-on" data-source={chosen === PHONE ? 'phone' : 'device'}>Camera is on</p>
@@ -198,11 +205,19 @@ export function Camera({ onCapture, phoneStream = null, phoneConnect = null }: {
           <button type="button" className="btn btn-quiet" onClick={stop}>Stop camera</button>
         </div>
         )}
-        <div className="camera-mode-stage">
+        <div className={inline ? 'camera-inline-stage' : 'camera-mode-stage'}>
           <video ref={video} muted playsInline className={`block ${upsideDown ? 'rotate-180' : ''}`} aria-label="Live camera picture" />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-[7%] rounded-lg border-2 border-dashed border-marigold/80" />
+          {!inline && <div aria-hidden="true" className="pointer-events-none absolute inset-[7%] rounded-lg border-2 border-dashed border-marigold/80" />}
+          {on && stageOverlay}
         </div>
-        {on && (
+        {on && inline && (
+        <div className="camera-inline-bottom">
+          {footer}
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--marigold)]" checked={upsideDown} onChange={(e) => setUpsideDown(e.target.checked)} /> Turn the picture upside down</label>
+          <p role="status" data-testid="camera-hint" className="text-sm">{hint ? HINTS[hint] : ''}</p>
+        </div>
+        )}
+        {on && !inline && (
         <div className="camera-mode-bottom">
           <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--marigold)]" checked={upsideDown} onChange={(e) => setUpsideDown(e.target.checked)} /> Turn the picture upside down</label>
           <button type="button" className="shutter" onClick={() => void take()} aria-label="Capture" />

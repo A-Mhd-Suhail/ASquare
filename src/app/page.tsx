@@ -4,12 +4,24 @@ import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { CHARACTER_IDS, CHARACTERS } from '@/lib/characters/registry';
 import { Logo } from '@/components/ui/SiteHeader';
 import { CLASS_IDS, GRADES } from '@/lib/grades';
+import { SubjectIcon } from '@/components/ui/SubjectIcon';
+import { SUBJECT_IDS } from '@/lib/curriculum/types';
+import { SUBJECT_TITLES } from '@/lib/curriculum';
+import { subjectTint, subjectWash } from '@/lib/subject-tint';
+import './landing.css';
 
 const MOMENTS = [
   { say: 'Nebula teaches', board: '4 + 3 = ?', note: 'She speaks and draws, one small step at a time.' },
   { say: 'You ask why', board: 'Why?', note: 'Press the button. The board freezes on the spot.' },
   { say: 'She answers', board: 'Your question gets its own space beside the lesson.', note: 'Nothing is erased and nothing is lost.' },
   { say: 'The lesson goes on', board: '4 + 3 = 7', note: 'It carries on from the exact word you stopped at.' },
+];
+
+const WAYS = [
+  { title: 'Learn', href: '/dashboard', go: 'Start a lesson', tone: 'maths', icon: 'M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5C4.7 19 4 18.3 4 17.5v-12ZM20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5-.7 1.5-1.5v-12Z' },
+  { title: 'Lessons', href: '/curriculum', go: 'See every lesson', tone: 'evs', icon: 'M5 6h14M5 12h14M5 18h9' },
+  { title: 'Tests', href: '/test', go: 'Take a test', tone: 'english', icon: 'M9 4h6l1 2h3v14H5V6h3l1-2ZM9 13l2 2 4-4' },
+  { title: 'Written work', href: '/test/written', go: 'Check my work', tone: 'literacy', icon: 'M4 20l4-1L19 8l-3-3L5 16l-1 4ZM14 7l3 3' },
 ];
 
 const PROMISES = [
@@ -26,19 +38,57 @@ const Tick = () => (
 export default function Home() {
   return (
     <div className="lp">
-      <header className="lp-header">
-        <div className="lp-wrap flex items-center justify-between gap-3 py-2">
+      <header>
+      <div className="hm-id">
+        <div className="lp-wrap hm-id-row">
           <Logo />
-          <nav aria-label="Main" className="flex items-center gap-1">
-            <Link href="/about" className="nav-link">About</Link>
-            <Link href="/privacy" className="nav-link hidden md:inline-flex">Privacy</Link>
-            <Link href="/parent" className="nav-link hidden sm:inline-flex">Parent area</Link>
-            <Link href="/dashboard" className="btn btn-sun !min-h-11 whitespace-nowrap">Start learning</Link>
-          </nav>
+          <p className="hm-id-note"><strong>An AI teacher on a living chalkboard</strong>Pre-KG to Class 5</p>
+          <p className="hm-langs"><span lang="en">English</span><span aria-hidden="true">·</span><span lang="ta">தமிழ்</span><span aria-hidden="true">·</span><span lang="te">తెలుగు</span></p>
         </div>
+      </div>
+      <div className="hm-nav">
+        <div className="lp-wrap hm-nav-row">
+          <nav aria-label="Main" className="hm-nav-links">
+            <Link href="/" aria-current="page">Home</Link>
+            <Link href="/about">About</Link>
+            <Link href="/privacy" className="hm-opt">Privacy</Link>
+            <Link href="/parent" className="hm-opt">Parent area</Link>
+          </nav>
+          <Link href="/dashboard" className="btn btn-primary !min-h-11 whitespace-nowrap">Start learning</Link>
+        </div>
+      </div>
       </header>
 
       <main id="main">
+        <section aria-label="Ways to learn" className="hm-ways">
+          <div className="lp-wrap hm-ways-grid">
+            {WAYS.map((w) => (
+              <Link key={w.title} href={w.href} className="hm-way">
+                <span className="hm-way-top">
+                  <span className="hm-icon" style={{ background: subjectWash(w.tone), color: subjectTint(w.tone) }}><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={w.icon} /></svg></span>
+                  <h2>{w.title}</h2>
+                </span>
+                <span className="hm-way-go">{w.go}<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="subjects" className="lp-wrap hm-subjects">
+          <h2 id="subjects">Browse by Subject</h2>
+          <ul className="hm-tiles">
+            {SUBJECT_IDS.map((id) => (
+              <li key={id}>
+                <Link href={`/curriculum?subject=${id}`} className="hm-tile">
+                  <span className="hm-icon" style={{ background: subjectWash(id), color: subjectTint(id) }}><SubjectIcon id={id} className="h-12 w-12" /></span>
+                  {SUBJECT_TITLES[id]}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hm-more"><Link href="/curriculum" className="btn btn-primary btn-big">See all lessons</Link></div>
+        </section>
+
         {/* The first screen is the board itself: the promise in chalk, and the real lesson beside it. */}
         <div className="lp-hero on-board">
           <section aria-labelledby="hero" className="lp-wrap grid items-center gap-12 pt-12 pb-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14 lg:pt-20 lg:pb-20">

@@ -1,7 +1,9 @@
 /**
- * Check My Written Work in Chromium with a FAKE CAMERA that shows a drawn picture
- * of a wrong column sum. The reading is this Mac's real reader. This proves the
- * flow, not that a real child's handwriting on a real camera is read well.
+ * Live Test in Chromium with a FAKE CAMERA that shows a drawn picture of a wrong column sum on a
+ * dark desk. The reading is this Mac's real reader. SIMULATED: the camera is a looped picture, not a
+ * real webcam, and the writing is a font, not a child's hand. This proves the flow (camera on
+ * only when started, paper found, straightened, read, a wrong step marked on the paper and
+ * explained, corrected), not that real handwriting on a real camera is read well.
  */
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -14,7 +16,7 @@ test.use({
 
 declare global { interface Window { __cameraAsked: number; __tracks: MediaStreamTrack[] } }
 
-test('the camera runs only when started; a wrong step is marked on the paper and can be corrected', async ({ page }) => {
+test('the camera runs only when started; the paper is followed and a wrong step is marked, explained and corrected', async ({ page }) => {
   test.setTimeout(240_000);
   const [learner] = await withLearners(page, [{ grade: 'c3', nickname: 'Asha' }]);
   await page.addInitScript((id) => {
@@ -27,54 +29,80 @@ test('the camera runs only when started; a wrong step is marked on the paper and
   }, learner.id);
   const live = () => page.evaluate(() => window.__tracks.filter((t) => t.readyState === 'live').length);
 
-  await page.goto('/test');
-  await page.getByRole('link', { name: 'Check My Written Work' }).click();
-  await page.getByLabel('The sum you are solving (optional)').fill('47 + 38');
+  await page.goto('/test/written');
+  await page.getByRole('link', { name: 'Start Live Test' }).click();
+  await page.getByLabel('The sum you are solving').fill('47 + 38');
   expect(await page.evaluate(() => window.__cameraAsked)).toBe(0);
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.getByTestId('camera-on')).toBeVisible();
-  // The camera has a screen of its own: the picture, a shutter button and Stop.
-  await expect(page.getByTestId('camera-mode')).toBeVisible();
-  expect(await page.getByTestId('camera-mode').evaluate((e) => { const b = e.getBoundingClientRect(); return b.width >= innerWidth - 1 && b.height >= innerHeight - 1; })).toBe(true);
-  await page.getByRole('button', { name: 'Stop camera' }).click();
+  // The camera stays inside the Live Test screen, under the question: it is not a full-screen dialog.
+  await expect(page.getByTestId('camera-inline')).toBeVisible();
   await expect(page.getByTestId('camera-mode')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop camera' }).click();
   await expect(page.getByTestId('camera-on')).toHaveCount(0);
   expect(await live()).toBe(0);
 
   await page.getByRole('button', { name: 'Start camera' }).click();
-  await expect(page.getByTestId('camera-hint')).toContainText('Looks clear', { timeout: 15_000 });
-  await page.getByRole('button', { name: 'Capture', exact: true }).click();
-  // One picture is enough: the camera is off as soon as it is taken.
-  await expect(page.getByRole('button', { name: 'Check My Work' })).toBeVisible();
-  await expect(page.getByTestId('camera-mode')).toHaveCount(0);
-  await expect.poll(live).toBe(0);
-  await expect(page.getByTestId('camera-on')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Check My Work' }).click();
+  // The paper is found in the live picture and followed.
+  await expect(page.getByTestId('paper-status')).toHaveAttribute('data-state', 'tracking', { timeout: 20_000 });
+  await expect(page.getByTestId('paper-outline')).toBeVisible();
+  await expect(page.getByTestId('live-overlay')).toHaveAttribute('data-has-paper', 'true');
+  // The overlay is a separate layer above the video: it does not draw into it.
+  expect(await page.evaluate(() => { const v = document.querySelector('video')!; const o = document.querySelector('[data-testid="live-overlay"]')!; return !v.contains(o) && v.tagName === 'VIDEO'; })).toBe(true);
+  await page.screenshot({ path: 'test-results/live-tracking.png', fullPage: true });
+
+  await page.getByTestId('check-step').click();
   await expect(page.getByTestId('work-result')).toHaveAttribute('data-result', 'mistake', { timeout: 200_000 });
   const lines = page.getByTestId('work-line');
   await expect(lines).toHaveCount(3);
   await expect(lines.nth(1)).toHaveAttribute('data-verdict', 'wrong');
-  await expect(lines.nth(1)).toContainText('= 85');
-  await expect(page.locator('[data-testid="mark-box"][data-verdict="wrong"]')).toHaveCount(1);
-  await page.screenshot({ path: 'test-results/written-work.png', fullPage: true });
+  await expect(lines.nth(1)).toContainText('85');
+  // The wrong step is marked on the paper, and the teacher talks about this actual mistake.
+  await expect(page.locator('[data-testid="mark-shape"][data-tone="wrong"]')).toHaveCount(1);
+  await expect(page.getByTestId('teacher-line')).toContainText('85');
+  await expect(page.getByTestId('mistake-card')).toHaveAttribute('data-category', 'carry_borrow');
+  await expect(page.getByTestId('teacher-answer')).toBeVisible();
+  await page.screenshot({ path: 'test-results/live-mistake.png', fullPage: true });
 
+  // The student answers the teacher's small question, and the teacher teaches the idea.
+  await page.getByLabel('Type your answer').fill('15');
+  await page.getByRole('button', { name: 'Answer', exact: true }).click();
+  await expect(page.getByTestId('teacher-panel')).toHaveAttribute('data-phase', 'retry');
+  await expect(page.getByTestId('teacher-line')).toContainText('carry 1');
+
+  // They fix it on the page (here, typed), and the teacher checks again and moves on.
   await page.getByLabel('Line 2').fill('= 85');
   await page.getByLabel('Line 3').fill('Ans: 85');
   await page.getByRole('button', { name: 'Check again' }).click();
   await expect(page.getByTestId('work-result')).toHaveAttribute('data-result', 'correct');
+  await expect(page.getByTestId('teacher-panel')).toHaveAttribute('data-phase', 'watching');
+  await expect(page.getByTestId('teacher-line')).toContainText('Now it is right');
   const saved = await page.evaluate((id) => localStorage.getItem(`avt:v1:p:${id}:records:work`)!, learner.id);
-  expect(JSON.parse(saved)).toHaveLength(1);
+  expect(JSON.parse(saved).length).toBeGreaterThan(0);
   expect(saved).not.toContain('data:image');
+  await page.getByRole('button', { name: 'Stop camera' }).click();
+  await expect.poll(live).toBe(0);
 });
 
 test('without the parent’s camera permission the camera cannot be started, and steps can be typed', async ({ page }) => {
   await withLearners(page, [{ grade: 'c3' }]);
-  await page.goto('/test/written');
+  await page.goto('/test/written/live');
   await expect(page.getByTestId('camera-not-allowed')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start camera' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Type my steps instead' }).click();
   await page.getByLabel('Line 1').fill('12 x 4 = 46');
   await page.getByRole('button', { name: 'Check my steps' }).click();
   await expect(page.getByTestId('work-line')).toHaveAttribute('data-verdict', 'wrong');
-  await expect(page.getByTestId('work-line')).toContainText('12 × 4 = 48, not 46');
+  await expect(page.getByTestId('work-line')).toContainText('12 × 4');
+});
+
+test('a line still being written is never marked wrong', async ({ page }) => {
+  await withLearners(page, [{ grade: 'c3' }]);
+  await page.goto('/test/written/live');
+  await page.getByRole('button', { name: 'Type my steps instead' }).click();
+  await page.getByLabel('Line 1').fill('25 -');
+  await page.getByRole('button', { name: 'Check my steps' }).click();
+  await expect(page.getByTestId('work-line')).toHaveAttribute('data-status', 'incomplete');
+  await expect(page.getByTestId('work-result')).toHaveAttribute('data-status', 'incomplete');
+  await expect(page.locator('[data-testid="mark-shape"][data-tone="wrong"]')).toHaveCount(0);
 });

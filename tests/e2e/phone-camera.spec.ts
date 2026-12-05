@@ -19,7 +19,7 @@ async function computer(page: Page) {
     const profiles = JSON.parse(localStorage.getItem('avt:v1:profiles')!) as { id: string; camera?: boolean }[];
     localStorage.setItem('avt:v1:profiles', JSON.stringify(profiles.map((p) => (p.id === id ? { ...p, camera: true } : p))));
   }, learner.id);
-  await page.goto('/test/written');
+  await page.goto('/test/written/live');
 }
 
 async function qrLink(page: Page) {
@@ -81,13 +81,13 @@ test('a phone pairs by QR, its live picture can be chosen, captured, and is swit
   await expect(page.getByTestId('camera-on')).toHaveAttribute('data-source', 'phone');
 
   await expect.poll(async () => (await playing()).w).toBeGreaterThan(100);
-  // The picture taken from the phone goes through the same checking steps.
-  await page.getByRole('button', { name: 'Capture', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Check My Work' })).toBeVisible();
-  await page.getByRole('button', { name: 'Check My Work' }).click();
-  await expect(page.getByTestId('work-result')).toHaveAttribute('data-result', 'mistake', { timeout: 100_000 });
-  // The phone stays connected for the next picture.
-  await page.getByRole('button', { name: 'Take another picture' }).click();
+  // The phone's picture is followed exactly like this computer's camera: the paper is found and outlined.
+  await expect(page.getByTestId('paper-status')).toHaveAttribute('data-state', 'tracking', { timeout: 30_000 });
+  // (Reading the page is covered by camera.spec.ts; it is not repeated here, so the two do not compete for this Mac's reader.)
+  await expect(page.getByTestId('paper-outline')).toBeVisible();
+  await expect(page.getByTestId('live-overlay')).toHaveAttribute('data-has-paper', 'true');
+  // Stopping the camera leaves the phone connected.
+  await page.getByRole('button', { name: 'Stop camera' }).click();
   await expect(page.getByTestId('phone-connected')).toBeVisible();
   await expect(page.getByTestId('camera-select').getByRole('radio', { name: /^Phone Camera/ })).toBeEnabled();
 
