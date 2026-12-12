@@ -74,7 +74,7 @@ export function useLiveTracking(video: HTMLVideoElement | null, onSettled: () =>
       if (snap.state === 'tracking' && m) {
         const h = Math.max(32, Math.round(INK_W / asp));
         const page = toGrey(warpToPage(image.data, canvas.width, canvas.height, m, INK_W, h));
-        const result = watcher.current.push(inkMap(page), performance.now(), snap.steady);
+        const result = watcher.current.push(inkMap(page), performance.now(), snap.steady, INK_W);
         setWriting(result.phase);
         if (result.analyse) settled.current();
       } else setWriting('idle');

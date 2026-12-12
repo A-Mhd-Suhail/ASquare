@@ -10,6 +10,7 @@ import { asClass } from '@/lib/grades';
 import { evaluateWithKey, evaluateWork } from '@/lib/handwriting/evaluate';
 import { AnalysisJobs } from '@/lib/handwriting/jobs';
 import { PHASE_WORDS } from '@/lib/handwriting/paper';
+import { pickRows } from '@/lib/handwriting/rows';
 import { ReadLines, type Evaluation } from '@/lib/handwriting/schema';
 import { type RawLine } from '@/lib/handwriting/steps';
 import { useLiveTracking } from '@/lib/handwriting/useLiveTracking';
@@ -66,6 +67,8 @@ export function LiveTest({ profile }: { profile: Profile }) {
   const forced = useRef(false);
   const aiReader = useRef(false);
   const lastAI = useRef(0);
+  /** How many AI readings in a row have found the same words. */
+  const sameRead = useRef({ text: '', times: 0 });
   const analyseRef = useRef<(force: boolean) => void>(() => undefined);
   const again = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (again.current) clearTimeout(again.current); }, []);
@@ -119,7 +122,11 @@ export function LiveTest({ profile }: { profile: Profile }) {
     jobs.current = new AnalysisJobs<Outcome>({
       onBusy: setChecking,
       onResult: (_v, out) => {
-        if (out.kind === 'read') { setProblem(''); ingestRef.current(out.lines, forced.current || out.reader === 'ai', out.reader); forced.current = false; trackRef.current?.markAnalysed(); }
+        if (out.kind === 'read') {
+          const text = out.lines.map((l) => l.text.replace(/\s+/g, '')).join('\n');
+          sameRead.current = { text, times: text === sameRead.current.text ? sameRead.current.times + 1 : 0 };
+          setProblem(''); ingestRef.current(out.lines, forced.current || out.reader === 'ai', out.reader); forced.current = false; trackRef.current?.markAnalysed();
+        }
         else if (out.kind === 'problem') setProblem(out.message);
       },
       onError: () => setProblem('The page could not be read. Check This Step again in a moment, or type your steps.'),
@@ -131,7 +138,8 @@ export function LiveTest({ profile }: { profile: Profile }) {
     if (!tracking || !jobs.current) return;
     if (!force && !tracking.snapshot.steady) return;
     if (!force && settings.current.useAI) {
-      const wait = lastAI.current + AI_GAP_MS - Date.now();
+      // A noisy picture can look new when nothing was written; do not spend the free allowance on it.
+      const wait = lastAI.current + Math.min(AI_GAP_MS * 2 ** sameRead.current.times, 60_000) - Date.now();
       if (wait > 0) {
         if (again.current) clearTimeout(again.current);
         again.current = setTimeout(() => analyseRef.current(false), wait);
@@ -161,9 +169,8 @@ export function LiveTest({ profile }: { profile: Profile }) {
       const parsed = ReadLines.safeParse(body);
       if (!parsed.success) return { kind: 'problem', message: 'The reader sent something unexpected, so nothing was marked.' };
       // A reader that gives only the words: the places are found on the page itself, when the lines match up one to one.
-      const rows = parsed.data.lines.some((l) => l.box) ? [] : shot.rows();
-      const placed = rows.length === parsed.data.lines.length;
-      return { kind: 'read', lines: parsed.data.lines.map((l, i) => ({ text: l.text, confidence: l.confidence, box: l.box ?? (placed ? rows[i] : undefined) })), reader: parsed.data.reader ?? 'device' };
+      const rows = parsed.data.lines.some((l) => l.box) ? [] : pickRows(shot.rows(), parsed.data.lines.length);
+      return { kind: 'read', lines: parsed.data.lines.map((l, i) => ({ text: l.text, confidence: l.confidence, box: l.box ?? rows[i] })), reader: parsed.data.reader ?? 'device' };
     };
     jobs.current.request(send);
   }, [profile.id]);
@@ -208,6 +215,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
     setEvaluation(null);
     setConfirmed([]);
     seen.current.clear();
+    sameRead.current = { text: '', times: 0 };
     if (again.current) clearTimeout(again.current);
     recordId.current = crypto.randomUUID();
     teacher.clear();
@@ -222,18 +230,19 @@ export function LiveTest({ profile }: { profile: Profile }) {
   const startTyping = () => { setTypedMode(true); setLines([{ text: '', confidence: 1, confirmed: true }]); };
   const phaseTone = snap.state === 'lost' ? 'lost' : snap.phase === 'moving' ? 'moving' : 'ok';
   const writing = tracking.writing;
-  const statusText = !video ? 'Camera is off' : checking ? 'Looking at your writing…' : writing === 'writing' ? 'I see you writing. I will wait.' : PHASE_WORDS[snap.phase];
+  const statusText = !video ? 'Camera is off' : checking ? 'Looking at your writing…' : confirmed.length ? 'Look at the line I marked.' : writing === 'writing' ? 'I see you writing. I will wait.' : PHASE_WORDS[snap.phase];
+  const room = Boolean(video);
   const asking = teacher.flow.phase === 'asking';
   const mistakeNow = evaluation?.mistakes.find((m) => confirmed.includes(m.id));
 
   return (
     <div className="space-y-4" data-testid="live-test">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3" inert={room}>
         <h1 className="text-3xl sm:text-4xl">Live Test</h1>
         <Link href="/test/written" className="btn btn-quiet">Back</Link>
       </div>
 
-      <section className="panel space-y-3" aria-labelledby="live-question">
+      <section className="panel space-y-3" aria-labelledby="live-question" inert={room}>
         <h2 id="live-question" className="text-lg font-bold">Your question</h2>
         {subject === 'maths' ? (
           <div className="flex flex-wrap items-end gap-3">
@@ -258,9 +267,14 @@ export function LiveTest({ profile }: { profile: Profile }) {
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section className="min-w-0 space-y-3" aria-label="Your paper">
-          {subject === 'maths' && <QuestionBoard question={question} evaluation={evaluation} confirmed={confirmed} mistakeHere={teacher.t.mistakeHere} shouldBe={teacher.t.shouldBe} onNew={newSum} />}
+      {/* While the camera is on, this fills the screen: the camera, and beside it the question and the teacher. */}
+      <div className={`live-stage${room ? ' live-room' : ''}`} data-testid="live-stage" data-room={room}>
+        {subject === 'maths' && (
+          <div className="live-board">
+            <QuestionBoard question={question} evaluation={evaluation} confirmed={confirmed} mistakeHere={teacher.t.mistakeHere} shouldBe={teacher.t.shouldBe} onNew={newSum} />
+          </div>
+        )}
+        <section className="live-camera" aria-label="Your paper">
           {!profile.camera ? (
             <p className="notice" data-testid="camera-not-allowed">The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then Children, and tick <strong>Camera</strong>. You can still type your steps.</p>
           ) : (
@@ -268,14 +282,13 @@ export function LiveTest({ profile }: { profile: Profile }) {
               stageOverlay={video ? <LiveOverlay video={video} matrix={tracking.matrix} quad={snap.quad} marks={marks} tone={phaseTone} upsideDown={flipped} dim={snap.state === 'lost'} /> : null}
               footer={<p className="status" data-testid="paper-status" data-phase={snap.phase} data-state={snap.state} data-writing={writing} data-tone={snap.state === 'lost' ? 'bad' : snap.state === 'tracking' ? 'ok' : 'wait'} role="status">{statusText}</p>} />
           )}
+        </section>
+        <aside className="live-side min-w-0 space-y-3">
           <div className="flex flex-wrap gap-3">
             <button type="button" className="btn btn-sun" data-testid="check-step" disabled={!video || checking || snap.state === 'searching'} onClick={() => analyse(true)}>{checking ? 'Looking…' : 'Check This Step'}</button>
             {!typedMode && <button type="button" className="btn btn-quiet" onClick={startTyping}>Type my steps instead</button>}
           </div>
           {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}</p>}
-        </section>
-
-        <aside className="min-w-0 space-y-3">
           <TeacherPanel teacher={teacher} asking={asking} onAnswer={(text) => teacher.apply({ type: 'answer', said: text })} onSkip={() => teacher.apply({ type: 'skip' })}>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={teacher.sound} onChange={(e) => teacher.setSound(e.target.checked)} /> Teacher talks</label>
@@ -288,9 +301,6 @@ export function LiveTest({ profile }: { profile: Profile }) {
               </div>
             )}
           </TeacherPanel>
-        </aside>
-      </div>
-
       {(lines.length > 0 || typedMode) && (
         <section className="panel space-y-3" aria-live="polite" data-testid="steps-panel">
           <h2 className="text-xl font-bold">{typedMode ? 'Your steps' : 'This is what I read'}</h2>
@@ -324,6 +334,8 @@ export function LiveTest({ profile }: { profile: Profile }) {
           </div>
         </section>
       )}
+        </aside>
+      </div>
     </div>
   );
 }

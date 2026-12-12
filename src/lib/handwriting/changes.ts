@@ -20,6 +20,23 @@ export function difference(a: Uint8Array, b: Uint8Array): { changed: number; tot
   return { changed, total };
 }
 
+/**
+ * Cells that really differ. A mark that has only shifted to the next cell (a hand-held camera, a
+ * ruled line on a wobbling page) is the same mark. With no width, cells are compared one by one.
+ */
+export function movedInk(a: Uint8Array, b: Uint8Array, width = 0): number {
+  const n = Math.min(a.length, b.length);
+  const height = width ? Math.floor(n / width) : 0;
+  const near = (other: Uint8Array, i: number) => {
+    const x = i % width, y = (i - x) / width;
+    for (let v = Math.max(0, y - 1); v <= Math.min(height - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(width - 1, x + 1); u++) if (other[v * width + u]) return true;
+    return false;
+  };
+  let changed = 0;
+  for (let i = 0; i < n; i++) if (a[i] !== b[i] && !(width && near(a[i] ? b : a, i))) changed++;
+  return changed;
+}
+
 export type WritePhase = 'idle' | 'writing' | 'settled';
 
 export interface WatcherOptions {
@@ -29,36 +46,40 @@ export interface WatcherOptions {
   minChange: number;
   /** Cells that differ between two frames in a row, below which the page counts as still. */
   stillCells: number;
+  /** Unread writing is looked at after this long even if the picture never becomes still. */
+  maxWaitMs?: number;
 }
-export const WATCH_DEFAULTS: WatcherOptions = { settleMs: 1600, minChange: 6, stillCells: 3 };
+export const WATCH_DEFAULTS: WatcherOptions = { settleMs: 1600, minChange: 6, stillCells: 3, maxWaitMs: 7000 };
 
-export interface WatchResult { phase: WritePhase; /** True once, when a changed page has settled and is ready to be analysed. */ analyse: boolean }
+export interface WatchResult { phase: WritePhase; /** True once, when a changed page is ready to be analysed. */ analyse: boolean }
 
 export class WritingWatcher {
   private previous: Uint8Array | null = null;
   private analysed: Uint8Array | null = null;
   private lastMotion = 0;
+  private unreadSince: number | null = null;
   private dirty = false;
   constructor(private readonly options: WatcherOptions = WATCH_DEFAULTS) {}
 
   /** "steady" is false while the paper itself is moving, which is not writing. */
-  push(ink: Uint8Array, now: number, steady = true): WatchResult {
+  push(ink: Uint8Array, now: number, steady = true, width = 0): WatchResult {
     const prev = this.previous;
     this.previous = ink;
-    if (!prev || prev.length !== ink.length) { this.lastMotion = now; this.analysed = null; return { phase: 'writing', analyse: false }; }
-    const frame = difference(prev, ink).changed;
-    if (!steady || frame > this.options.stillCells) { this.lastMotion = now; this.dirty = true; return { phase: 'writing', analyse: false }; }
-    if (now - this.lastMotion < this.options.settleMs) return { phase: this.dirty ? 'writing' : 'idle', analyse: false };
-    const base = this.analysed;
-    const inkCells = ink.reduce((a, b) => a + b, 0);
-    const delta = base ? difference(base, ink).changed : inkCells;
-    if (delta >= this.options.minChange) { this.analysed = ink; this.dirty = false; return { phase: 'settled', analyse: true }; }
-    this.dirty = false;
-    return { phase: 'idle', analyse: false };
+    if (!prev || prev.length !== ink.length) { this.lastMotion = now; this.analysed = null; this.unreadSince = null; return { phase: 'writing', analyse: false }; }
+    const moving = !steady || movedInk(prev, ink, width) > this.options.stillCells;
+    if (moving) { this.lastMotion = now; this.dirty = true; }
+    const unread = this.analysed ? movedInk(this.analysed, ink, width) : ink.reduce((a, b) => a + b, 0);
+    if (unread < this.options.minChange) this.unreadSince = null;
+    else this.unreadSince ??= now;
+    const quiet = !moving && now - this.lastMotion >= this.options.settleMs;
+    const overdue = this.unreadSince !== null && now - this.unreadSince >= (this.options.maxWaitMs ?? Infinity);
+    if (steady && this.unreadSince !== null && (quiet || overdue)) { this.analysed = ink; this.unreadSince = null; this.dirty = false; return { phase: 'settled', analyse: true }; }
+    if (quiet) this.dirty = false;
+    return { phase: moving || this.dirty ? 'writing' : 'idle', analyse: false };
   }
 
   /** Forget what was analysed, so the next settled page is analysed again ("Check This Step"). */
   forget() { this.analysed = null; this.dirty = true; }
   /** The page was analysed now, by hand. */
-  markAnalysed() { this.analysed = this.previous; this.dirty = false; }
+  markAnalysed() { this.analysed = this.previous; this.unreadSince = null; this.dirty = false; }
 }

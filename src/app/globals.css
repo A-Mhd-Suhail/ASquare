@@ -545,6 +545,24 @@ details > summary { cursor: pointer; }
 .chalk-wrong { font-weight: 700; color: var(--chalk-pink); }
 .chalk-button { min-height: 2.75rem; padding: 0 0.9rem; border: 1px solid rgb(255 255 255 / 0.4); border-radius: 0.75rem; font-weight: 600; }
 .chalk-button:hover { background: rgb(255 255 255 / 0.1); }
+/* Live Test's stage. With the camera on it becomes a screen of its own: picture on the left, question and teacher on the right. */
+.live-stage { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'board' 'camera' 'side'; align-content: start; }
+.live-board { grid-area: board; min-width: 0; }
+.live-camera { grid-area: camera; min-width: 0; }
+.live-side { grid-area: side; }
+.live-room { position: fixed; inset: 0; z-index: 60; margin: 0 !important; overflow: auto; padding: 0.75rem; background: var(--paper); }
+.live-room .camera-inline-stage video { max-height: 60dvh; }
+.live-room .camera-inline-top [data-testid='desk-view-tip'], .live-room .camera-mode-top [data-testid='desk-view-tip'], .live-room .camera-mode-top .btn-tool { display: none; }
+@media (min-width: 1024px) {
+  .live-stage { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: 'camera board' 'camera side'; }
+  .live-room { grid-template-columns: minmax(0, 1.7fr) minmax(21rem, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+  .live-room .live-camera { display: flex; flex-direction: column; min-height: 0; }
+  .live-room .live-camera > div { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .live-room .camera-inline { flex: 1; min-height: 0; }
+  .live-room .camera-inline-stage { flex: 1; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .live-room .camera-inline-stage video { height: 100%; max-height: none; min-height: 0; }
+  .live-room .live-side { min-height: 0; overflow-y: auto; padding-right: 0.25rem; }
+}
 .paper-overlay { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .paper-view { position: relative; }
 .paper-view .paper-overlay { width: 100%; height: 100%; }
