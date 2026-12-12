@@ -49,8 +49,10 @@ export const FREE_TIER_ALLOWLIST: readonly AllowEntry[] = [
     resets: 'Not stated.', verified: CHECKED, source: 'https://console.groq.com/docs/rate-limits', note: 'Blocked: not shown to be free. Device voices speak instead.',
   },
   {
-    vendor: 'groq', feature: 'vision', models: [], cost: 'unknown', cap: 'unknown', quota: 'No vision model appears in the rate-limit table.',
-    resets: 'Not stated.', verified: CHECKED, source: 'https://console.groq.com/docs/rate-limits', note: 'Blocked: not shown to be free. Written-work photo checks stay off.',
+    vendor: 'groq', feature: 'vision', models: ['qwen/qwen3.8-27b'], cost: 'free-tier', cap: 'only-without-payment-method',
+    quota: 'The docs list 30 requests a minute, 1,000 a day, 8,000 tokens a minute and 200,000 a day, under the same Developer-plan label as the chat models. A picture counts as 2,048 input tokens.',
+    resets: 'Not stated. The app uses the retry-after time Groq sends.', verified: '2026-12-12', source: 'https://console.groq.com/docs/rate-limits',
+    note: 'Same account rule as Groq chat. Switched on only by GROQ_VISION_ENABLED, at the owner’s choice (12 December 2026).',
   },
   {
     vendor: 'gemini', feature: 'chat', models: [...FREE_TIER_MODELS], cost: 'free-tier', cap: 'stops-at-limit',

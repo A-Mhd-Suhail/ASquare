@@ -42,10 +42,14 @@ describe('the free-tier allowlist (unknown cost fails closed)', () => {
     expect(zeroBillingBlockers('groq', 'chat', 'some/brand-new-model', zero)[0]).toContain('not on the free-tier list');
   });
   it('blocks everything not shown to be free, even with every approval written down', () => {
-    for (const [vendor, feature, model] of [['groq', 'tts', 'canopylabs/orpheus-v1-english'], ['groq', 'vision', 'qwen/qwen3.8-27b'], ['gemini', 'stt', 'gemini-3.5-transcribe'], ['gemini', 'tts', 'gemini-3.8-flash-lite-tts'],
+    for (const [vendor, feature, model] of [['groq', 'tts', 'canopylabs/orpheus-v1-english'], ['groq', 'vision', 'some/other-vision-model'], ['gemini', 'stt', 'gemini-3.5-transcribe'], ['gemini', 'tts', 'gemini-3.8-flash-lite-tts'],
       ['anthropic', 'chat', 'claude-opus-5-5'], ['azure', 'stt', 'azure-speech-to-text'], ['azure', 'tts', 'azure-neural-voice']] as const) {
       expect(freeToUse(vendor, feature, model, zero), `${vendor} ${feature}`).toBe(false);
     }
+  });
+  it('allows the one photo reader Groq lists with free limits, and only that one', () => {
+    expect(freeToUse('groq', 'vision', 'qwen/qwen3.8-27b', zero)).toBe(true);
+    expect(freeToUse('groq', 'vision', 'meta-models/muse-spark-open', zero)).toBe(false);
   });
   it('treats promotional credits as spending unless allowed on purpose', () => {
     expect(freeToUse('sarvam', 'stt', 'saaras:v4', zero)).toBe(false);
@@ -75,11 +79,15 @@ describe('what the configuration will route to', () => {
     expect(config({ GROQ_CHAT_MODEL: 'some/unlisted-model' }).ai.provider).toBeNull();
     expect(config({ STT_PROVIDER: 'groq', GROQ_STT_MODEL: 'some/unlisted-stt' }).stt).toBeNull();
   });
-  it('switches off paid speech, Gemini speech, Azure, and the photo reader', () => {
+  it('switches off paid speech, Gemini speech and Azure', () => {
     expect(config({ TTS_PROVIDER: 'groq', GROQ_TTS_ENABLED: 'true' }).tts).toBeNull();
     expect(config({ STT_PROVIDER: 'gemini', GEMINI_API_KEY: 'g', GEMINI_CHILD_APP_APPROVED: 'true', GEMINI_CHILD_USE_PERMISSION: 'Google letter 123 dated 2027-02-01' }).stt).toBeNull();
     expect(config({ STT_PROVIDER: 'azure', AZURE_SPEECH_KEY: 'a', AZURE_SPEECH_ENDPOINT: 'https://x.example', AZURE_SPEECH_ENABLED: 'true' }).stt).toBeNull();
-    expect(config({ GROQ_VISION_ENABLED: 'true' }).vision).toBeNull();
+  });
+  it('reads photos only when switched on, with the listed model', () => {
+    expect(config().vision).toBeNull();
+    expect(config({ GROQ_VISION_ENABLED: 'true' }).vision?.model).toBe('qwen/qwen3.8-27b');
+    expect(config({ GROQ_VISION_ENABLED: 'true', GROQ_VISION_MODEL: 'some/other-vision-model' }).vision).toBeNull();
   });
   it('never switches to a paid backup, scenario 2 and 12: Claude stays off with every switch on', () => {
     const c = config({ AI_BACKUP_ENABLED: 'true', ANTHROPIC_API_KEY: 'k', ANTHROPIC_ENABLED: 'true' });

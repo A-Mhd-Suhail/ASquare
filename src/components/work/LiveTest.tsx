@@ -22,9 +22,12 @@ import { Camera } from './Camera';
 import { LiveOverlay } from './LiveOverlay';
 import type { Mark } from './MarkLayer';
 import { PhoneCameraConnect } from './PhoneCameraConnect';
+import { QuestionBoard } from './QuestionBoard';
 import { TeacherPanel } from './TeacherPanel';
 import { useWorkTeacher } from './useWorkTeacher';
 
+/** The free AI reader allows about three pictures a minute, so it is not asked on every pause. */
+const AI_GAP_MS = 20_000;
 const SUM = /^[\d\s+\-×÷/().]+= \?$/;
 const WORDS = { correct: 'Right', wrong: 'Check this', unreadable: 'Not clear', incomplete: 'Still writing', alternate: 'Right, another way', partial: 'So far', noted: 'Step' } as const;
 type Subject = 'maths' | 'other';
@@ -61,8 +64,14 @@ export function LiveTest({ profile }: { profile: Profile }) {
   const ingestRef = useRef<(lines: RawLine[], force: boolean, reader: WorkRecord['reader']) => void>(() => undefined);
   const jobs = useRef<AnalysisJobs<Outcome> | null>(null);
   const forced = useRef(false);
+  const aiReader = useRef(false);
+  const lastAI = useRef(0);
+  const analyseRef = useRef<(force: boolean) => void>(() => undefined);
+  const again = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (again.current) clearTimeout(again.current); }, []);
   const teacherRef = useRef(teacher);
   useEffect(() => { teacherRef.current = teacher; });
+  useEffect(() => { aiReader.current = Boolean(status?.vision); }, [status]);
 
   const evaluate = useCallback((raw: RawLine[], version: number, segment: boolean): Evaluation => {
     const s = settings.current;
@@ -79,13 +88,18 @@ export function LiveTest({ profile }: { profile: Profile }) {
     const keys = new Set(next.mistakes.map((m) => `${m.stepId}|${m.category}|${m.recognizedText.replace(/\s+/g, '')}`));
     for (const k of [...seen.current.keys()]) if (!keys.has(k)) seen.current.delete(k);
     const ready: string[] = [];
+    let unsure = false;
     next.mistakes.forEach((m, i) => {
       const k = [...keys][i];
       const count = (seen.current.get(k) ?? 0) + 1;
       seen.current.set(k, count);
       // Seen on two readings in a row, or the student asked for this check: then it is not a misread.
       if ((count >= 2 || force) && m.confidence >= 0.5) ready.push(m.id);
+      else if (count === 1 && m.confidence >= 0.5) unsure = true;
     });
+    // A student who stops writing after a slip causes no new reading, so look once more on our own.
+    if (again.current) clearTimeout(again.current);
+    if (unsure && reader !== 'typed') again.current = setTimeout(() => analyseRef.current(false), 1500);
     setConfirmed(ready);
     const t = teacherRef.current;
     t.apply({ type: 'evaluation', evaluation: next });
@@ -105,7 +119,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
     jobs.current = new AnalysisJobs<Outcome>({
       onBusy: setChecking,
       onResult: (_v, out) => {
-        if (out.kind === 'read') { setProblem(''); ingestRef.current(out.lines, forced.current, out.reader); forced.current = false; trackRef.current?.markAnalysed(); }
+        if (out.kind === 'read') { setProblem(''); ingestRef.current(out.lines, forced.current || out.reader === 'ai', out.reader); forced.current = false; trackRef.current?.markAnalysed(); }
         else if (out.kind === 'problem') setProblem(out.message);
       },
       onError: () => setProblem('The page could not be read. Check This Step again in a moment, or type your steps.'),
@@ -116,22 +130,45 @@ export function LiveTest({ profile }: { profile: Profile }) {
     const tracking = trackRef.current;
     if (!tracking || !jobs.current) return;
     if (!force && !tracking.snapshot.steady) return;
+    if (!force && settings.current.useAI) {
+      const wait = lastAI.current + AI_GAP_MS - Date.now();
+      if (wait > 0) {
+        if (again.current) clearTimeout(again.current);
+        again.current = setTimeout(() => analyseRef.current(false), wait);
+        return;
+      }
+    }
     if (force) forced.current = true;
-    jobs.current.request(async (): Promise<Outcome> => {
+    const send = async (): Promise<Outcome> => {
       const shot = await tracking.capture();
       if (!shot) return { kind: 'nopaper' };
       const form = new FormData();
       form.append('image', shot.blob, 'page.jpg');
       form.append('studentRef', profile.id);
-      if (settings.current.useAI) form.append('ai', '1');
+      if (settings.current.useAI) { form.append('ai', '1'); lastAI.current = Date.now(); }
       const response = await fetch('/api/work', { method: 'POST', body: form, headers: await authHeaders() });
       const body = (await response.json().catch(() => null)) as unknown;
-      if (!response.ok) return { kind: 'problem', message: (body as { error?: string } | null)?.error ?? 'The page could not be read.' };
+      if (!response.ok) {
+        const failed = body as { error?: string; code?: string } | null;
+        // This server has no reader of its own (not a Mac): use the AI reader, if it is switched on. The parent's permission is still checked there.
+        if (failed?.code === 'reader_unavailable' && aiReader.current && !settings.current.useAI) {
+          settings.current.useAI = true;
+          setUseAI(true);
+          return send();
+        }
+        return { kind: 'problem', message: failed?.error ?? 'The page could not be read.' };
+      }
       const parsed = ReadLines.safeParse(body);
       if (!parsed.success) return { kind: 'problem', message: 'The reader sent something unexpected, so nothing was marked.' };
-      return { kind: 'read', lines: parsed.data.lines.map((l) => ({ text: l.text, confidence: l.confidence, box: l.box })), reader: parsed.data.reader ?? 'device' };
-    });
+      // A reader that gives only the words: the places are found on the page itself, when the lines match up one to one.
+      const rows = parsed.data.lines.some((l) => l.box) ? [] : shot.rows();
+      const placed = rows.length === parsed.data.lines.length;
+      return { kind: 'read', lines: parsed.data.lines.map((l, i) => ({ text: l.text, confidence: l.confidence, box: l.box ?? (placed ? rows[i] : undefined) })), reader: parsed.data.reader ?? 'device' };
+    };
+    jobs.current.request(send);
   }, [profile.id]);
+
+  useEffect(() => { analyseRef.current = analyse; });
 
   const tracking = useLiveTracking(video, useCallback(() => analyse(false), [analyse]), flipped);
   useEffect(() => { trackRef.current = tracking; });
@@ -151,19 +188,35 @@ export function LiveTest({ profile }: { profile: Profile }) {
     for (const s of evaluation.steps) {
       if (!s.bbox) continue;
       const m = evaluation.mistakes.find((x) => x.stepId === s.id && confirmed.includes(x.id));
-      if (m) out.push({ id: m.id, box: s.bbox, tone: 'wrong', shapes: teacher.focus?.id === m.id ? ['circle', 'rectangle', 'underline', 'arrow', 'label'] : ['rectangle', 'underline', 'label'], label: 'Check this', target: teacher.focus?.id === m.id });
+      if (m) out.push({ id: m.id, box: s.bbox, tone: 'wrong', shapes: teacher.focus?.id === m.id ? ['circle', 'rectangle', 'underline', 'arrow', 'label'] : ['circle', 'underline', 'label'], label: SAY[langOf(teacher.language)].mistakeHere, fix: m.correction, target: teacher.focus?.id === m.id });
       else if (s.status === 'correct' || s.status === 'alternate') out.push({ id: s.id, box: s.bbox, tone: 'ok', shapes: ['underline'] });
       else if (s.status === 'unreadable') out.push({ id: s.id, box: s.bbox, tone: 'unclear', shapes: ['rectangle'] });
     }
     return out;
-  }, [evaluation, confirmed, teacher.focus]);
+  }, [evaluation, confirmed, teacher.focus, teacher.language]);
 
   function newSum() {
     for (let i = 0; i < 20; i++) {
       const found = builtinMathsPaper(asClass(profile.grade), teacher.language).questions.find((q) => SUM.test(q.prompt));
-      if (found) { setQuestion(found.prompt.replace(/ = \?$/, '')); return; }
+      if (found) { changeQuestion(found.prompt.replace(/ = \?$/, '')); return; }
     }
   }
+  /** A new question starts a clean page: the old marks and the teacher's old words go. */
+  function changeQuestion(next: string) {
+    setQuestion(next);
+    setLines(typedMode ? [{ text: '', confidence: 1, confirmed: true }] : []);
+    setEvaluation(null);
+    setConfirmed([]);
+    seen.current.clear();
+    if (again.current) clearTimeout(again.current);
+    recordId.current = crypto.randomUUID();
+    teacher.clear();
+  }
+  // The camera has just come on with nothing to solve: put a question on the board.
+  useEffect(() => {
+    if (video && settings.current.subject === 'maths' && !settings.current.question) newSum();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the camera turns on.
+  }, [video]);
   const edit = (i: number, text: string) => setLines((all) => all.map((l, j) => (j === i ? { ...l, text, confirmed: true, confidence: 1 } : l)));
   const typedCheck = (raw: RawLine[]) => ingest(raw, true, 'typed');
   const startTyping = () => { setTypedMode(true); setLines([{ text: '', confidence: 1, confirmed: true }]); };
@@ -207,10 +260,11 @@ export function LiveTest({ profile }: { profile: Profile }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section className="min-w-0 space-y-3" aria-label="Your paper">
+          {subject === 'maths' && <QuestionBoard question={question} evaluation={evaluation} confirmed={confirmed} mistakeHere={teacher.t.mistakeHere} shouldBe={teacher.t.shouldBe} onNew={newSum} />}
           {!profile.camera ? (
             <p className="notice" data-testid="camera-not-allowed">The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then Children, and tick <strong>Camera</strong>. You can still type your steps.</p>
           ) : (
-            <Camera inline onVideo={setVideo} onFlip={setFlipped} phoneStream={phone.stream} phoneConnect={<PhoneCameraConnect phone={phone} />}
+            <Camera inline onVideo={setVideo} onFlip={setFlipped} phoneStream={phone.stream} phoneConnect={(show) => <PhoneCameraConnect phone={phone} onDone={show} />}
               stageOverlay={video ? <LiveOverlay video={video} matrix={tracking.matrix} quad={snap.quad} marks={marks} tone={phaseTone} upsideDown={flipped} dim={snap.state === 'lost'} /> : null}
               footer={<p className="status" data-testid="paper-status" data-phase={snap.phase} data-state={snap.state} data-writing={writing} data-tone={snap.state === 'lost' ? 'bad' : snap.state === 'tracking' ? 'ok' : 'wait'} role="status">{statusText}</p>} />
           )}

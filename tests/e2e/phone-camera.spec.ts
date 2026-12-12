@@ -66,9 +66,9 @@ test('a phone pairs by QR, its live picture can be chosen, captured, and is swit
   await expect(select.getByRole('radio', { name: /^MacBook Camera/ })).toHaveCount(1);
   await expect(select.getByRole('radio', { name: /Desk View/ })).toBeDisabled();
   await expect(select.getByRole('radio', { name: /^Phone Camera/ })).toBeEnabled();
-  await select.getByRole('radio', { name: /^Phone Camera/ }).click();
-  await page.getByRole('button', { name: 'Start camera' }).click();
+  // The phone's picture is already showing, with a question on the board, without another press here.
   await expect(page.getByTestId('camera-on')).toHaveAttribute('data-source', 'phone');
+  await expect(page.getByTestId('board-question')).toContainText('= ?');
   const playing = () => page.locator('video[aria-label="Live camera picture"]').evaluate((v: HTMLVideoElement) => ({ w: v.videoWidth, tracks: (v.srcObject as MediaStream | null)?.getVideoTracks().map((t) => t.readyState) }));
   await expect.poll(playing).toMatchObject({ tracks: ['live'] });
   await expect.poll(async () => (await playing()).w).toBeGreaterThan(100);

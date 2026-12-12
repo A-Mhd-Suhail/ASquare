@@ -31,13 +31,16 @@ test('the camera runs only when started; the paper is followed and a wrong step 
 
   await page.goto('/test/written');
   await page.getByRole('link', { name: 'Start Live Test' }).click();
-  await page.getByLabel('The sum you are solving').fill('47 + 38');
   expect(await page.evaluate(() => window.__cameraAsked)).toBe(0);
   await page.getByRole('button', { name: 'Start camera' }).click();
   await expect(page.getByTestId('camera-on')).toBeVisible();
   // The camera stays inside the Live Test screen, under the question: it is not a full-screen dialog.
   await expect(page.getByTestId('camera-inline')).toBeVisible();
   await expect(page.getByTestId('camera-mode')).toHaveCount(0);
+  // With no sum chosen, the camera coming on puts one on the board.
+  await expect(page.getByTestId('board-question')).toContainText('= ?');
+  await page.getByLabel('The sum you are solving').fill('47 + 38');
+  await expect(page.getByTestId('board-question')).toHaveText('47 + 38 = ?');
   await page.getByRole('button', { name: 'Stop camera' }).click();
   await expect(page.getByTestId('camera-on')).toHaveCount(0);
   expect(await live()).toBe(0);
@@ -62,6 +65,15 @@ test('the camera runs only when started; the paper is followed and a wrong step 
   await expect(page.getByTestId('teacher-line')).toContainText('85');
   await expect(page.getByTestId('mistake-card')).toHaveAttribute('data-category', 'carry_borrow');
   await expect(page.getByTestId('teacher-answer')).toBeVisible();
+  // The board shows the working, with the wrong line ringed and named.
+  await expect(page.getByTestId('board-line')).toHaveCount(3);
+  await expect(page.locator('[data-testid="board-line"][data-verdict="wrong"]')).toContainText('= 75');
+  await expect(page.getByTestId('board-mistake')).toHaveText('You made a mistake here');
+  // The right version is shown on the board and on the paper, and said aloud.
+  await expect(page.getByTestId('board-fix')).toContainText('85');
+  await expect(page.getByTestId('mark-fix')).toContainText('85');
+  await expect(page.getByTestId('teacher-line')).toContainText('It should be');
+  await expect(page.getByTestId('teacher-line')).toContainText('You made a mistake here');
   await page.screenshot({ path: 'test-results/live-mistake.png', fullPage: true });
 
   // The student answers the teacher's small question, and the teacher teaches the idea.
@@ -77,11 +89,36 @@ test('the camera runs only when started; the paper is followed and a wrong step 
   await expect(page.getByTestId('work-result')).toHaveAttribute('data-result', 'correct');
   await expect(page.getByTestId('teacher-panel')).toHaveAttribute('data-phase', 'watching');
   await expect(page.getByTestId('teacher-line')).toContainText('Now it is right');
+  await expect(page.getByTestId('board-mistake')).toHaveCount(0);
   const saved = await page.evaluate((id) => localStorage.getItem(`avt:v1:p:${id}:records:work`)!, learner.id);
   expect(JSON.parse(saved).length).toBeGreaterThan(0);
   expect(saved).not.toContain('data:image');
   await page.getByRole('button', { name: 'Stop camera' }).click();
   await expect.poll(live).toBe(0);
+});
+
+test('a reader that gives only the words still gets the wrong line ringed on the paper', async ({ page }) => {
+  // A STAND-IN for the AI reader of a server that is not a Mac: it returns the three lines and no places. Nothing is sent to any AI.
+  await page.route('**/api/work', (route) => route.fulfill({ json: { reader: 'ai', lines: ['47 + 38', '= 75', 'Ans: 75'].map((text) => ({ text, confidence: 0.9 })) } }));
+  const [learner] = await withLearners(page, [{ grade: 'c3' }]);
+  await page.addInitScript((id) => {
+    const profiles = JSON.parse(localStorage.getItem('avt:v1:profiles')!) as { id: string; camera?: boolean }[];
+    localStorage.setItem('avt:v1:profiles', JSON.stringify(profiles.map((p) => (p.id === id ? { ...p, camera: true } : p))));
+  }, learner.id);
+  await page.goto('/test/written/live');
+  await page.getByLabel('The sum you are solving').fill('47 + 38');
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  // No button is pressed: the page is read when the writing is still, and one AI reading is enough.
+  await expect(page.locator('[data-testid="mark-shape"][data-tone="wrong"]')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByTestId('mark-fix')).toContainText('= 85');
+  await expect(page.getByTestId('board-mistake')).toBeVisible();
+  // The ring is on the middle line of the three written ones, inside the paper.
+  const paper = (await page.getByTestId('paper-outline').boundingBox())!;
+  const ring = (await page.getByTestId('mark-target').boundingBox())!;
+  const middle = (ring.y + ring.height / 2 - paper.y) / paper.height;
+  expect(middle).toBeGreaterThan(0.2);
+  expect(middle).toBeLessThan(0.42);
+  await page.screenshot({ path: 'test-results/live-mistake-words-only.png', fullPage: true });
 });
 
 test('without the parent’s camera permission the camera cannot be started, and steps can be typed', async ({ page }) => {

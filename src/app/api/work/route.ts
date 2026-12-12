@@ -74,6 +74,7 @@ async function handlePOST(request: Request) {
     if (!(error instanceof AIError)) throw error;
     console.error(`AI reader failed (${error.kind}): ${error.message}`);
     if (local) return json({ lines, paper, reader: 'device', note: 'The AI reader did not answer, so this was read on this computer.' });
+    if (error.kind === 'rate_limited') return json({ error: 'The free reader has had enough for this minute. Wait a little, then press Check This Step.', code: 'rate_limited' }, 429);
     return json({ error: 'The picture could not be read. Please try again.', code: 'ai_unavailable' }, 502);
   } finally {
     await ledger.recordProvider({ inputTokens: used.inputTokens, outputTokens: used.outputTokens });

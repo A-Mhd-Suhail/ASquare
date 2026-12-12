@@ -30,7 +30,7 @@ export function step(state: FlowState, event: FlowEvent, language: LanguageId | 
       return { state: { ...state, phase: 'asking', mistake: m, tries: 0 }, say: `${s.notYet} ${m.explanation} ${m.question.prompt}`, focus: m };
     }
     if (state.phase !== 'watching') return { state };
-    return { state: { ...state, phase: 'asking', mistake: m, tries: 0 }, say: `${s.notice(Number(/s(\d+)$/.exec(m.stepId)?.[1] ?? 1))} ${m.explanation} ${m.question.prompt}`, focus: m };
+    return { state: { ...state, phase: 'asking', mistake: m, tries: 0 }, say: `${s.notice(Number(/s(\d+)$/.exec(m.stepId)?.[1] ?? 1))} ${m.correction ? `${s.instead(m.recognizedText.trim(), m.correction)} ` : ''}${m.explanation} ${m.question.prompt}`, focus: m };
   }
   if (state.phase === 'asking' && state.mistake) {
     const m = state.mistake;

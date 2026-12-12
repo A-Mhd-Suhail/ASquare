@@ -133,22 +133,22 @@ export function methodText(lang: Lang, category: MistakeCategory, c: Ctx): strin
 /** The teacher's lines while helping. */
 export const SAY: Record<Lang, {
   notice(line: number): string; ask(prompt: string): string; right: string; notYet: string; letRetry: string; resolved: string; keepGoing: string;
-  wait: string; typeHere: string; speak: string; lost: string;
+  wait: string; typeHere: string; speak: string; lost: string; mistakeHere: string; instead(wrote: string, right: string): string; shouldBe: string;
 }> = {
   en: {
-    notice: (n) => `Let me look at line ${n}.`, ask: (p) => p, right: 'Yes, that is right!', notYet: 'Not quite. Try once more.',
+    notice: (n) => `You made a mistake here, on line ${n}.`, ask: (p) => p, right: 'Yes, that is right!', notYet: 'Not quite. Try once more.',
     letRetry: 'Now fix it on your paper. I will watch.', resolved: 'Now it is right. Well done!', keepGoing: 'Keep going with the next step.',
-    wait: 'Take your time. I will wait.', typeHere: 'Type your answer', speak: 'Say your answer', lost: 'I lost your paper. Show it to me again.',
+    wait: 'Take your time. I will wait.', typeHere: 'Type your answer', speak: 'Say your answer', lost: 'I lost your paper. Show it to me again.', mistakeHere: 'You made a mistake here', instead: (w, r) => `It is not “${w}”. It should be “${r}”.`, shouldBe: 'It should be',
   },
   ta: {
-    notice: (n) => `வரி ${n} ஐப் பார்க்கிறேன்.`, ask: (p) => p, right: 'ஆம், சரி!', notYet: 'இன்னும் இல்லை. மீண்டும் முயலுங்கள்.',
+    notice: (n) => `வரி ${n} இல் தவறு செய்துள்ளீர்கள்.`, ask: (p) => p, right: 'ஆம், சரி!', notYet: 'இன்னும் இல்லை. மீண்டும் முயலுங்கள்.',
     letRetry: 'இப்போது உங்கள் தாளில் திருத்துங்கள். நான் பார்க்கிறேன்.', resolved: 'இப்போது சரி. நன்று!', keepGoing: 'அடுத்த படியைத் தொடருங்கள்.',
-    wait: 'நிதானமாக செய்யுங்கள். நான் காத்திருக்கிறேன்.', typeHere: 'உங்கள் விடையை எழுதுங்கள்', speak: 'உங்கள் விடையைச் சொல்லுங்கள்', lost: 'தாள் தெரியவில்லை. மீண்டும் காட்டுங்கள்.',
+    wait: 'நிதானமாக செய்யுங்கள். நான் காத்திருக்கிறேன்.', typeHere: 'உங்கள் விடையை எழுதுங்கள்', speak: 'உங்கள் விடையைச் சொல்லுங்கள்', lost: 'தாள் தெரியவில்லை. மீண்டும் காட்டுங்கள்.', mistakeHere: 'இங்கே தவறு செய்துள்ளீர்கள்', instead: (w, r) => `“${w}” இப்படி வராது. “${r}” இப்படி வரணும்.`, shouldBe: 'இப்படி வரணும்',
   },
   te: {
-    notice: (n) => `${n}వ వరుసను చూస్తున్నాను.`, ask: (p) => p, right: 'అవును, సరైనది!', notYet: 'ఇంకా కాదు. మళ్ళీ ప్రయత్నించండి.',
+    notice: (n) => `${n}వ వరుసలో తప్పు చేశారు.`, ask: (p) => p, right: 'అవును, సరైనది!', notYet: 'ఇంకా కాదు. మళ్ళీ ప్రయత్నించండి.',
     letRetry: 'ఇప్పుడు మీ కాగితంపై సరిచేయండి. నేను చూస్తాను.', resolved: 'ఇప్పుడు సరైనది. బాగుంది!', keepGoing: 'తర్వాతి దశను కొనసాగించండి.',
-    wait: 'తొందర లేదు. నేను ఆగుతాను.', typeHere: 'మీ సమాధానం రాయండి', speak: 'మీ సమాధానం చెప్పండి', lost: 'కాగితం కనిపించలేదు. మళ్ళీ చూపించండి.',
+    wait: 'తొందర లేదు. నేను ఆగుతాను.', typeHere: 'మీ సమాధానం రాయండి', speak: 'మీ సమాధానం చెప్పండి', lost: 'కాగితం కనిపించలేదు. మళ్ళీ చూపించండి.', mistakeHere: 'ఇక్కడ తప్పు చేశారు', instead: (w, r) => `“${w}” కాదు. “${r}” అని రావాలి.`, shouldBe: 'ఇలా ఉండాలి',
   },
 };
 

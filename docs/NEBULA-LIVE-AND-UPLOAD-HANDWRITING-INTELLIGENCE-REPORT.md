@@ -155,3 +155,15 @@ See the "Results" block appended below by the final run (numbers there are from 
 | Screenshots | `docs/screenshots/written/` at 1280, 820 and 390 widths (`SHOTS=1 npx playwright test --project=chromium tests/e2e/written-screens.spec.ts`) |
 
 Simulated, not real: fake camera device, fixture images, second Chromium window as "phone". **Real-device results: none.**
+
+## 12. December 2026: the board, the correction, and readers that give no positions
+
+- Live Test now has a chalkboard above the camera. With no sum chosen, one is put there when the camera comes on.
+- A confirmed wrong line is ringed on the board and on the paper, with "You made a mistake here" and what should be there (`Mistake.correction`). The teacher says "It is not … It should be …".
+- A second reading is taken on its own after a first sighting, so a student who stops writing still gets the mark.
+- A reader that returns words but no places (the AI reader on a server that is not a Mac) gets its places from the ink rows of the straightened page (`src/lib/handwriting/rows.ts`), only when the row and line counts match.
+- A phone's picture is shown when Done is pressed in the pairing window.
+
+**Tested:** unit tests (1,220), full Playwright run (197 passed, 5 skipped), then the camera specs again with a new words-only reader test (4 passed). Camera, paper and reader input are simulated; no real child's handwriting and no real phone were tried.
+
+**AI photo reader, 12 December 2026, switched on at the owner's choice:** `qwen/qwen3.8-27b` is now on the zero-billing allowlist (same account rule as Groq chat: no payment method). It is used only with `GROQ_VISION_ENABLED=true`, the parent's "AI reading of written work" permission, and on a Mac only if the student ticks it. Automatic reads are at least 20 seconds apart. One real call on the drawn test paper read all three lines correctly (1,902 input, 49 output tokens). The hosted site needs `GROQ_VISION_ENABLED=true` in Vercel; that has not been verified.

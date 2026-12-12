@@ -1,5 +1,6 @@
 'use client';
 
+import { inkRows } from './rows';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pageAspect, pageToFrame, type Matrix, type Quad } from './geometry';
 import { PaperTracker, detectPaper, type Snapshot } from './paper';
@@ -18,7 +19,8 @@ export interface LiveTracking {
   matrix: Matrix | null;
   writing: WritePhase;
   /** The paper straightened, as a JPEG no wider than 1100 pixels. Null if no paper is in view. */
-  capture(): Promise<{ blob: Blob; aspect: number } | null>;
+  /** The straightened page as a picture, and where the written lines are on it. */
+  capture(): Promise<{ blob: Blob; aspect: number; rows(): [number, number, number, number][] } | null>;
   /** The page was analysed by hand: do not analyse the same writing again. */
   markAnalysed(): void;
 }
@@ -99,7 +101,9 @@ export function useLiveTracking(video: HTMLVideoElement | null, onSettled: () =>
     if (!octx) return null;
     octx.putImageData(new ImageData(warpToPage(src.data, c.width, c.height, m, outW, outH), outW, outH), 0, 0);
     const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/jpeg', 0.9));
-    return blob ? { blob, aspect: asp } : null;
+    if (!blob) return null;
+    const pixels = octx.getImageData(0, 0, outW, outH).data;
+    return { blob, aspect: asp, rows: () => inkRows(toGrey(pixels), outW, outH) };
   }, [video]);
 
   const markAnalysed = useCallback(() => watcher.current.markAnalysed(), []);
