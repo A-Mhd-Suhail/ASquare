@@ -18,6 +18,20 @@ export async function api<T>(body: Record<string, unknown>, signal?: AbortSignal
   return data;
 }
 
+/**
+ * Resolves once the browser has listed its network addresses (or after `ms`), so that they all travel inside
+ * the one offer or answer. Sent one by one they overtake each other on a server with a shared database.
+ */
+export function gathered(pc: RTCPeerConnection, ms = 3000): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+    const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+    const timer = setTimeout(done, ms);
+    pc.addEventListener('icegatheringstatechange', check);
+    check();
+  });
+}
+
 export const send = (id: string, secret: string, type: Signal['type'], data = '') => api<{ ok: true }>({ op: 'send', id, secret, type, data });
 
 /**

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, listen, send } from './client';
+import { api, gathered, listen, send } from './client';
 import { ICE_SERVERS, type PollReply } from './protocol';
 
 export type PhoneStatus = 'idle' | 'starting' | 'waiting' | 'paired' | 'ready' | 'expired' | 'ended' | 'error';
@@ -23,7 +23,7 @@ export function usePhoneCamera() {
   const [expiresAt, setExpiresAt] = useState(0);
   const [reachable, setReachable] = useState(true);
   const [problem, setProblem] = useState('');
-  const live = useRef<{ pairing: Pairing; pc: RTCPeerConnection | null; stop: () => void; pending: RTCIceCandidateInit[]; tries: number; timer: ReturnType<typeof setTimeout> | null } | null>(null);
+  const live = useRef<{ pairing: Pairing; pc: RTCPeerConnection | null; stop: () => void; tries: number; timer: ReturnType<typeof setTimeout> | null } | null>(null);
   /** Counts sessions, so late answers from an old one are ignored. */
   const turn = useRef(0);
 
@@ -47,18 +47,16 @@ export function usePhoneCamera() {
   }, []);
 
   const begin = useCallback((pairing: Pairing, mine: number) => {
-    const state = { pairing, pc: null as RTCPeerConnection | null, stop: (() => undefined) as () => void, pending: [] as RTCIceCandidateInit[], tries: 0, timer: null as ReturnType<typeof setTimeout> | null };
+    const state = { pairing, pc: null as RTCPeerConnection | null, stop: (() => undefined) as () => void, tries: 0, timer: null as ReturnType<typeof setTimeout> | null };
     live.current = state;
     const stillMine = () => turn.current === mine && live.current === state;
     const ask = () => send(pairing.id, pairing.secret, 'need-offer').catch(() => undefined);
 
     const connect = async (offer: string) => {
       state.pc?.close();
-      state.pending = [];
       const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       state.pc = pc;
       pc.ontrack = (event) => { if (stillMine() && state.pc === pc) setStream(event.streams[0] ?? new MediaStream([event.track])); };
-      pc.onicecandidate = (event) => { if (event.candidate && stillMine()) void send(pairing.id, pairing.secret, 'ice', JSON.stringify(event.candidate)).catch(() => undefined); };
       pc.onconnectionstatechange = () => {
         if (!stillMine() || state.pc !== pc) return;
         if (pc.connectionState === 'connected') { state.tries = 0; setProblem(''); setStatus('ready'); }
@@ -74,9 +72,9 @@ export function usePhoneCamera() {
         }
       };
       await pc.setRemoteDescription(JSON.parse(offer) as RTCSessionDescriptionInit);
-      for (const candidate of state.pending.splice(0)) await pc.addIceCandidate(candidate).catch(() => undefined);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      await gathered(pc);
       if (stillMine() && state.pc === pc) await send(pairing.id, pairing.secret, 'answer', JSON.stringify(pc.localDescription));
     };
 
@@ -85,11 +83,7 @@ export function usePhoneCamera() {
       if (reply.state === 'paired') setStatus((s) => (s === 'waiting' ? 'paired' : s));
       for (const signal of reply.signals) {
         if (signal.type === 'offer') await connect(signal.data).catch((error) => console.error('phone camera:', error));
-        else if (signal.type === 'ice') {
-          const candidate = JSON.parse(signal.data) as RTCIceCandidateInit;
-          if (state.pc?.remoteDescription) await state.pc.addIceCandidate(candidate).catch(() => undefined);
-          else state.pending.push(candidate);
-        } else if (signal.type === 'bye') return teardown('ended', 'The phone disconnected.');
+        else if (signal.type === 'bye') return teardown('ended', 'The phone disconnected.');
       }
     };
 

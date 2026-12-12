@@ -37,6 +37,10 @@ async function phone(browser: Browser, baseURL: string) {
 test('a phone pairs by QR, its live picture can be chosen, captured, and is switched off on disconnect', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);
   await computer(page);
+  // Every connection message either side leaves for the other.
+  const sent: { type: string; data: string }[] = [];
+  const note = (p: Page) => p.on('request', (r) => { const body = r.url().endsWith('/api/phone-camera') ? r.postDataJSON() : null; if (body?.op === 'send') sent.push(body); });
+  note(page);
   const link = await qrLink(page);
   await expect(page.getByTestId('phone-step-waiting')).toHaveAttribute('aria-current', 'step');
   await expect(page.getByText('Open the camera on your phone.')).toBeVisible();
@@ -46,17 +50,24 @@ test('a phone pairs by QR, its live picture can be chosen, captured, and is swit
   expect(link).toContain('/phone-camera#s=');
   expect(new URL(link).search).toBe('');
   const { context, page: mobile } = await phone(browser, baseURL!);
+  note(mobile);
   await mobile.goto(link);
   await expect(mobile.getByTestId('phone-page')).toHaveAttribute('data-phase', 'ready');
   expect(mobile.url()).not.toContain('t=');
   await expect(page.getByTestId('phone-step-paired')).toHaveAttribute('aria-current', 'step');
   await expect(page.getByRole('button', { name: 'Start Camera' })).toBeVisible();
   await mobile.screenshot({ path: 'test-results/phone-camera-phone-ready.png' });
+  // The computer says what is still to be done on the phone.
+  await expect(page.getByTestId('phone-next')).toContainText('tap Start Camera on your phone');
 
   await mobile.getByRole('button', { name: 'Start Camera' }).click();
   await expect(mobile.getByTestId('phone-status')).toHaveText('Connected', { timeout: 30_000 });
   await expect(page.getByTestId('phone-step-ready')).toHaveAttribute('aria-current', 'step');
   await page.screenshot({ path: 'test-results/phone-camera-ready.png' });
+  // Each side's addresses travel inside its one offer or answer. Sent separately, on the hosted site they
+  // arrived before the offer and were thrown away, and the picture never came.
+  expect(sent.map((s) => s.type).sort()).toEqual(['answer', 'offer']);
+  for (const message of sent) expect(message.data).toContain('a=candidate');
   await page.getByRole('button', { name: 'Done' }).click();
   await mobile.screenshot({ path: 'test-results/phone-camera-phone-live.png' });
 

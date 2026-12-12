@@ -84,6 +84,7 @@ export function PhoneCameraConnect({ phone, onDone }: { phone: PhoneCamera; /** 
               ))}
             </ol>
           )}
+          {status === 'paired' && <p className="notice" data-testid="phone-next">Now tap <strong>Start Camera</strong> on your phone, if you have not. Keep the phone and this computer on the same Wi-Fi.</p>}
           {status === 'ready' && <p role="status" className="notice" data-tone="ok">Your phone camera is ready. {onDone ? 'Press Done to see it.' : 'Choose “Phone Camera” in the Camera list.'}</p>}
           {status === 'waiting' && <p className="text-sm text-soft tnum" data-testid="phone-timer">The code works for {left} more seconds.</p>}
           {status === 'expired' && <p role="alert" className="notice" data-testid="phone-expired">This code ran out of time.</p>}

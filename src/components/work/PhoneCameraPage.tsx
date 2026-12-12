@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, listen, send } from '@/lib/phone-camera/client';
+import { api, ApiError, gathered, listen, send } from '@/lib/phone-camera/client';
 import { friendlyProblem, ICE_SERVERS, PHONE_VIDEO, type PollReply } from '@/lib/phone-camera/protocol';
 
 type Phase = 'opening' | 'ready' | 'starting' | 'live' | 'ended' | 'invalid';
@@ -16,7 +16,6 @@ export function PhoneCameraPage() {
   const stream = useRef<MediaStream | null>(null);
   const pc = useRef<RTCPeerConnection | null>(null);
   const pairing = useRef<{ id: string; secret: string } | null>(null);
-  const pending = useRef<RTCIceCandidateInit[]>([]);
   const stopListening = useRef<() => void>(() => undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tries = useRef(0);
@@ -77,7 +76,6 @@ export function PhoneCameraPage() {
     const media = stream.current;
     if (!p || !media) return;
     pc.current?.close();
-    pending.current = [];
     const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     pc.current = connection;
     for (const track of media.getVideoTracks()) {
@@ -90,7 +88,6 @@ export function PhoneCameraPage() {
       params.encodings = [{ ...(params.encodings?.[0] ?? {}), maxBitrate: 1_200_000, maxFramerate: 20 }];
       await sender.setParameters(params).catch(() => undefined);
     }
-    connection.onicecandidate = (event) => { if (event.candidate && pc.current === connection) void send(p.id, p.secret, 'ice', JSON.stringify(event.candidate)).catch(() => undefined); };
     connection.onconnectionstatechange = () => {
       if (pc.current !== connection) return;
       const state = connection.connectionState;
@@ -108,6 +105,8 @@ export function PhoneCameraPage() {
     };
     const description = await connection.createOffer();
     await connection.setLocalDescription(description);
+    await gathered(connection);
+    if (pc.current !== connection) return;
     await send(p.id, p.secret, 'offer', JSON.stringify(connection.localDescription));
   }, [finish]);
   useEffect(() => { retry.current = offer; }, [offer]);
@@ -124,11 +123,6 @@ export function PhoneCameraPage() {
       for (const signal of reply.signals) {
         if (signal.type === 'answer' && pc.current && !pc.current.currentRemoteDescription) {
           await pc.current.setRemoteDescription(JSON.parse(signal.data) as RTCSessionDescriptionInit).catch(() => undefined);
-          for (const c of pending.current.splice(0)) await pc.current.addIceCandidate(c).catch(() => undefined);
-        } else if (signal.type === 'ice') {
-          const candidate = JSON.parse(signal.data) as RTCIceCandidateInit;
-          if (pc.current?.remoteDescription) await pc.current.addIceCandidate(candidate).catch(() => undefined);
-          else pending.current.push(candidate);
         } else if (signal.type === 'need-offer' && stream.current) await offer().catch((e) => console.error('phone camera:', e));
         else if (signal.type === 'bye') return finish('The computer disconnected.', false);
       }
