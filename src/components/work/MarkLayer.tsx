@@ -45,7 +45,7 @@ export function MarkLayer({ marks, map, width, height, dim = false, testId = 'ma
             {m.shapes.includes('underline') && <polyline points={`${pt({ x: x0, y: y1 + 0.012 })} ${pt({ x: x1, y: y1 + 0.012 })}`} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" />}
             {m.shapes.includes('arrow') && <polyline points={`${pt({ x: x1 + 0.12, y: cy - 0.06 })} ${pt({ x: x1 + 0.015, y: cy })}`} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" markerEnd={`url(#arrowhead-${m.tone})`} />}
             {m.shapes.includes('label') && m.label && (
-              <g transform={`translate(${Math.max(4, labelAt.x).toFixed(1)} ${Math.max(18, labelAt.y).toFixed(1)})`}>
+              <g transform={`translate(${Math.max(4, labelAt.x).toFixed(1)} ${Math.max(18, Math.min(labelAt.y, top - h * 0.3 - 8)).toFixed(1)})`}>
                 <rect x="-4" y="-16" width={Math.min(width - 8, 11 + m.label.length * 8.6)} height="22" rx="6" fill="rgba(10,18,15,0.88)" stroke={color} strokeWidth="1.5" />
                 <text x="3" y="0" fontSize="14" fontWeight="700" fill={color}>{m.label}</text>
               </g>

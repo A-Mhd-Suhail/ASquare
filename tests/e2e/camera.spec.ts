@@ -39,10 +39,14 @@ test('the camera runs only when started; the paper is followed and a wrong step 
   await expect(page.getByTestId('camera-mode')).toHaveCount(0);
   // With no sum chosen, the camera coming on puts one on the board.
   await expect(page.getByTestId('board-question')).toContainText('= ?');
-  await page.getByLabel('The sum you are solving').fill('47 + 38');
-  await expect(page.getByTestId('board-question')).toHaveText('47 + 38 = ?');
+  // The test now has a screen of its own: picture, question and the check button all in view at once.
+  await expect(page.getByTestId('live-stage')).toHaveAttribute('data-room', 'true');
+  for (const id of ['camera-inline', 'question-board', 'check-step', 'teacher-panel']) await expect(page.getByTestId(id)).toBeInViewport();
   await page.getByRole('button', { name: 'Stop camera' }).click();
   await expect(page.getByTestId('camera-on')).toHaveCount(0);
+  await expect(page.getByTestId('live-stage')).toHaveAttribute('data-room', 'false');
+  await page.getByLabel('The sum you are solving').fill('47 + 38');
+  await expect(page.getByTestId('board-question')).toHaveText('47 + 38 = ?');
   expect(await live()).toBe(0);
 
   await page.getByRole('button', { name: 'Start camera' }).click();

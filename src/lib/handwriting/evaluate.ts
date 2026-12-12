@@ -78,13 +78,29 @@ function buildMistake(lang: Lang, step: Step, category: MistakeT['category'], in
   });
 }
 
+/**
+ * True when every written line with a number is a whole sum of the student's own ("9 - 3 = 5" while the board asks
+ * 47 + 38): no number is the board's, nor a round part of one. Such work is checked as written, not against the board.
+ */
+function ownSums(texts: string[], question: number[]): boolean {
+  const written = texts.map(tidyLine).filter((t) => /\d/.test(t));
+  return written.length > 0 && written.every((t) => {
+    const [left, answer, ...more] = t.split('=');
+    const numbers = operandsOf(left);
+    if (more.length || !NUM.test(answer?.trim() ?? '') || numbers?.length !== 2) return false;
+    return numbers.every((n) => !question.includes(n) && !question.some((q) => [10, 100, 1000].some((p) => n % p === 0 && q - n >= 0 && q - n < p)));
+  });
+}
+
 const status = (v: CheckedLine['verdict']): StepClass => (v === 'wrong' ? 'wrong' : v === 'unclear' ? 'unreadable' : v === 'correct' ? 'correct' : 'noted');
 
 export function evaluateWork(input: EvaluateInput): Evaluation {
   const lang = langOf(input.language);
   const version = input.version ?? 0;
   const raw = (input.segment === false ? input.lines : segmentSteps(input.lines)).filter((l) => l.text.trim() || l.box);
-  const question = input.question ? tidyLine(input.question).replace(/\s*=\s*\??$/, '').replace(/\s*\?$/, '') : '';
+  const asked = input.question ? tidyLine(input.question).replace(/\s*=\s*\??$/, '').replace(/\s*\?$/, '') : '';
+  const askedNumbers = asked ? operandsOf(asked) : null;
+  const question = askedNumbers && ownSums(raw.map((l) => l.text), askedNumbers) ? '' : asked;
 
   // Lines still being written are held back from the check, and never judged.
   const unfinished = raw.map((l) => isUnfinished(tidyLine(l.text)) || isUnfinished(l.text));
