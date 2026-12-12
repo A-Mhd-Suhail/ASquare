@@ -49,6 +49,8 @@ export const Mistake = z.object({
   bbox: PageBox.nullable(),
   explanation: z.string().min(1).max(400),
   correctMethod: z.string().min(1).max(600),
+  /** What should be written in place of the wrong line. Empty when there is nothing single to write. */
+  correction: z.string().max(200).default(''),
   concept: z.string().min(1).max(200),
   nextAction: TeachingAction,
   question: TeachQuestion,

@@ -61,10 +61,19 @@ function questionAsk(lang: Lang, category: MistakeT['category'], info: ReturnTyp
   return { prompt: askPrompt(lang, 'again', { sum: ctx.sum }), expected: ctx.right };
 }
 
+/** The student's own line with the wrong number put right. */
+function corrected(text: string, category: MistakeT['category'], ctx: Ctx): string {
+  if (category === 'copying') return ctx.sum;
+  if (category === 'comparison' || !ctx.right) return '';
+  const line = tidyLine(text);
+  const at = category === 'rubric' ? -1 : line.lastIndexOf(ctx.wrote);
+  return (at < 0 ? ctx.right : line.slice(0, at) + ctx.right + line.slice(at + ctx.wrote.length)).slice(0, 200);
+}
+
 function buildMistake(lang: Lang, step: Step, category: MistakeT['category'], info: ReturnType<typeof classifyWrong>, ctx: Ctx, confidence: number): MistakeT {
   return Mistake.parse({
     id: `m-${step.id}-${category}`, stepId: step.id, page: step.page, recognizedText: step.text, category, confidence, bbox: step.bbox,
-    explanation: explain(lang, category, ctx), correctMethod: methodText(lang, category, ctx), concept: concept(lang, category),
+    explanation: explain(lang, category, ctx), correction: corrected(step.text, category, ctx), correctMethod: methodText(lang, category, ctx), concept: concept(lang, category),
     nextAction: ACTION[category], question: questionAsk(lang, category, info, ctx),
   });
 }

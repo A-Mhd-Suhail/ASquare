@@ -25,7 +25,7 @@ function Qr({ text }: { text: string }) {
 const STEPS = { waiting: 'Waiting for phone', paired: 'Phone connected', ready: 'Camera ready' } as const;
 
 /** The "Connect Phone Camera" button and its window. */
-export function PhoneCameraConnect({ phone }: { phone: PhoneCamera }) {
+export function PhoneCameraConnect({ phone, onDone }: { phone: PhoneCamera; /** Shows the phone's picture at once when Done is pressed. */ onDone?(): void }) {
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -84,13 +84,13 @@ export function PhoneCameraConnect({ phone }: { phone: PhoneCamera }) {
               ))}
             </ol>
           )}
-          {status === 'ready' && <p role="status" className="notice" data-tone="ok">Your phone camera is ready. Choose “Phone Camera” in the Camera list.</p>}
+          {status === 'ready' && <p role="status" className="notice" data-tone="ok">Your phone camera is ready. {onDone ? 'Press Done to see it.' : 'Choose “Phone Camera” in the Camera list.'}</p>}
           {status === 'waiting' && <p className="text-sm text-soft tnum" data-testid="phone-timer">The code works for {left} more seconds.</p>}
           {status === 'expired' && <p role="alert" className="notice" data-testid="phone-expired">This code ran out of time.</p>}
           {(status === 'error' || status === 'ended') && problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
           <div className="flex flex-wrap gap-3">
             {(status === 'waiting' || status === 'expired' || status === 'error' || status === 'ended') && <button type="button" className="btn btn-sun" onClick={() => void start()}>Make a new code</button>}
-            <button type="button" className="btn btn-quiet" onClick={() => { setOpen(false); if (status !== 'ready' && status !== 'paired') disconnect(); }}>{status === 'ready' ? 'Done' : connected ? 'Close' : 'Cancel'}</button>
+            <button type="button" className="btn btn-quiet" onClick={() => { setOpen(false); if (status === 'ready') onDone?.(); else if (status !== 'paired') disconnect(); }}>{status === 'ready' ? 'Done' : connected ? 'Close' : 'Cancel'}</button>
           </div>
         </div>
       </dialog>

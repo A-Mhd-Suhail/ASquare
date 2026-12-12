@@ -4,7 +4,7 @@ import type { PagePoint, PageBox } from '@/lib/handwriting/schema';
 
 export type Shape = 'circle' | 'rectangle' | 'underline' | 'arrow' | 'label';
 export type Tone = 'wrong' | 'focus' | 'ok' | 'unclear';
-export interface Mark { id: string; box: PageBox; tone: Tone; shapes: Shape[]; label?: string; /** Whether the teacher is pointing at this one. */ target?: boolean }
+export interface Mark { id: string; box: PageBox; tone: Tone; shapes: Shape[]; label?: string; /** What should have been written, shown under the line. */ fix?: string; /** Whether the teacher is pointing at this one. */ target?: boolean }
 
 const COLOR: Record<Tone, string> = { wrong: '#ff5a4d', focus: '#ffd23f', ok: '#53d38a', unclear: '#ffb000' };
 
@@ -48,6 +48,12 @@ export function MarkLayer({ marks, map, width, height, dim = false, testId = 'ma
               <g transform={`translate(${Math.max(4, labelAt.x).toFixed(1)} ${Math.max(18, labelAt.y).toFixed(1)})`}>
                 <rect x="-4" y="-16" width={Math.min(width - 8, 11 + m.label.length * 8.6)} height="22" rx="6" fill="rgba(10,18,15,0.88)" stroke={color} strokeWidth="1.5" />
                 <text x="3" y="0" fontSize="14" fontWeight="700" fill={color}>{m.label}</text>
+              </g>
+            )}
+            {m.fix && (
+              <g transform={`translate(${Math.max(4, left).toFixed(1)} ${Math.min(height - 8, bottom + 30).toFixed(1)})`} data-testid="mark-fix">
+                <rect x="-4" y="-17" width={Math.min(width - 8, 14 + m.fix.length * 9.6)} height="24" rx="6" fill="rgba(10,18,15,0.9)" stroke={COLOR.ok} strokeWidth="1.5" />
+                <text x="3" y="0" fontSize="16" fontWeight="700" fill={COLOR.ok}>{m.fix}</text>
               </g>
             )}
           </g>
