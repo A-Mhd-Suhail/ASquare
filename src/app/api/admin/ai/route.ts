@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { ADMIN_COOKIE, cookieValue, sameOrigin, verifyToken } from '@/lib/server/auth';
-import { json, provider, reportProblem, runtime } from '@/lib/server/runtime';
+import { json, provider, reportProblem, runtime, withStorage } from '@/lib/server/runtime';
 
 export const dynamic = 'force-dynamic';
 const Body = z.object({ action: z.enum(['check', 'resume']) });
 
 /** Administrator actions on the AI connection. Neither generates any text. */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const { config, ledger } = runtime();
   if (!verifyToken(config, 'admin', cookieValue(request, ADMIN_COOKIE))) return json({ error: 'Sign in as administrator.' }, 401);
@@ -24,3 +24,5 @@ export async function POST(request: Request) {
   reportProblem(result.ok ? null : result.message);
   return json({ ok: result.ok, message: result.message });
 }
+
+export const POST = withStorage(handlePOST);

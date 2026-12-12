@@ -3,7 +3,7 @@ import { AIError } from '@/lib/ai/types';
 import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
 import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
 import { fileKind, readDocument, ReaderError, type ReadResult } from '@/lib/server/reader';
-import { json, runtime } from '@/lib/server/runtime';
+import { json, runtime, withStorage } from '@/lib/server/runtime';
 import type { SeenLine } from '@/lib/work/check';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,7 @@ const REF = /^[A-Za-z0-9_-]{8,64}$/;
  * Reads the writing in one captured picture, on this computer, or with the AI reader
  * when the parent allowed it and the student asked for it. The picture is not kept.
  */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES + 100_000) return json({ error: 'That picture is too large.' }, 413);
   const { config, ledger } = runtime();
@@ -80,3 +80,5 @@ export async function POST(request: Request) {
     await ledger.settle(verdict.reservation, { model: vision.model, ...used, ok, totalMs: Date.now() - started });
   }
 }
+
+export const POST = withStorage(handlePOST);

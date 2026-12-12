@@ -12,7 +12,7 @@ import { ItemBadge, OverallBadge } from './PermissionBadge';
 
 /** What may leave this site for one child, and the parent's yes or no. */
 function Permission({ child }: { child: Profile }) {
-  const { notice, failed, load } = useNotice(child.id);
+  const { notice, failed, reason, load } = useNotice(child.id);
   // The ticks the parent is editing. Null means "show exactly what is saved".
   const [edits, setEdits] = useState<string[] | null>(null);
   const [relationship, setRelationship] = useState('parent');
@@ -51,7 +51,7 @@ function Permission({ child }: { child: Profile }) {
         {!notice && <ItemBadge state={failed ? 'error' : 'pending'} purpose="all" />}
       </div>
       {!notice ? (failed
-        ? <p role="alert" className="text-danger">Permissions could not be loaded (the server was slow or unreachable). <button type="button" className="btn btn-quiet ml-2" onClick={() => void load()}>Check again</button></p>
+        ? <p role="alert" className="text-danger">{reason || 'Permissions could not be loaded (the server was slow or unreachable).'} <button type="button" className="btn btn-quiet ml-2" onClick={() => void load()}>Check again</button></p>
         : <p role="status" className="animate-pulse">Checking the saved permissions…</p>
       ) : notice.items.length === 0 ? (
         <p>No outside AI or speech service is switched on, so nothing about {child.nickname} is sent to one.</p>
@@ -76,7 +76,6 @@ function Permission({ child }: { child: Profile }) {
             void send('/api/consent', { method: 'POST', body: JSON.stringify({ studentRef: child.id, purposes: draft, relationship, adult, version: notice.version, code: code || undefined, teacher: notice.teacher ?? undefined }) }, 'Permission saved.');
           }}>
             <fieldset className="space-y-2" disabled={saving}>
-              <legend className="font-bold">Choose what may be sent</legend>
               <legend className="font-bold">Choose what may be sent</legend>
               <div className="text-right">
                 <button type="button" className="link text-sm" onClick={() => { setDone(''); setProblem(''); setEdits(draft.length === notice.items.length ? [] : notice.items.map((i) => i.purpose)); }}>{draft.length === notice.items.length ? 'Clear all' : 'Tick all'}</button>

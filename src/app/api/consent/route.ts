@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { VENDORS, type Vendor } from '@/lib/providers/policy';
 import { ACCESS_COOKIE, clientKey, codeMatches, cookieValue, issueToken, sameOrigin, sessionCookie, supabaseUserId, verifyToken } from '@/lib/server/auth';
 import { needsConsent, NOTICE_VERSION, PURPOSES, type ConsentRecord, type Purpose } from '@/lib/server/consent';
-import { json, runtime } from '@/lib/server/runtime';
+import { json, runtime, withStorage } from '@/lib/server/runtime';
 import { availableTeachers, TEACHERS, type TeacherId } from '@/lib/server/teacher';
 import type { AppConfig } from '@/lib/server/config';
 
@@ -51,7 +51,7 @@ function services(config: AppConfig, teacher?: TeacherId) {
 const codeRequired = (config: AppConfig) => Boolean(config.accessCode || config.adminPasscode);
 
 /** The notice a parent reads, and what they have agreed to for this child. */
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const query = new URL(request.url).searchParams;
   const studentRef = REF.safeParse(query.get('studentRef'));
   if (!studentRef.success) return json({ error: 'The request was incomplete.' }, 400);
@@ -94,7 +94,7 @@ const Agreement = z.object({
   teacher: z.enum(TEACHERS).optional(),
 });
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const parsed = Agreement.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: 'Read the current notice, choose what to allow, and confirm you are the child’s parent or guardian and 18 or older.' }, 400);
@@ -132,7 +132,7 @@ export async function POST(request: Request) {
 }
 
 /** Withdrawing is as easy as giving: no code is asked for, since it only stops data leaving. */
-export async function DELETE(request: Request) {
+async function handleDELETE(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const studentRef = REF.safeParse(new URL(request.url).searchParams.get('studentRef'));
   if (!studentRef.success) return json({ error: 'The request was incomplete.' }, 400);
@@ -142,3 +142,7 @@ export async function DELETE(request: Request) {
   await consents.withdraw(studentRef.data);
   return json({ ok: true });
 }
+
+export const GET = withStorage(handleGET);
+export const POST = withStorage(handlePOST);
+export const DELETE = withStorage(handleDELETE);

@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { createProvider, readConfig, type AppConfig } from './config';
 import { ReplyCache } from '../teaching/replies';
 import { FileLedgerStorage, SupabaseLedgerStorage, UnavailableLedgerStorage, UsageLedger, type UsageRecord } from './ledger';
-import { SupabaseDocuments } from './documents';
+import { STORAGE_DOWN, StorageUnavailable, SupabaseDocuments } from './documents';
 import { AttemptLimiter } from './auth';
 import { Slots } from './slots';
 import { ConsentStore } from './consent';
@@ -83,4 +83,17 @@ export function reportProblem(message: string | null) {
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } });
+}
+
+/** Lets a route answer "the database is down" in words a grown-up can act on, instead of a bare crash. */
+export function withStorage(handler: (request: Request) => Promise<Response>) {
+  return async (request: Request): Promise<Response> => {
+    try {
+      return await handler(request);
+    } catch (error) {
+      if (!(error instanceof StorageUnavailable)) throw error;
+      console.error(`Storage unavailable: ${error.detail}`);
+      return json({ error: STORAGE_DOWN, code: 'storage' }, 503);
+    }
+  };
 }

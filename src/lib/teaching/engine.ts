@@ -6,6 +6,7 @@ import { AIError, type AIProvider } from '../ai/types';
 import { validateStep, type SectionIndex } from '../scene/validate';
 import { stepFromReply } from '../animation/planner';
 import type { Slots } from '../server/slots';
+import { STORAGE_DOWN, StorageUnavailable } from '../server/documents';
 import { quotaResumeAt, type UsageLedger } from '../server/ledger';
 import type { AppConfig } from '../server/config';
 import { findTopic } from '../curriculum';
@@ -203,7 +204,16 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     return;
   }
 
-  if (deps.consent && !(await deps.consent(primary.id, false))) {
+  let agreed = true;
+  try {
+    if (deps.consent) agreed = await deps.consent(primary.id, false);
+  } catch (error) {
+    if (!(error instanceof StorageUnavailable)) throw error;
+    console.error(`Permission could not be read: ${error.detail}`);
+    yield* instead(fail('ai_unavailable', STORAGE_DOWN, true));
+    return;
+  }
+  if (!agreed) {
     const what = request.material ? 'the AI teacher and uploaded books' : 'the AI teacher';
     yield* instead(fail('consent_required', `A grown-up needs to give permission for ${what} in the Parent area.`, false));
     return;

@@ -5,7 +5,7 @@ import { LANGUAGE_IDS } from '@/lib/languages';
 import { sameOrigin, supabaseUserId } from '@/lib/server/auth';
 import { runTask } from '@/lib/server/ai-task';
 import { materialStore } from '@/lib/server/materials';
-import { json, runtime } from '@/lib/server/runtime';
+import { json, runtime, withStorage } from '@/lib/server/runtime';
 import { PAPER_SYSTEM, paperPrompt, parsePaper, type PaperRequest } from '@/lib/tests/generate';
 import type { Paper } from '@/lib/tests/types';
 
@@ -25,7 +25,7 @@ const PAGE_CHARS = 6_000;
 /** Fewer than this is not a test. */
 const LEAST = 4;
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: 'The request was incomplete.' }, 400);
@@ -67,3 +67,5 @@ export async function POST(request: Request) {
   };
   return json({ paper });
 }
+
+export const POST = withStorage(handlePOST);
