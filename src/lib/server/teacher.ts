@@ -6,6 +6,7 @@
 import type { AIProvider } from '../ai/types';
 import { createBackupProvider, createProvider, createTeacher, type AppConfig } from './config';
 import { supabaseUserId } from './auth';
+import { StorageUnavailable } from './documents';
 import { runtime } from './runtime';
 
 export const TEACHERS = ['groq', 'gemini'] as const;
@@ -18,7 +19,11 @@ export interface Teacher { config: AppConfig; provider: AIProvider | null; backu
 
 export async function teacherFor(request: Request, studentRef: string): Promise<Teacher> {
   const { config, consents, ledger } = runtime();
-  const record = await consents.get(studentRef);
+  // With the database down nothing is known to be agreed: the main teacher is used, and its own permission check stops it.
+  const record = await consents.get(studentRef).catch((error: unknown) => {
+    if (error instanceof StorageUnavailable) return null;
+    throw error;
+  });
   const owner = (await supabaseUserId(config, request)) ?? undefined;
   const saved = record && (!record.owner || record.owner === owner) ? record.purposes.teaching?.split('+') : undefined;
   // The first teacher saved for the student that is set up wins, so "gemini+groq" means Gemini first, Groq as the free fallback.

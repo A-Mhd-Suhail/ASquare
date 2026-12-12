@@ -37,15 +37,23 @@ export async function reliableFetch(url: string, init: RequestInit = {}, wait = 
   throw last;
 }
 
+/** `reason` is the server's own words for a parent, when it gave any. */
+class NoticeError extends Error {
+  constructor(readonly reason: string, status: number) { super(`Permissions could not be read (${status}).`); }
+}
+
 export async function readNotice(studentRef: string, teacher?: string): Promise<Notice> {
   const response = await reliableFetch(`/api/consent?studentRef=${encodeURIComponent(studentRef)}${teacher ? `&teacher=${encodeURIComponent(teacher)}` : ''}`, { cache: 'no-store', headers: await authHeaders() });
-  if (!response.ok) throw new Error(`Permissions could not be read (${response.status}).`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new NoticeError(body?.error ?? '', response.status);
+  }
   return (await response.json()) as Notice;
 }
 
 /** The saved permissions for one student, read from the server. */
 export function useNotice(studentRef: string) {
-  const [found, setFound] = useState<{ ref: string; notice: Notice | null; failed: boolean }>({ ref: studentRef, notice: null, failed: false });
+  const [found, setFound] = useState<{ ref: string; notice: Notice | null; failed: boolean; reason?: string }>({ ref: studentRef, notice: null, failed: false });
   /** The AI teacher the parent is looking at, kept while the permissions are read again. */
   const looking = useRef<string | undefined>(undefined);
   const load = useCallback(async (teacher?: string) => {
@@ -57,11 +65,11 @@ export function useNotice(studentRef: string) {
     } catch (error) {
       console.error(error);
       // What was read before may no longer be true, so it is not shown.
-      setFound({ ref: studentRef, notice: null, failed: true });
+      setFound({ ref: studentRef, notice: null, failed: true, reason: error instanceof NoticeError ? error.reason : '' });
       return null;
     }
   }, [studentRef]);
   useEffect(() => { void load(); }, [load]);
   const current = found.ref === studentRef ? found : { notice: null, failed: false };
-  return { notice: current.notice, failed: current.failed, load };
+  return { notice: current.notice, failed: current.failed, reason: 'reason' in current ? current.reason : '', load };
 }

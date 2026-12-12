@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { SupabaseDocuments } from './documents';
+import { StorageUnavailable, SupabaseDocuments } from './documents';
 import { hostOf, isPrivateHost } from '../providers/policy';
 
 /**
@@ -76,7 +76,7 @@ export class ConsentStore {
 
   private locked<T>(work: (data: Data) => T, write: boolean): Promise<T> {
     const run = this.queue.then(async () => {
-      if (this.database && 'unavailable' in this.database) throw new Error(this.database.unavailable);
+      if (this.database && 'unavailable' in this.database) throw new StorageUnavailable(undefined, this.database.unavailable);
       if (this.database) {
         return this.database.transact<Data, T>('consent', 'records', () => ({ records: {}, events: [] }), (data) => {
           const result = work(data);

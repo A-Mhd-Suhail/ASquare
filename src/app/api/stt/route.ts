@@ -2,7 +2,7 @@ import { asLanguage } from '@/lib/languages';
 import { inspectRecording } from '@/lib/voice/audio';
 import { sttModel } from '@/lib/voice/groq';
 import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
-import { json, runtime } from '@/lib/server/runtime';
+import { json, runtime, withStorage } from '@/lib/server/runtime';
 import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
 import { busy, paused, voiceFailure } from '@/lib/server/voice-guard';
 import { redactPersonal } from '@/lib/teaching/safety';
@@ -19,7 +19,7 @@ const MAX_WAV_BYTES = 30 * 32_000 + 44;
 const REF = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Turns one short recording into text. The audio is not stored. */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const { config, ledger, slots } = runtime();
   const stt = config.stt;
@@ -85,3 +85,5 @@ export async function POST(request: Request) {
     release();
   }
 }
+
+export const POST = withStorage(handlePOST);

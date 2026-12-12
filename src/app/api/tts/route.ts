@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { LANGUAGE_IDS } from '@/lib/languages';
 import { speechLanguage } from '@/lib/speech/narrators';
 import { clientKey, mayUsePaidServices, sameOrigin } from '@/lib/server/auth';
-import { json, runtime } from '@/lib/server/runtime';
+import { json, runtime, withStorage } from '@/lib/server/runtime';
 import { CONSENT_NEEDED, permission } from '@/lib/server/consent-guard';
 import { busy, paused, voiceFailure } from '@/lib/server/voice-guard';
 import { redactPersonal } from '@/lib/teaching/safety';
@@ -20,7 +20,7 @@ const Body = z.object({
 
 
 /** Speaks one sentence of the teacher's words. */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const { config, ledger, slots, audio } = runtime();
   const tts = config.tts;
@@ -82,3 +82,5 @@ export async function POST(request: Request) {
     release();
   }
 }
+
+export const POST = withStorage(handlePOST);

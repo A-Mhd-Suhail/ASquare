@@ -17,6 +17,9 @@ export class StorageUnavailable extends Error {
 /** A short, safe description of a database error: its code and message only. */
 const why = (error: { code?: string; message?: string }) => `${error.code ?? 'no-code'}: ${(error.message ?? '').slice(0, 160)}`;
 
+/** What a grown-up is told when the database is paused, deleted or unreachable. */
+export const STORAGE_DOWN = 'The site’s database cannot be reached. A grown-up who runs this site needs to check that the Supabase project is active.';
+
 const ATTEMPTS = 8;
 
 export class SupabaseDocuments {

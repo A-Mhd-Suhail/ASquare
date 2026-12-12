@@ -1,7 +1,7 @@
 import { mayUsePaidServices, sameOrigin, supabaseUserId } from '@/lib/server/auth';
 import { garbled, MAX_MATERIALS, materialStore, type Material } from '@/lib/server/materials';
 import { fileKind, readDocument, ReaderError } from '@/lib/server/reader';
-import { json, runtime } from '@/lib/server/runtime';
+import { json, runtime, withStorage } from '@/lib/server/runtime';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -19,7 +19,7 @@ async function caller(request: Request) {
 const locked = () => json({ error: 'A grown-up needs to unlock this in the Parent area first.', code: 'access_required' }, 403);
 
 /** One student's books, or with an id, the words of one of them. */
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const query = new URL(request.url).searchParams;
   const studentRef = query.get('studentRef') ?? '';
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   return json({ material: visible });
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BYTES + 100_000) return json({ error: `That file is too large. The limit is ${Math.round(MAX_BYTES / 1048576)} MB.` }, 413);
   const { config, owner } = await caller(request);
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
 }
 
 /** Removes one book, or all of a student's when no id is given. */
-export async function DELETE(request: Request) {
+async function handleDELETE(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);
   const query = new URL(request.url).searchParams;
   const studentRef = query.get('studentRef') ?? '';
@@ -91,3 +91,7 @@ export async function DELETE(request: Request) {
   await materialStore().removeAll(studentRef, owner);
   return json({ ok: true });
 }
+
+export const GET = withStorage(handleGET);
+export const POST = withStorage(handlePOST);
+export const DELETE = withStorage(handleDELETE);
