@@ -266,7 +266,7 @@ details > summary { cursor: pointer; }
   .board-section-doubt .board-heading { color: var(--chalk-yellow); }
   .board-equation { font-size: clamp(1.5rem, 4vw, 2.3rem); max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 0.2em 0.3em; }
   /* Line by line working and tables, for the older classes. */
-  .board-working { max-width: 100%; text-align: left; }
+  .board-working { width: max-content; max-width: 100%; text-align: left; }
   .board-working-title { margin-bottom: 0.35rem; font-size: 1.125rem; color: var(--chalk-blue); }
   .board-working ol { display: grid; gap: 0.2rem; }
   .board-working li { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); align-items: center; column-gap: 0.5rem; border-radius: 0.5rem; padding: 0.15rem 0.4rem; }
@@ -667,3 +667,31 @@ details > summary { cursor: pointer; }
 
 /* A point's name stays readable where the curve runs through it. */
 .board-surface .board-point-label text { paint-order: stroke; stroke: var(--board); stroke-width: 4px; stroke-linejoin: round; }
+
+/* ------------------------------------------------------------------ Phones: the lesson gets the screen. */
+@media (max-width: 639px) {
+  /* The teacher's strip under the board is a narrow ledge. */
+  .board-stage[data-layout="strip"] { height: 3.5rem; }
+  [data-testid="classroom"] .btn-tool { min-height: 2.5rem; padding-inline: 0.6rem; }
+  [data-testid="classroom"] .field { min-height: 2.75rem; }
+  .chooser-spot svg.ch { height: 10rem; }
+  /* The choice can be confirmed without scrolling past all five teachers. */
+  .chooser div:has(> [data-testid="confirm-teacher"]) { position: sticky; bottom: 0; z-index: 5; padding-block: 0.5rem; background: var(--paper); }
+  .chooser [data-testid="confirm-teacher"] { flex: 1; }
+}
+@media (max-width: 639px) {
+  /* A sum must be read whole on a narrow screen. */
+  .board-working-math { font-size: 1.05rem; }
+  .board-working li { grid-template-columns: 1.1rem minmax(0, 1fr); column-gap: 0.25rem; padding-inline: 0; }
+  .board-frame[data-level="upper"] :is(.board-working, .board-table-wrap) { padding: 0.5rem; }
+}
+/* Nothing may push a page wider than the narrowest phone (320px). */
+.lp-row > *, .lp-sample { min-width: 0; max-width: 100%; }
+@media (max-width: 22rem) {
+  [data-testid="classroom"] .btn { padding-inline: 0.6rem; font-size: 0.95rem; }
+  [data-testid="classroom"] label { min-width: 0; }
+  [data-testid="classroom"] .panel .btn-tool { padding-inline: 0.45rem; }
+  /* The small tools take a second line when they do not fit. */
+  [data-testid="classroom"] .panel div:has(> [data-testid="next-step"]) { flex-wrap: wrap; justify-content: flex-start; }
+  #tab-panel { overflow-wrap: anywhere; }
+}
