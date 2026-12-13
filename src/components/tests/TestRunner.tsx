@@ -12,6 +12,7 @@ import type { Answer, Attempt, Paper } from '@/lib/tests/types';
 import { TestCompanion, useTeacherVoice, useTestSound } from './TestCompanion';
 import { TestHeader } from './TestHeader';
 import { TestQuestion } from './TestQuestion';
+import { Verdict } from '@/components/ui/Moments';
 import { companionState, markPending, MOMENT_FOR, shownAs, type Phase } from './testFlow';
 
 /** One paper, one question at a time: answer, Next, hear how it went, Continue. */
@@ -152,6 +153,7 @@ export function TestRunner({ paper, profile, store, retryOf, draft, onDone, onLe
 
   return (
     <div className="mx-auto w-full max-w-6xl" data-testid="test-runner" data-phase={phase}>
+      {(shown === 'correct' || shown === 'wrong') && <Verdict key={question.id} right={shown === 'correct'} label={shown === 'correct' ? 'Correct!' : 'Not quite'} />}
       <TestHeader paper={paper} index={index} answers={answers} phase={phase} sound={sound} onSound={setSound} onLeave={leave} disabled={phase === 'finishing' && !problem} />
       <div className="mt-4 grid gap-4 pb-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
         <TestCompanion id={teacher} state={state} line={line} talking={voice.talking} burstKey={state === 'cheering' ? question.id : undefined} pointTarget={pointTarget} standBeside={standBeside} pointKey={`${question.id}:${phase}:${selected ? 1 : 0}`} />

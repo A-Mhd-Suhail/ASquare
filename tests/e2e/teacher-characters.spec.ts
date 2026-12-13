@@ -132,8 +132,8 @@ test('cosmo: the real onboarding to the very first lesson, test and reload', asy
   await page.getByText('I am this child’s parent or guardian').click();
   await page.getByLabel('Child’s nickname').fill('Ravi');
   await page.getByText('Class 1', { exact: true }).click();
-  await page.getByLabel('Student’s five-digit PIN').fill('48213');
-  await page.getByLabel('Student’s PIN again').fill('48213');
+  await page.getByLabel('Student’s password', { exact: true }).fill('48213');
+  await page.getByLabel('Student’s password again', { exact: true }).fill('48213');
   await page.getByRole('button', { name: 'Start learning' }).click();
   await expect(page.getByRole('heading', { name: 'Choose your teacher' })).toBeVisible();
 

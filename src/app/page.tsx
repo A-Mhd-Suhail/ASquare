@@ -60,6 +60,11 @@ export default function Home() {
       </header>
 
       <main id="main">
+        <nav aria-label="Who is using Nebula" className="lp-wrap hm-doors">
+          <Link href="/dashboard" className="hm-door" data-door="student"><span aria-hidden="true">🎒</span><span><strong>I am a student</strong>Log in and learn</span></Link>
+          <Link href="/parent" className="hm-door" data-door="parent"><span aria-hidden="true">👨‍👩‍👧</span><span><strong>I am a parent</strong>Open the parent portal</span></Link>
+        </nav>
+
         <section aria-label="Ways to learn" className="hm-ways">
           <div className="lp-wrap hm-ways-grid">
             {WAYS.map((w) => (
@@ -242,6 +247,7 @@ export default function Home() {
             <Link href="/privacy" className="grownup-link">Privacy</Link>
             <Link href="/parent" className="grownup-link">Parent area</Link>
             <Link href="/curriculum" className="grownup-link">Lessons</Link>
+            <Link href="/admin" className="grownup-link">Admin access</Link>
           </nav>
         </div>
         <p className="mt-6 max-w-3xl">AI explanations can be wrong. A grown-up should stay involved, especially with young children.</p>

@@ -4,6 +4,7 @@ import { CHALK } from './chalk';
 import { ArrayGrid, Compare, Equation, Fraction, Letter, NumberCard, NumberLine, Objects, Pattern, Shape, Sharing, WordPicture, type VisualProps } from './visuals-basic';
 import { chalkText } from './latex';
 import { Stage } from './visuals-stage';
+import { Code } from './visuals-code';
 import { GeometryFigure, Graph, Table, Working } from './visuals-upper';
 import { Animal, BarChart, Body, Clock, ColumnMath, Flow, IconRow, Money, Note, PlaceValue, Plant, Ruler, WaterCycle } from './visuals-world';
 
@@ -14,10 +15,10 @@ export const REGISTRY: { [K in VisualKind]: (props: VisualProps<K>) => React.Rea
   compare: Compare, clock: Clock, money: Money, ruler: Ruler, place_value: PlaceValue, column_math: ColumnMath,
   bar_chart: BarChart, flow: Flow, plant: Plant, water_cycle: WaterCycle, body: Body, animal: Animal,
   icon_row: IconRow, note: Note, stage: Stage,
-  graph: Graph, geometry: GeometryFigure, working: Working, table: Table,
+  graph: Graph, geometry: GeometryFigure, working: Working, table: Table, code: Code,
 };
 
-const WIDE: VisualKind[] = ['number_line', 'note', 'flow', 'stage', 'working', 'table'];
+const WIDE: VisualKind[] = ['number_line', 'note', 'flow', 'stage', 'working', 'table', 'code'];
 /** These show their own highlighted part; the others are ringed as a whole. */
 const HAS_PARTS: VisualKind[] = ['plant', 'water_cycle', 'body', 'flow', 'stage', 'graph', 'geometry', 'working', 'table'];
 const OWN_LABELS: VisualKind[] = ['fraction'];

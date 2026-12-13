@@ -133,6 +133,8 @@ export const VisualSchema = z.discriminatedUnion('kind', [
   }).refine((g) => g.plots.length + g.points.length > 0, 'a graph needs a plot or a point'),
   GeometrySchema.superRefine(checkGeometry),
   z.object({ kind: z.literal('working'), title: text(40).optional(), lines: lines.min(1).max(10) }),
+  // A piece of program code, shown exactly as it is typed.
+  z.object({ kind: z.literal('code'), language: z.string().max(20).default(''), lines: z.array(z.string().max(90)).min(1).max(14) }),
   z.object({ kind: z.literal('table'), title: text(40).optional(), headers: z.array(text(24)).min(1).max(6), rows: z.array(z.array(z.string().trim().max(32)).min(1).max(6)).min(1).max(10) })
     .refine((t) => t.rows.every((row) => row.length === t.headers.length), 'every row needs one cell for each heading'),
   z.object({ kind: z.literal('stage'), title: text(40).optional(), objects: stageObjects, focus: z.array(elementId).max(8).default([]) }),

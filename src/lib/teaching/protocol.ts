@@ -1,3 +1,4 @@
+import { COURSE_IDS } from '../courses';
 import { z } from 'zod';
 import { SUBJECT_IDS } from '../curriculum/types';
 import { asClass, BOARD_IDS, GRADE_IDS } from '../grades';
@@ -10,6 +11,8 @@ export const TeachRequestSchema = z.object({
   grade: z.enum(GRADE_IDS).transform(asClass),
   language: z.enum(LANGUAGE_IDS).default('en'),
   mode: z.enum(['lesson', 'doubt']),
+  /** A programming or entrance-exam course the student chose. */
+  course: z.enum(COURSE_IDS).optional(),
   /** The school board whose books this child follows. */
   board: z.enum(BOARD_IDS).optional(),
   message: z.string().trim().min(1).max(500),

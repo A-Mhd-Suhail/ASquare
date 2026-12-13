@@ -81,6 +81,8 @@ function drop(nodes: Element[]): gsap.core.Timeline {
   nodes.forEach((node, i) => {
     timeline.from(node, { y: -34, duration: 0.55, ease: 'bounce.out' }, i * gap);
     timeline.from(node, { opacity: 0, duration: 0.14, ease: 'none' }, i * gap);
+    // It gives a little as it lands, then springs back to its drawn shape.
+    timeline.fromTo(node, { scaleX: 1, scaleY: 1 }, { scaleX: 1.12, scaleY: 0.86, transformOrigin: '50% 100%', duration: 0.09, yoyo: true, repeat: 1, ease: 'sine.inOut', immediateRender: false }, i * gap + 0.2);
     // Its number is given once it has landed: the running count.
     const count = node.querySelectorAll('[data-after]');
     if (count.length) timeline.from(count, { opacity: 0, duration: 0.15 }, i * gap + 0.38);
@@ -171,7 +173,9 @@ function buildTimeline(root: Element, step: number): gsap.core.Timeline {
     if (born.dataset.element !== undefined || born.dataset.card !== undefined) {
       // Comes into focus: rises, settles to size and sharpens, as a slide in a good lecture does.
       timeline.fromTo(born, { opacity: 0, y: 22, scale: 0.94, filter: 'blur(8px)' }, { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', duration: 0.55, ease: 'expo.out', clearProps: 'filter' });
-      timeline.add(animateNodes(own), '-=0.2');
+      // A warm light settles round a new picture and fades, so the eye finds it first.
+      if (born.firstElementChild) timeline.fromTo(born.firstElementChild, { boxShadow: '0 0 0 2px rgba(255, 224, 122, 0.75), 0 0 46px 6px rgba(255, 224, 122, 0.4)' }, { boxShadow: '0 0 0 2px rgba(255, 224, 122, 0), 0 0 46px 6px rgba(255, 224, 122, 0)', duration: 1.3, ease: 'sine.in', clearProps: 'boxShadow', immediateRender: false }, '-=0.35');
+      timeline.add(animateNodes(own), born.firstElementChild ? '<' : '-=0.2');
     } else {
       const start = at === null ? timeline.duration() : Math.max(timeline.duration(), at);
       // A new line of a working or a new row is swept with light, so the eye goes to it.

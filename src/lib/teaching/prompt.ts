@@ -1,3 +1,4 @@
+import { courseById, courseGuide } from '../courses';
 import { GRADES, isUpperSchool } from '../grades';
 import { LANGUAGES } from '../languages';
 import { glossaryLine } from './glossary';
@@ -8,7 +9,7 @@ import type { TeachRequest } from './protocol';
 import { redactPersonal } from './safety';
 import { readDoubt, type Place } from './reading';
 import { CHALK_COLORS } from '../scene/schema';
-import { CLASS_GUIDE, INTENT_GUIDE } from './pedagogy';
+import { CLASS_GUIDE, INTENT_GUIDE, deeperStep } from './pedagogy';
 
 /**
  * Stable across requests so providers can cache it. Anything that changes per
@@ -71,7 +72,7 @@ An action can only target an id shown in this step or an earlier step of your re
   To show change, give the stage again in a later step with the same ids: an object with a new x or y glides there, one with a new "filled", "count", "motion" or "label" changes, a new id appears, a missing id disappears. Keep ids the same for the same thing.
 Icons available (use only these names): ${ICON_NAMES.join(', ')}
 
-Older classes (6 to 12) also have "kind":"graph", "kind":"geometry", "kind":"working" and "kind":"table"; the request describes them.
+Older classes (6 to 12) also have "kind":"graph", "kind":"geometry", "kind":"working", "kind":"table" and "kind":"code"; the request describes them.
 
 # Check questions
 {"question":"...","choices":["...","..."],"answerIndex":0,"hint":"..."}  Add one to a step where it helps the child think. answerIndex is zero based and must point at the correct choice.
@@ -131,6 +132,7 @@ More visuals, drawn by the app from your numbers:
 {"kind":"geometry","unit":"cm","points":[{"id":"A","x":0,"y":0},{"id":"B","x":4,"y":0},{"id":"C","x":0,"y":3}],"segments":[{"from":"A","to":"B","length":4},{"from":"B","to":"C","length":5},{"from":"C","to":"A","length":3}],"angles":[{"at":"A","from":"B","to":"C","right":true}],"circles":[]}  for figures. Ids are capital letters; y points up. Every length or angle you state must be true of the coordinates, so choose coordinates that make it true. Circles: {"center":"O","radius":3} or {"center":"O","through":"A"}. Angles may give "degrees" or a "label".
 {"kind":"working","title":"Solve 2x + 3 = 11","lines":[{"math":"2x + 3 = 11","why":"given"},{"math":"2x = 8","why":"subtract 3 from both sides"},{"math":"x = 4","why":"divide by 2"}]}  for every derivation, proof, numerical problem and chemical equation: one step per line with its reason. Add lines as you speak with {"do":"write","target":"<working id>","lines":[...]} (up to 4; 14 in all).
 {"kind":"table","headers":["Quantity","SI unit"],"rows":[["Force","N"],["Energy","J"]]}  for comparisons and data (6 columns, 10 rows).
+{"kind":"code","language":"Python","lines":["for i in range(3):","    print(i)"]}  only for programming courses: real code exactly as typed, spaces kept (14 lines, 90 characters each).
 Teach like a top lecturer, not with cartoons: show the idea as a graph, figure, working or table and build it up step by step, then work one example and name the usual exam mistake.
 To point at a part, highlight with "part": a line or row number, a plot number, or "A", "AB", "ABC".
 Write maths as plain text, never LaTeX: x^2, x_1, √(b^2 - 4ac), (a+b)/(c-d), θ, π, ≤, ≠; chemistry as H2SO4, Cu^2+, →, ⇌. Write a rounded value with ≈, not =. Chemical equations must be balanced, and every sum true; a line shown wrong or unbalanced on purpose needs "isWrongExample":true.`;
@@ -186,6 +188,8 @@ export function buildUserPrompt(request: TeachRequest, extra: { outcomes?: strin
     'The reply language is how you explain, not what is being taught. A letter, word, sound or sentence the child writes in English letters (for example "the letter A" or "the word cat") is English learning content: teach that exact English item, never a similar Tamil or Telugu letter or word, and keep it in English letters while you explain around it in the reply language.',
   ];
   if (isUpperSchool(request.grade) && !extra.localDrawing) lines.push(UPPER_GUIDE);
+  const course = courseById(request.course);
+  if (course) lines.push(courseGuide(course));
   const glossary = glossaryLine(request.language);
   if (glossary) lines.push(glossary);
   const subjects = request.subjects?.length ? request.subjects : (Object.keys(SUBJECT_NAMES) as (keyof typeof SUBJECT_NAMES)[]);
@@ -199,6 +203,8 @@ export function buildUserPrompt(request: TeachRequest, extra: { outcomes?: strin
   const teaching = request.teaching;
   if (teaching && (teaching.intent !== 'question' || teaching.tried.length)) {
     lines.push(`What the child is asking: ${INTENT_GUIDE[teaching.intent]}`);
+    const further = deeperStep(teaching.intent, teaching.tried.length);
+    if (further) lines.push(further);
     if (teaching.answer) {
       lines.push(`The check question was: ${clean(teaching.answer.question)}`, `The child chose: ${clean(teaching.answer.chosen)} (wrong). The right answer is: ${clean(teaching.answer.correct)}.`,
         `You had just said: ${clean(teaching.answer.said)}`);

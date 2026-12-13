@@ -20,6 +20,7 @@ import { HINTS, type PictureHint } from './frame';
 import { MarkLayer, type Mark } from './MarkLayer';
 import { TeacherPanel } from './TeacherPanel';
 import { useWorkTeacher } from './useWorkTeacher';
+import { ScanOverlay, Verdict } from '@/components/ui/Moments';
 
 const MAX_PAGES = 6;
 const MAX_BYTES = 12 * 1024 * 1024;
@@ -75,6 +76,8 @@ export function UploadPaper({ profile }: { profile: Profile }) {
   const [doubt, setDoubt] = useState('');
   const [thread, setThread] = useState<{ from: 'me' | 'teacher'; text: string }[]>([]);
   const [asking, setAsking] = useState(false);
+  /** Counts the checks, so each result gets its own tick or cross. */
+  const [checks, setChecks] = useState(0);
   const recordId = useRef(crypto.randomUUID());
   const pagesRef = useRef<Page[]>([]);
   useEffect(() => { pagesRef.current = pages; });
@@ -86,7 +89,7 @@ export function UploadPaper({ profile }: { profile: Profile }) {
     return { ...page, options, processed: done.blob, url: URL.createObjectURL(done.blob), aspect: done.width / done.height, straightened: done.straightened };
   }, []);
 
-  async function add(files: FileList | null, replaceId?: string) {
+  async function add(files: FileList | null, replaceId?: string, checkNow = false) {
     if (!files?.length) return;
     setProblem('');
     const room = replaceId ? 1 : MAX_PAGES - pages.length;
@@ -107,6 +110,8 @@ export function UploadPaper({ profile }: { profile: Profile }) {
       if (replaceId) { const old = all.find((p) => p.id === replaceId); if (old) { URL.revokeObjectURL(old.url); URL.revokeObjectURL(old.originalUrl); old.bitmap.close(); } return all.map((p) => (p.id === replaceId ? made[0] ?? p : p)); }
       return [...all, ...made];
     });
+    // A clear photo just taken is checked at once: the child has nothing more to press.
+    if (checkNow && subject === 'maths' && !pages.length && made.length === 1 && made[0].hint === 'good') void check(made);
   }
   const remove = (id: string) => { setResult(null); setPhase('adding'); setPages((all) => { const old = all.find((p) => p.id === id); if (old) { URL.revokeObjectURL(old.url); URL.revokeObjectURL(old.originalUrl); old.bitmap.close(); } return all.filter((p) => p.id !== id); }); };
   const change = async (id: string, patch: Partial<Options>) => {
@@ -141,12 +146,12 @@ export function UploadPaper({ profile }: { profile: Profile }) {
     return { lines: parsed.lines.map((l) => ({ text: l.text, confidence: l.confidence, box: l.box })), reader: parsed.reader ?? 'device' };
   }
 
-  async function check() {
+  async function check(list: Page[] = pages) {
     setPhase('reading'); setProblem(''); setProgress(0); setResult(null); teacher.clear(); setThread([]);
     const parts: Evaluation[] = [];
     let used: WorkRecord['reader'] = 'device';
     try {
-      for (const [i, page] of pages.entries()) {
+      for (const [i, page] of list.entries()) {
         const read = await readPage(page);
         used = read.reader;
         const lines = read.lines.map((l) => ({ ...l, page: i }));
@@ -154,7 +159,7 @@ export function UploadPaper({ profile }: { profile: Profile }) {
         setProgress(i + 1);
       }
       const merged = mergeEvaluations(parts);
-      setReader(used); setResult(merged); setPhase('done'); setView('markup'); setShown(0);
+      setReader(used); setResult(merged); setChecks((n) => n + 1); setPhase('done'); setView('markup'); setShown(0);
       present(merged.mistakes, 0);
       const record: WorkRecord = { id: recordId.current, at: new Date().toISOString(), reader: used, result: merged.status === 'correct' ? 'correct' : merged.status === 'has_mistakes' ? 'mistake' : 'unclear',
         lines: merged.steps.map((s) => ({ text: s.text.slice(0, 100), verdict: s.status === 'wrong' ? 'wrong' : s.status === 'correct' || s.status === 'alternate' ? 'correct' : s.status === 'noted' ? 'noted' : 'unclear' })) };
@@ -234,7 +239,7 @@ export function UploadPaper({ profile }: { profile: Profile }) {
               <input data-testid="upload-input" type="file" accept="image/jpeg,image/png" multiple className="sr-only" onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
             </label>
             <label className="btn btn-quiet cursor-pointer"><Icon name="camera" size={18} className="mr-2" />Take a photo
-              <input data-testid="photo-input" type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
+              <input data-testid="photo-input" type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { void add(e.target.files, undefined, true); e.target.value = ''; }} />
             </label>
           </div>
           {pages.length > 0 && (
@@ -287,6 +292,13 @@ export function UploadPaper({ profile }: { profile: Profile }) {
             <button type="button" className="btn btn-primary btn-big" data-testid="check-paper" disabled={!canCheck} onClick={() => void check()}>{phase === 'reading' ? `Reading page ${Math.min(progress + 1, pages.length)} of ${pages.length}…` : 'Check my paper'}</button>
             {blocked && <p className="text-soft">Take the blurry or dark pictures again, or choose to use them anyway.</p>}
           </div>
+          {phase === 'reading' && pages[progress] && pages[progress].typed === undefined && (
+            <div className="relative mx-auto w-full max-w-sm overflow-hidden rounded-xl">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a picture held only in this page. */}
+              <img src={pages[progress].url} alt="" className="block max-h-[50svh] w-full bg-white object-contain" />
+              <ScanOverlay />
+            </div>
+          )}
           <Thinking active={phase === 'reading'} kind="paper" language={language} className="mx-auto" />
           {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}{problem.includes('permission') && <> <PermissionLink student={profile.id} /></>}</p>}
         </section>
@@ -294,6 +306,9 @@ export function UploadPaper({ profile }: { profile: Profile }) {
 
       {phase === 'done' && result && (
         <>
+          {(result.status === 'correct' || result.status === 'has_mistakes') && (
+            <Verdict key={checks} right={result.status === 'correct'} label={result.status === 'correct' ? 'All correct!' : `Line ${result.steps.findIndex((s) => s.status === 'wrong') + 1} is wrong`} />
+          )}
           <section className="panel space-y-2" data-testid="upload-result" data-status={result.status} data-result={result.status === 'has_mistakes' ? 'mistake' : result.status === 'correct' ? 'correct' : 'unclear'} aria-live="polite">
             <h2 className="text-2xl font-bold">{OVERALL[result.status]}</h2>
             <p className="text-soft" data-testid="overall-counts">{result.counts.correct + result.counts.alternate} steps right · {result.counts.wrong} to fix · {result.counts.unreadable} not clear · {result.counts.incomplete} not finished{reader === 'typed' ? '' : ''}</p>

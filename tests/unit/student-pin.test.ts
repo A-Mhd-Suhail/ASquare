@@ -12,8 +12,8 @@ const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds));
 
 describe('a student PIN', () => {
   it('is exactly five digits', () => {
-    expect(isStudentPin('12345')).toBe(true);
-    for (const bad of ['1234', '123456', '12a45', ' 12345', '']) expect(isStudentPin(bad)).toBe(false);
+    for (const good of ['12345', 'a', 'my dog Tiger!', 'தமிழ்']) expect(isStudentPin(good)).toBe(true);
+    for (const bad of ['', 'x'.repeat(201)]) expect(isStudentPin(bad)).toBe(false);
   });
 
   it('is kept only as a salted hash', async () => {

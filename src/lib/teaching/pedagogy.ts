@@ -77,3 +77,11 @@ export const INTENT_GUIDE: Record<TeachingIntent, string> = {
   visual: 'The child wants to be shown: lead with a picture or a moving drawing for every step, and keep the words few. Use a kind of picture not yet used for this idea.',
   wrong_answer: 'The child chose a wrong answer to your check question (shown below). Never just give the right answer. First work out the most likely misconception from what they chose and say it kindly in one sentence ("You may have thought…"). Say which part of your explanation did not reach them. Then teach THAT part with a different approach and a different picture from everything already tried, in small steps, and end with a simpler check question.',
 };
+
+/** Each time a child is still lost, the next explanation goes further back and further in. */
+export function deeperStep(intent: TeachingIntent, tried: number): string {
+  if (intent !== 'dont_understand' && intent !== 'wrong_answer') return '';
+  if (tried >= 3) return 'They are still lost after several ways. Go right back to the first idea underneath this one, check that with one tiny question, then rebuild one small link at a time, having the child do each link (count, point, say or work it out) before the next.';
+  if (tried === 2) return 'Two ways have not worked. Go inside the idea itself: show WHY it is true with something from their own day, using very small numbers, one move at a time, and only then join it back to the question.';
+  return 'Find the one step the first explanation took for granted, teach that step on its own, then walk back up to the question.';
+}

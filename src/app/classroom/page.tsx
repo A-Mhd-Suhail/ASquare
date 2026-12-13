@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { Classroom } from '@/components/classroom/Classroom';
+import { courseById } from '@/lib/courses';
 
 function FromAddress() {
   const params = useSearchParams();
@@ -14,6 +15,7 @@ function FromAddress() {
       sessionId: params.get('session') ?? undefined, topicId: params.get('topic') ?? undefined,
       question: params.get('q') ?? (book ? `Teach me page ${page} of my book` : undefined),
       material: book && Number.isInteger(page) && page > 0 ? { id: book, page } : undefined,
+      course: courseById(params.get('course'))?.id,
     };
   });
   return <Classroom start={start} />;

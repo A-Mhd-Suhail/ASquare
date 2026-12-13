@@ -86,7 +86,7 @@ export default defineConfig({
         ...NO_PROVIDERS, AVT_DIST_DIR: '.next-e2e', AI_PRIMARY_PROVIDER: 'mock', AVT_ALLOW_MOCK: '1', ALLOW_ANONYMOUS_AI: '1',
         ADMIN_PASSCODE: 'e2e-admin-passcode', AVT_DATA_DIR: 'test-results/data-mock',
         // The speech test double stands in for a browser that recognises speech through its maker.
-        BROWSER_CLOUD_SPEECH_APPROVED: 'true',
+        BROWSER_CLOUD_SPEECH_APPROVED: 'true', APP_SECRET: 'e2e-only-secret',
         LIMIT_PER_MINUTE: '10000', LIMIT_DAILY_REQUESTS: '100000', LIMIT_PER_STUDENT_DAILY: '10000',
       },
     },

@@ -47,8 +47,8 @@ function Form({ existing }: { existing?: Profile }) {
     if (twin) return setProblem(`Another student here is already called ${twin.nickname}.`);
     if (!grade) return setProblem('Choose the class.');
     if (!subjects.length) return setProblem('Choose at least one subject.');
-    if (!existing && !isStudentPin(pin)) return setProblem('Choose a five-digit PIN for the student.');
-    if (!existing && pin !== pinAgain) return setProblem('The two PINs are not the same.');
+    if (!existing && !isStudentPin(pin)) return setProblem('Choose a password for the student.');
+    if (!existing && pin !== pinAgain) return setProblem('The two passwords are not the same.');
     setSaving(true);
     try {
       const profile: Profile = {
@@ -94,11 +94,11 @@ function Form({ existing }: { existing?: Profile }) {
 
         {!existing && (
           <section aria-labelledby="sec-pin" className="panel space-y-3">
-            <h2 id="sec-pin" className="text-xl font-bold">Login PIN</h2>
-            <p id="new-pin-help">The student types this PIN to open their lessons. Five digits; 12345 is only an example, choose your own.</p>
+            <h2 id="sec-pin" className="text-xl font-bold">Login</h2>
+            <p id="new-pin-help">The nickname above is the username. Choose any password the student likes.</p>
             <div className="flex flex-wrap gap-4">
-              <PinField id="new-pin" label="Student’s five-digit PIN" value={pin} onChange={setPin} describedBy="new-pin-help" />
-              <PinField id="new-pin-again" label="Student’s PIN again" value={pinAgain} onChange={setPinAgain} />
+              <PinField id="new-pin" label="Student’s password" value={pin} onChange={setPin} describedBy="new-pin-help" />
+              <PinField id="new-pin-again" label="Student’s password again" value={pinAgain} onChange={setPinAgain} />
             </div>
           </section>
         )}

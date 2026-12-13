@@ -27,8 +27,8 @@ test('a new student chooses a teacher after their name, learns with them, change
   await page.getByText('I am this child’s parent or guardian').click();
   await page.getByLabel('Child’s nickname').fill('Ravi');
   await page.getByText('Class 1', { exact: true }).click();
-  await page.getByLabel('Student’s five-digit PIN').fill('48213');
-  await page.getByLabel('Student’s PIN again').fill('48213');
+  await page.getByLabel('Student’s password', { exact: true }).fill('48213');
+  await page.getByLabel('Student’s password again', { exact: true }).fill('48213');
   await shot(page, '01-name-entry');
   await page.getByRole('button', { name: 'Start learning' }).click();
 

@@ -1,3 +1,4 @@
+import { courseOfQuestion, type CourseId } from '../courses';
 import type { BoardId, GradeId } from '../grades';
 import { asLanguage, type LanguageId } from '../languages';
 import type { SubjectId } from '../curriculum/types';
@@ -11,6 +12,8 @@ export interface DirectorOptions {
   /** On by default: a wrong answer to an AI check question is taught again another way. Off keeps the plain hint. */
   reteachWrongAnswers?: boolean;
   grade: GradeId;
+  /** A programming or exam course this lesson belongs to. */
+  course?: CourseId;
   /** The school board whose books this child follows. */
   board?: BoardId;
   language?: LanguageId;
@@ -253,6 +256,8 @@ export class Director {
     const earlier = this.state.tracks.filter((t) => t.kind === 'doubt' && t.id !== track.id && t.steps.length > 0).slice(-3);
     return {
       grade: this.options.grade,
+      // A saved course lesson opened again is known by the words it was asked with.
+      course: this.options.course ?? courseOfQuestion(this.state.tracks[0]?.request ?? '')?.id,
       board: this.options.board,
       language: asLanguage(this.options.language),
       subjects: this.options.subjects,

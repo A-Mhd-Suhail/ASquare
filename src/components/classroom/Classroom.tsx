@@ -1,5 +1,6 @@
 'use client';
 
+import type { CourseId } from '@/lib/courses';
 import { Thinking } from '@/components/ui/Thinking';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,8 +22,17 @@ import { sendReport } from '@/lib/client/report';
 import { SiteHeader, TeacherGate } from '@/components/ui/SiteHeader';
 import { StudentLogin } from '@/components/ui/StudentLogin';
 import { TestOffer } from './TestOffer';
+import { DoubtMoment, Verdict } from '@/components/ui/Moments';
+import { useWideLesson } from '@/lib/client/wide';
 import { PermissionLink } from '@/components/ui/PermissionLink';
 import { TeacherVoice } from './TeacherVoice';
+
+/** What the teacher says as a hand goes up, as a doubt arrives, and when an answer is checked. */
+const MOMENTS = {
+  en: { yes: 'Yes? Tell me your doubt.', okay: 'Okay! Let me explain.', right: 'Correct!', wrong: 'Not quite' },
+  ta: { yes: 'சொல்லு, என்ன சந்தேகம்?', okay: 'சரி! விளக்குகிறேன்.', right: 'சரியான விடை!', wrong: 'சரியில்லை' },
+  te: { yes: 'చెప్పు, ఏం సందేహం?', okay: 'సరే! వివరిస్తాను.', right: 'సరైన జవాబు!', wrong: 'సరికాదు' },
+};
 
 export const suggestions = (grade: GradeId) => {
   if (isEarlyYears(grade)) return ['Teach me A, B, C', 'Teach me numbers from 1 to 10', 'Teach me shapes'];
@@ -39,7 +49,7 @@ const NO_VOICE: Record<string, string> = {
   te: 'ఈ పరికరంలో తెలుగు గొంతు లేదు, అందుకే మాటలు చూపిస్తున్నాం. (This device has no Telugu voice, so the words are shown instead.)',
 };
 
-export interface Start { sessionId?: string; topicId?: string; question?: string; material?: { id: string; page: number } }
+export interface Start { sessionId?: string; topicId?: string; question?: string; material?: { id: string; page: number }; course?: CourseId }
 
 const icon = (d: string) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const ICON = {
@@ -59,7 +69,7 @@ function SourceTag({ source, status }: { source?: string; status: ServerStatus |
 
 function Session({ profile, store, start, status }: { profile: Profile; store: LearnerStore; start: Start; status: ServerStatus }) {
   const { save } = useLearner();
-  const room = useClassroom(profile, store, status.voice);
+  const room = useClassroom(profile, store, status.voice, start.course);
   const { state, director, startLesson, restore } = room;
   const [text, setText] = useState('');
   const [notes, setNotes] = useState(false);
@@ -71,6 +81,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   const boardRef = useRef<HTMLDivElement>(null);
   /** Bumped when a step or the lesson is replayed, so the teacher counts it again from the start. */
   const [replays, setReplays] = useState(0);
+  /** How many times the hand has gone up, so each gets its own greeting. */
+  const [hands, setHands] = useState(0);
+  const { wide, turned, toggle: turn } = useWideLesson();
 
   const active = director.active();
   const latest = active ?? state.tracks[state.tracks.length - 1];
@@ -158,12 +171,13 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     : phase === 'idle' ? t.idle
     : state.caption;
   const inDoubt = state.stack.length > 1;
+  const moments = MOMENTS[asLanguage(profile.language) as keyof typeof MOMENTS] ?? MOMENTS.en;
   const needsSetup = active?.error && ['ai_not_configured', 'access_required', 'consent_required', 'ai_setup'].includes(active.error.code);
   /** A grown-up can put these right in the app, after which the same question can be sent again. */
   const allowable = active?.error && ['access_required', 'consent_required'].includes(active.error.code);
 
   return (
-    <div className="flex h-dvh flex-col gap-2 p-2 sm:px-3" data-testid="classroom" data-phase={phase}>
+    <div className="flex h-dvh flex-col gap-2 p-2 sm:px-3" data-testid="classroom" data-phase={phase} data-wide={wide || undefined} data-turned={turned || undefined}>
       {/* A slim, quiet frame: the board is the screen, the lesson needs nothing else around it. */}
       <header className="flex items-center gap-x-1 sm:gap-3">
         <Link href="/dashboard" className="btn btn-tool !px-3" aria-label="Back to my learning">{icon(ICON.back)}</Link>
@@ -182,6 +196,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         >
           {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{LANGUAGES[id].own}</option>)}
         </select>
+        <button type="button" className="btn btn-tool rotate-btn !px-3" aria-pressed={turned} aria-label={turned ? 'Leave the wide view' : 'Wide view'} title="Wide view" onClick={() => void turn()}>{icon('M3 8h18v9H3zM8 4.5a9 9 0 0 1 8 0M16 4.5V2m0 2.5h-2.5')}</button>
         {state.tracks.length > 0 && <button type="button" className="btn btn-tool" onClick={() => { mic.cancel(); room.clear(); setTimeout(() => input.current?.focus(), 0); }}>{icon(ICON.new)}<span className="hidden sm:inline">{t.newLesson}</span></button>}
         <button type="button" className="btn btn-tool" aria-expanded={voiceOpen} aria-controls="teacher-voice-panel" data-testid="voice-button"
           onClick={() => {
@@ -199,7 +214,11 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             <Thinking active={phase === 'preparing' && !mic.listening} language={asLanguage(profile.language)}
               kind={active?.steps.length ? 'next' : active?.kind === 'doubt' ? 'doubt' : 'lesson'} />
           </div>
+          {hands > 0 && phase === 'paused' && <DoubtMoment key={`hand-${hands}`} say={moments.yes} />}
+          {active?.kind === 'doubt' && <DoubtMoment key={active.id} say={moments.okay} question={active.request} />}
+          {active?.check?.chosen !== undefined && <Verdict key={`${active.id}:${active.check.stepIndex}:${active.check.attempts}`} right={Boolean(active.check.correct)} label={active.check.correct ? moments.right : moments.wrong} />}
           <Board
+            asking={phase === 'paused'}
             tracks={state.tracks}
             activeId={active?.id}
             animator={room.animator}
@@ -266,7 +285,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className={`min-h-6 text-base leading-snug sm:text-lg ${isEarlyYears(profile.grade) ? '!text-lg sm:!text-xl' : ''}`} aria-live="polite" data-testid="caption">
-              {mic.listening ? (mic.transcript || 'Getting the microphone ready…') : caption}
+              <span key={caption}>{mic.listening ? (mic.transcript || 'Getting the microphone ready…') : caption}</span>
             </p>
             {phase === 'error' && active?.error && (active.error.retryable || inDoubt || needsSetup) && (
               <div role="alert" className="mt-2 flex flex-wrap items-center gap-2" data-testid="error">
@@ -305,7 +324,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             : <button type="button" className="btn btn-primary max-sm:!min-h-11" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} {t.pause}</button>}
           {/* Always there once a lesson exists: after a pause, an answer or a failure, the next doubt can be asked at once. */}
           <button type="button" className="btn btn-sun max-sm:!min-h-11" disabled={state.tracks.length === 0} data-testid="raise-hand"
-            onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} {t.doubt}</button>
+            onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); setHands((n) => n + 1); input.current?.focus(); }}>{icon(ICON.hand)} {t.doubt}</button>
           </div>
           <div className="flex basis-full items-center justify-between gap-1 sm:basis-0 sm:flex-1 sm:flex-wrap sm:justify-end xl:basis-auto xl:flex-none xl:flex-nowrap">
           <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => { setReplays((n) => n + 1); director.replayStep(); }} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
