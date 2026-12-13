@@ -1,12 +1,26 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Setup } from '@/components/admin/Setup';
+import { Students } from '@/components/admin/Students';
+import { Usage } from '@/components/admin/Usage';
+import { useServerStatus } from '@/lib/client/status';
 import { SiteHeader } from '@/components/ui/SiteHeader';
 import type { AdminOverview } from '@/lib/admin';
 
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: string } | { kind: 'in'; overview: AdminOverview };
 
+const TABS = [['campus', 'Campus'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['students', 'Students']] as const;
+type Tab = (typeof TABS)[number][0];
+/** A link such as /admin?tab=setup opens that section. Read after mounting. */
+const linked = (): Tab => TABS.find(([id]) => id === new URLSearchParams(window.location.search).get('tab'))?.[0] ?? 'campus';
+
 export default function AdminPage() {
+  const [tab, setTab] = useState<Tab>('campus');
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only known in the browser.
+  useEffect(() => setTab(linked()), []);
+  const { status, failed, refresh } = useServerStatus();
+  const [asked, setAsked] = useState<string | null>(null);
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState('');
@@ -34,8 +48,22 @@ export default function AdminPage() {
   return (
     <>
       <SiteHeader plain title="Admin" />
-      <main id="main" className="page max-w-3xl space-y-5">
+      <main id="main" className="page space-y-5">
         <h1 className="text-3xl font-bold">Admin access</h1>
+        <div role="tablist" aria-label="Admin sections" className="seg parent-tabs w-full border-b border-line pb-4 max-sm:!grid max-sm:grid-cols-2 max-sm:[&>*]:!px-2 max-sm:[&>*]:text-center">
+          {TABS.map(([id, label]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="tab-panel" onClick={() => setTab(id)}>{label}</button>)}
+        </div>
+        <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`} className="space-y-5">
+        {(tab === 'usage' || tab === 'setup') && !status && (failed
+          ? <div role="alert" className="panel">The server cannot be reached. <button type="button" className="link" onClick={() => void refresh()}>Try again</button></div>
+          : <p role="status">Checking the server…</p>)}
+        {tab === 'usage' && status && <Usage status={status} refreshStatus={refresh} />}
+        {tab === 'setup' && status && <Setup status={status} refresh={refresh} />}
+        {tab === 'students' && (!status ? <p role="status">Checking the server…</p>
+          : status.admin.signedIn || (!status.admin.configured && state.kind === 'in') ? <Students />
+          : <p className="panel">{status.admin.configured ? 'Sign in under Usage and limits first.' : 'Log in under Campus first.'}</p>)}
+        {tab === 'campus' && (
+        <div className="max-w-3xl space-y-5">
         {state.kind === 'loading' && <p role="status">Loading…</p>}
         {state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
         {state.kind === 'out' && (
@@ -71,6 +99,13 @@ export default function AdminPage() {
                   <li key={m.username} className="flex min-h-14 flex-wrap items-center gap-3 py-2" data-testid="admin-member">
                     <span className="min-w-0 flex-1"><strong>{m.username}</strong><span className="block text-sm text-soft tnum">Score {m.score}, {m.posts} posts{m.suspended ? ', paused' : ''}</span></span>
                     <button type="button" className="btn btn-quiet" onClick={() => void send({ action: 'suspend', username: m.username, suspended: !m.suspended })}>{m.suspended ? 'Let back in' : 'Pause'}</button>
+                    {asked === m.username ? (
+                      <span role="alertdialog" aria-label="Confirm deletion" className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-red-50 p-3">
+                        <span className="min-w-0 flex-1">Delete {m.username}’s Campus profile, posts and chats for good?</span>
+                        <button type="button" className="btn btn-danger" onClick={() => { setAsked(null); void send({ action: 'remove', username: m.username }); }}>Yes, delete</button>
+                        <button type="button" className="btn btn-quiet" onClick={() => setAsked(null)}>Keep</button>
+                      </span>
+                    ) : <button type="button" className="btn btn-quiet" onClick={() => setAsked(m.username)}>Delete</button>}
                   </li>
                 ))}
               </ul>
@@ -94,6 +129,9 @@ export default function AdminPage() {
             <button type="button" className="btn btn-quiet" onClick={() => void send({ action: 'logout' })}>Log out</button>
           </>
         )}
+        </div>
+        )}
+        </div>
       </main>
     </>
   );

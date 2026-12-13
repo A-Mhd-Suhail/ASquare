@@ -452,6 +452,13 @@ export class Club {
     await this.store.remove(mine);
   }
 
+  /** The person running the app deletes a profile, as its owner could. */
+  async removeMember(username: string) {
+    const member = await this.read(keyOf(username));
+    if (!member) throw new ClubError('No such member.', 404);
+    await this.remove(member);
+  }
+
   /* ------------------------------------------------------------ Parents and recruiters */
 
   /** The parent proves whose profile it is with the student's own password. */

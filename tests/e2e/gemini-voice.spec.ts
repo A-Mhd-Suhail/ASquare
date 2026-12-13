@@ -18,6 +18,7 @@ const sent = async (request: APIRequestContext) => ((await (await request.get(`$
 const models = async (request: APIRequestContext) => (await sent(request)).map((r) => r.body?.model);
 
 async function parentArea(page: Page, tab: string) {
+  if (tab === 'setup') { await page.goto('/admin?tab=setup'); return; }
   await page.goto(`/parent?tab=${tab}`);
   await page.getByLabel('PIN', { exact: true }).fill('2468');
   await page.getByLabel('PIN again').fill('2468');
@@ -56,6 +57,9 @@ test('nothing reaches Gemini until a parent unlocks it and gives permission, and
 
     // The parent reads the notice and agrees.
     await page.getByRole('link', { name: 'Click here to give permission' }).click();
+    await page.getByLabel('PIN', { exact: true }).fill('2468');
+    await page.getByLabel('PIN again').fill('2468');
+    await page.getByRole('button', { name: 'Create PIN' }).click();
     const panel = page.getByRole('region', { name: 'Permission for Meena' });
     await expect(panel).toContainText('AI teacher: Google Gemini');
     await expect(panel).toContainText('A recording of the child’s voice');

@@ -298,7 +298,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
           {mistakeNow && <Verdict key={mistakeNow.id} right={false} label={teacher.t.mistakeHere} />}
           {!mistakeNow && evaluation?.status === 'correct' && <Verdict key="right" right label="Correct!" />}
           {!profile.camera ? (
-            <p className="notice" data-testid="camera-not-allowed"><span>The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then Children, and tick <strong>Camera</strong>. You can still type your steps.</span></p>
+            <p className="notice" data-testid="camera-not-allowed"><span>The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then My child, and tick <strong>Camera</strong>. You can still type your steps.</span></p>
           ) : (
             <Camera inline onVideo={setVideo} onFlip={setFlipped} phoneStream={phone.stream} phoneConnect={(show) => <PhoneCameraConnect phone={phone} onDone={show} />}
               stageOverlay={video ? <LiveOverlay video={video} matrix={tracking.matrix} quad={snap.quad} marks={marks} tone={phaseTone} upsideDown={flipped} dim={snap.state === 'lost'} /> : null}

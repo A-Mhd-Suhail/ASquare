@@ -213,8 +213,9 @@ function Onboarding() {
   const { ready, profiles } = useLearner();
   if (!ready) return <p role="status">Loading…</p>;
   const form = <Form key={id ?? 'new'} existing={profiles.find((p) => p.id === id)} name={(params.get('name') ?? '').slice(0, 20)} />;
-  // Once a family is set up, changing it needs the parent PIN.
-  return profiles.some((p) => !isDemo(p)) ? <ParentGate onlyIfPinSet>{form}</ParentGate> : form;
+  const edited = profiles.find((p) => p.id === id);
+  // Changing a student needs their parent's PIN. A new account belongs to nobody's parent yet.
+  return edited && !isDemo(edited) ? <ParentGate student={edited} onlyIfPinSet>{form}</ParentGate> : form;
 }
 
 export default function OnboardingPage() {

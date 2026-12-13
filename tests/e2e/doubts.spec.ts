@@ -95,12 +95,12 @@ test('the Parent area lists what is left before the AI teacher works', async ({ 
   await page.getByLabel('PIN', { exact: true }).fill('2468');
   await page.getByLabel('PIN again').fill('2468');
   await page.getByRole('button', { name: 'Create PIN' }).click();
+  await page.getByTestId('ai-off').getByRole('link', { name: 'Admin page' }).click();
   const steps = page.getByTestId('groq-steps');
   await expect(steps).toContainText('The AI teacher is switched off');
   await expect(steps).toContainText('Groq Setup.command');
   await expect(steps).toContainText('Groq key saved: Not done');
   await expect(steps.getByRole('button', { name: 'Check again' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Setup and status' }).click();
   await expect(page.getByTestId('groq-steps')).toContainText('Permission for each child');
 });
 

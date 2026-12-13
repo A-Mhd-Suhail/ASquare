@@ -43,10 +43,10 @@ export function StudentDashboard({ profile }: { profile: Profile }) {
       </div>
       {summary.empty && <p className="panel !border-marigold" data-testid="no-records">Nothing is recorded for {name} yet. Ask {name} to finish a lesson under <strong>My learning</strong> or take one under <strong>Test</strong>. Results appear here afterwards.</p>}
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map(([label, value, id]) => <div key={id} className="panel"><dt className="text-soft">{label}</dt><dd className="font-display text-2xl font-bold sm:text-3xl" data-testid={`stat-${id}`}>{value}</dd></div>)}
+        {stats.map(([label, value, id], i) => <div key={id} className="stat-tile" data-hue={i}><dt>{label}</dt><dd data-testid={`stat-${id}`}>{value}</dd></div>)}
       </dl>
 
-      <UsageCharts student={profile.id} progress={data.progress} sessions={data.sessions} tests={data.tests} />
+      <UsageCharts student={profile.id} name={name} subjects={summary.subjects} progress={data.progress} sessions={data.sessions} tests={data.tests} />
 
       <Section title="Overall study report" testId="overall-report">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -56,17 +56,6 @@ export function StudentDashboard({ profile }: { profile: Profile }) {
         <div><h4 className="font-bold">What to do next</h4>
           {summary.suggestions.length ? <ul className="list-disc pl-5">{summary.suggestions.map((s) => <li key={s.text}>{s.text}</li>)}</ul> : <Empty>{summary.testsTaken ? 'Nothing needs attention from the tests so far.' : 'Suggestions appear after the first test.'}</Empty>}
         </div>
-      </Section>
-
-      <Section title="Subject progress" testId="subject-progress">
-        <ul className="space-y-3">
-          {summary.subjects.map((s) => (
-            <li key={s.subject}>
-              <div className="flex flex-wrap justify-between gap-2"><span>{s.title}</span><span className="text-soft">{s.completed} of {s.total} lessons{s.tested ? ', test taken' : s.due ? ', test ready' : ''}</span></div>
-              <progress className="h-3 w-full accent-[var(--leaf)]" max={s.total} value={s.completed} aria-label={`${s.title}: ${s.completed} of ${s.total} lessons completed`} />
-            </li>
-          ))}
-        </ul>
       </Section>
 
       <Section title="Test history" testId="test-history">

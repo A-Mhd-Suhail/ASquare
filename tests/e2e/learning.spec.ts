@@ -101,7 +101,11 @@ test('each student has their own PIN, wrong tries lock, and a parent can reset i
   await logOut(page);
   await expect(page.getByTestId('student-login')).toBeVisible();
 
+  // Logged out, so the parent says whose area: Asha's PIN was made above.
   await page.goto('/parent');
+  await page.getByLabel('Child’s username').fill('Asha');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('tab', { name: 'My child' }).click();
   const card = page.getByTestId('child').filter({ hasText: 'Asha' });
   await card.getByRole('button', { name: 'Reset student password' }).click();
   await card.getByRole('button', { name: 'Yes, reset' }).click();
@@ -209,18 +213,15 @@ test('a maths test is marked, reported, saved and retried, and the parent sees t
   await expect(page.getByTestId('score')).toHaveText('6 of 6');
 
   await parentArea(page);
-  await page.getByTestId('child').filter({ hasText: 'Asha' }).getByRole('button', { name: 'View student' }).click();
   await expect(page.getByTestId('stat-tests')).toHaveText('2');
   await expect(page.getByTestId('stat-marks')).toHaveText(`${6 + right} of 12`);
   await expect(page.getByTestId('stat-accuracy')).toHaveText(`${Math.round(((6 + right) / 12) * 100)}%`);
   await expect(page.getByTestId('test-history').getByRole('listitem')).toHaveCount(2);
   await page.getByTestId('test-history').getByRole('button', { name: 'See answers and report' }).first().click();
   await expect(page.getByTestId('test-history').getByTestId('reviewed')).toHaveCount(6);
-  // The other student has none of this.
-  await page.getByRole('group', { name: 'Choose a student' }).getByRole('button', { name: /Ravi/ }).click();
-  await expect(page.getByTestId('no-records')).toBeVisible();
-  await expect(page.getByTestId('stat-tests')).toHaveText('0');
-  await expect(page.getByTestId('stat-accuracy')).toHaveText('No marks yet');
+  // A parent sees their own child only: there is no other student to choose or compare.
+  await expect(page.getByRole('group', { name: 'Choose a student' })).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText('Ravi');
 });
 
 test('an AI test (mock) marks written answers and shows the explanation', async ({ page }) => {
@@ -311,7 +312,7 @@ test('the new screens fit a phone', async ({ page }) => {
     expect(await fits(), address).toBe(true);
   }
   await parentArea(page);
-  for (const tab of ['Children', 'View student', 'Permission and privacy', 'Usage and limits', 'Setup and status', 'Sound and voice', 'Account and data']) {
+  for (const tab of ['Progress', 'My child', 'Permission', 'Recruiters']) {
     const button = page.getByRole('tab', { name: tab });
     await expect(button).toBeInViewport();
     await button.click();

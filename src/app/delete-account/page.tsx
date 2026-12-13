@@ -16,7 +16,7 @@ export default function DeleteAccount() {
         <h2 className="mt-6 text-xl font-bold">In the app or on this website</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-6">
           <li>Open the <Link href="/parent" className="link">Parent area</Link>.</li>
-          <li>Choose Account and data, then sign in.</li>
+          <li>Choose My child, then Account and data, and sign in.</li>
           <li>Press Delete my account, then Yes, delete my account.</li>
         </ol>
         <h2 className="mt-6 text-xl font-bold">If you cannot sign in</h2>

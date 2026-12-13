@@ -47,10 +47,7 @@ test('with keys present but approvals missing, nothing is sent to any provider',
 
 test('the setup screen says why each service is off', async ({ page }) => {
   await withLearners(page, [{ grade: 'c3' }]);
-  await page.goto(`${UNAPPROVED_URL}/parent?tab=setup`);
-  await page.getByLabel('PIN', { exact: true }).fill('2468');
-  await page.getByLabel('PIN again').fill('2468');
-  await page.getByRole('button', { name: 'Create PIN' }).click();
+  await page.goto(`${UNAPPROVED_URL}/admin?tab=setup`);
   await expect(page.getByTestId('gemini-terms')).toContainText('under 18');
   const panel = page.getByTestId('system-status');
   await expect(panel).toContainText('GEMINI_CHILD_USE_PERMISSION');

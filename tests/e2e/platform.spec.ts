@@ -126,7 +126,10 @@ test('parent area: PIN, profiles, voice permission, deletion', async ({ page }) 
   await withLearners(page, [{ grade: 'c1', nickname: 'Asha' }, { grade: 'c3', nickname: 'Ravi' }]);
   await page.goto('/parent');
   await createPin(page);
-  await expect(page.getByTestId('child')).toHaveCount(2);
+  // Only the logged-in student's own parent area: the other student is not in it.
+  await page.getByRole('tab', { name: 'My child' }).click();
+  await expect(page.getByTestId('child')).toHaveCount(1);
+  await expect(page.getByRole('main')).not.toContainText('Ravi');
   await page.getByTestId('child').first().getByLabel('Class').selectOption('c2');
   await expect(page.getByTestId('profile-switcher')).toContainText('Asha, Class 2');
   await page.getByRole('button', { name: 'Lock and leave' }).click();
@@ -136,14 +139,15 @@ test('parent area: PIN, profiles, voice permission, deletion', async ({ page }) 
   await expect(page.getByText('That PIN is not right.')).toBeVisible();
   await page.getByLabel('PIN', { exact: true }).fill(PIN);
   await page.getByRole('button', { name: 'Open' }).click();
-  await page.getByTestId('child').nth(1).getByRole('button', { name: 'Delete learner' }).click();
-  await page.getByRole('button', { name: 'Yes, delete' }).click();
-  await expect(page.getByTestId('child')).toHaveCount(1);
-
-  await page.getByRole('tab', { name: 'Account and data' }).click();
+  await page.getByRole('tab', { name: 'My child' }).click();
+  await page.getByRole('button', { name: 'Account and data' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download all learning data' }).click();
   expect((await download).suggestedFilename()).toBe('ai-visual-teacher-data.json');
+
+  await page.getByTestId('child').getByRole('button', { name: 'Delete learner' }).click();
+  await page.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(page.getByLabel('Child’s username')).toBeVisible();
 });
 
 test('administrator: sign in, see usage, and a limit takes effect', async ({ page }) => {
@@ -152,7 +156,7 @@ test('administrator: sign in, see usage, and a limit takes effect', async ({ pag
   await page.goto(`${BARE_URL}/classroom?q=What%20is%201%20%2B%202`);
   await expect(page.locator('[data-element]').first()).toBeVisible();
   await page.goto(`${BARE_URL}/parent?tab=usage`);
-  await createPin(page);
+  await expect(page).toHaveURL(/\/admin\?tab=usage$/);
   await page.getByLabel('Administrator passcode').fill('wrong');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('That passcode is not right.')).toBeVisible();

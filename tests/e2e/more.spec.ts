@@ -138,6 +138,18 @@ test('two students use Nebula Campus: project, exam, connect, like, comment, cha
   await admin.getByRole('button', { name: 'Log in' }).click();
   await expect(admin.getByTestId('admin-report').filter({ hasText: 'magnets' }).first()).toBeVisible();
   await expect(admin.getByTestId('admin-member').filter({ hasText: `ravi_${id}` })).toBeVisible();
+  // Deleting cannot be undone, so the moderation password alone is not enough.
+  await admin.getByTestId('admin-member').filter({ hasText: `asha_${id}` }).getByRole('button', { name: 'Delete' }).click();
+  await admin.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(admin.getByRole('alert').filter({ hasText: 'administrator passcode' })).toBeVisible();
+  await admin.getByRole('tab', { name: 'Usage and limits' }).click();
+  await admin.getByLabel('Administrator passcode').fill('e2e-admin-passcode');
+  await admin.getByRole('button', { name: 'Sign in' }).click();
+  await expect(admin.getByTestId('usage-stats')).toBeVisible();
+  await admin.getByRole('tab', { name: 'Campus' }).click();
+  await admin.getByTestId('admin-member').filter({ hasText: `asha_${id}` }).getByRole('button', { name: 'Delete' }).click();
+  await admin.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(admin.getByTestId('admin-member').filter({ hasText: `asha_${id}` })).toHaveCount(0);
   await owner.close();
 
   await bar(friend, 'Profile').click();

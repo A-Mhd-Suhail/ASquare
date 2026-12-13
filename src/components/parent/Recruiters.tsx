@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { isDemo } from '@/lib/client/demo';
 import { formatWhen } from '@/lib/client/useLearningData';
-import { useLearner } from '@/lib/client/learner';
 import { INTERESTS, type GuardianView } from '@/lib/talent';
+import type { Profile } from '@/lib/storage/types';
 
 /** Whether recruiters may see one child's work, and what they have sent. */
 function Child({ username }: { username: string }) {
@@ -59,13 +59,11 @@ function Child({ username }: { username: string }) {
   );
 }
 
-export function Recruiters() {
-  const { profiles } = useLearner();
-  const children = profiles.filter((p) => !isDemo(p));
+export function Recruiters({ child }: { child: Profile }) {
   return (
     <div className="space-y-5">
       <p className="text-soft">Recruiters in the Nebula Talent Hub cannot see your child unless you switch it on here, and they cannot message your child. Their offers come to you. Check who they are before you reply.</p>
-      {children.length ? children.map((p) => <Child key={p.id} username={p.nickname} />) : <p className="panel">No student is set up on this device yet.</p>}
+      {isDemo(child) ? <p className="panel">The demo student has no Campus profile.</p> : <Child username={child.nickname} />}
     </div>
   );
 }

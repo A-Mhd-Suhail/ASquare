@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useLearner } from '@/lib/client/learner';
 import { authHeaders } from '@/lib/client/supabase';
-import { RECORD_KINDS } from '@/lib/storage/types';
+import { RECORD_KINDS, type Profile } from '@/lib/storage/types';
 import { supabaseBrowser } from '@/lib/client/supabase';
 import { LocalStore } from '@/lib/storage/local';
 import { readReports } from '@/lib/storage/reports';
@@ -19,8 +19,8 @@ async function booksOf(studentRef: string) {
   return Promise.all((await get('')).materials.map(async (m) => (await get(`&id=${encodeURIComponent(m.id)}`)).material));
 }
 
-export function Account() {
-  const { email, store, profiles, refresh, remove } = useLearner();
+export function Account({ child }: { child: Profile }) {
+  const { email, store, refresh, remove } = useLearner();
   const supabase = supabaseBrowser();
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
@@ -38,14 +38,14 @@ export function Account() {
     setMessage(error ? error.message : !data.session ? 'Check your email to confirm the account, then sign in.' : '');
   }
 
-  /** Copies the learners saved in this browser into the signed-in account. */
+  /** Copies this child, as saved in this browser, into the signed-in account. */
   async function upload() {
     if (!store || store.kind !== 'cloud') return;
     setBusy(true);
     try {
       const device = new LocalStore(window.localStorage);
       let count = 0;
-      for (const p of await device.listProfiles()) {
+      for (const p of (await device.listProfiles()).filter((x) => x.id === child.id)) {
         await store.saveProfile(p);
         for (const summary of await device.listSessions(p.id)) {
           const record = await device.getSession(p.id, summary.id);
@@ -60,7 +60,7 @@ export function Account() {
         count++;
       }
       await refresh();
-      setMessage(count ? `Copied ${count} learner${count === 1 ? '' : 's'} to your account.` : 'There were no learners saved on this device.');
+      setMessage(count ? `Copied ${child.nickname} to your account.` : `${child.nickname} is not saved on this device.`);
     } catch (error) {
       console.error(error);
       setMessage('Copying failed. Nothing on this device was removed.');
@@ -95,7 +95,7 @@ export function Account() {
 
   async function download() {
     if (!store) return;
-    const learners = await Promise.all((await store.listProfiles()).map(async (p) => ({
+    const learners = await Promise.all((await store.listProfiles()).filter((p) => p.id === child.id).map(async (p) => ({
       profile: p,
       progress: await store.getProgress(p.id),
       lessons: await Promise.all((await store.listSessions(p.id)).map((s) => store.getSession(p.id, s.id))),
@@ -103,7 +103,7 @@ export function Account() {
       writtenWork: await store.listRecords(p.id, 'work'),
       books: await booksOf(p.id),
     })));
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), learners, reportedAnswers: readReports() }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), learners, reportedAnswers: readReports().filter((r) => r.profileId === child.id) }, null, 2)], { type: 'application/json' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: 'ai-visual-teacher-data.json' });
     link.click();
     URL.revokeObjectURL(url);
@@ -118,7 +118,7 @@ export function Account() {
             <>
               <p>Signed in as <strong>{email}</strong>. Learning data is saved to your account.</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void upload()}>Copy this device’s learners to my account</button>
+                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void upload()}>Copy {child.nickname} to my account</button>
                 <button type="button" className="btn btn-quiet" onClick={() => void supabase.auth.signOut()}>Sign out</button>
               </div>
               {confirming ? (
@@ -146,7 +146,7 @@ export function Account() {
       </section>
       <section className="panel space-y-3">
         <h2 className="text-xl font-bold">Your data</h2>
-        <p>{profiles.length} learner{profiles.length === 1 ? '' : 's'} saved. To delete data, use the Children tab.</p>
+        <p>This is {child.nickname}’s data only. To delete it, use the buttons under {child.nickname} above.</p>
         <button type="button" className="btn btn-quiet" onClick={() => void exportData()}>Download all learning data</button>
       </section>
     </div>

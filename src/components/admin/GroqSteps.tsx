@@ -31,7 +31,7 @@ export function GroqSteps({ status, refresh }: { status: ServerStatus; refresh: 
         ))}
         <li className="rounded-xl bg-paper p-3">
           <p className="font-bold">4. Permission for each child</p>
-          <p className="text-sm">{ready ? <>Under <strong>Permission and privacy</strong>, tick what may be sent, tick “I am 18 or older”, and press <strong>Give permission</strong>.</> : 'This appears under Permission and privacy after steps 1 to 3.'}</p>
+          <p className="text-sm">{ready ? <>In the Parent area, under <strong>Permission</strong>, tick what may be sent, tick “I am 18 or older”, and press <strong>Give permission</strong>.</> : 'This appears in the Parent area, under Permission, after steps 1 to 3.'}</p>
         </li>
       </ol>
       <button type="button" className="btn btn-quiet" onClick={() => void refresh()}>Check again</button>
