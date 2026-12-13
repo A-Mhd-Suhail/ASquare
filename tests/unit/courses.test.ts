@@ -20,3 +20,15 @@ describe('courses', () => {
     expect(result.ok && result.step.actions[0]).toMatchObject({ visual: { lines } });
   });
 });
+
+describe('course topic lists', () => {
+  it('keeps every course, with no topic listed twice', () => {
+    expect(COURSES).toHaveLength(12);
+    for (const course of COURSES) expect(new Set(course.topics).size, course.id).toBe(course.topics.length);
+  });
+  it('covers every unit of the entrance exam subjects', () => {
+    expect(courseById('jee-physics')!.topics).toHaveLength(20);
+    expect(courseById('jee-chemistry')!.topics).toEqual(expect.arrayContaining(['Solutions', 'p-block elements', 'Biomolecules']));
+    expect(courseById('jee-maths')!.topics).toEqual(expect.arrayContaining(['Trigonometry', 'Binomial theorem', 'Differential equations', 'Statistics']));
+  });
+});

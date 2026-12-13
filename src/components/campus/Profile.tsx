@@ -63,7 +63,6 @@ export function Profile({ view, name, asked, run, reload }: { view: ClubView; na
         <ul className="mt-1 space-y-1 text-sm">{SCORE_RULES.map((r) => <li key={r.key} className="flex justify-between gap-3"><span>{r.label}</span><span className="tnum">+{r.each} each</span></li>)}</ul>
       </details>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="campus-btn" data-quiet="true" onClick={() => void run({ action: 'logout' })}>Log out of Campus</button>
         {leaving
           ? <><span>Delete your profile, posts, chats and certificates?</span><button type="button" className="btn btn-danger" onClick={() => void run({ action: 'delete' })}>Yes, delete</button><button type="button" className="campus-link" onClick={() => setLeaving(false)}>Keep them</button></>
           : <button type="button" className="campus-link" onClick={() => setLeaving(true)}>Delete my Campus profile</button>}

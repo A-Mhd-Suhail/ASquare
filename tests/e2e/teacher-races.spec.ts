@@ -192,7 +192,8 @@ test('after changing teacher in Settings, going back to the lesson shows only th
   await openApples(page);
   await expect(teacher(page)).toHaveAttribute('data-character', 'pip');
   await page.getByRole('link', { name: 'Back to my learning' }).click();
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByTestId('profile-switcher').click();
+  await page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Settings' }).click();
   await page.getByTestId('change-teacher').click();
   await page.getByTestId('teacher-card-momo').click();
   await page.getByRole('button', { name: 'Change to Momo' }).click();

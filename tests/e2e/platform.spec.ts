@@ -12,15 +12,16 @@ async function createPin(page: Page) {
 }
 
 test('onboarding collects only what is needed and leads to the dashboard', async ({ page }) => {
+  await page.route('**/api/club', (route) => route.abort());
   await page.goto('/');
   await page.getByRole('link', { name: 'Start learning' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Who is learning?' })).toBeVisible();
-  await page.getByRole('link', { name: 'Set up a learner' }).click();
+  await expect(page.getByRole('heading', { name: 'Log in to Nebula' })).toBeVisible();
+  await page.getByRole('link', { name: 'Create account' }).click();
 
   await page.getByRole('button', { name: 'Start learning' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('permission box');
   await page.getByText('I am this child’s parent or guardian').click();
-  await page.getByLabel('Child’s nickname').fill('Meena');
+  await page.getByLabel('Username', { exact: true }).fill('Meena');
   await page.getByText('Class 2', { exact: true }).click();
   await page.getByLabel('Student’s password', { exact: true }).fill('48213');
   await page.getByLabel('Student’s password again', { exact: true }).fill('48213');

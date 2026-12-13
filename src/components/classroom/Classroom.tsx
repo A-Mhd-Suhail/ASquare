@@ -381,7 +381,7 @@ export function Classroom({ start }: { start: Start }) {
   if (!profile) {
     return (
       <main id="main" className="page grid min-h-dvh place-items-center">
-        <div className="panel max-w-md text-center"><h1 className="text-2xl font-bold">Who is learning?</h1><p className="mt-2 text-soft">Set up a learner first.</p><Link href="/onboarding" className="btn btn-sun mt-5">Set up a learner</Link></div>
+        <div className="panel max-w-md text-center"><h1 className="text-2xl font-bold">Log in first</h1><p className="mt-2 text-soft">Your lessons open after you log in.</p><Link href="/dashboard" className="btn btn-sun mt-5">Log in</Link></div>
       </main>
     );
   }

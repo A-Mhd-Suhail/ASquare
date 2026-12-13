@@ -40,6 +40,8 @@ const Body = z.discriminatedUnion('action', [
 
 /** Talking is quick work, so it has a roomier limit than logging in. */
 const busyness = new AttemptLimiter(60, 5 * 60_000);
+/** A whole class joins from one school connection, so new profiles have room for that. */
+const joining = new AttemptLimiter(60, 5 * 60_000);
 const OFF = () => json({ error: 'Nebula Campus is not set up on this site yet.', code: 'club_off' }, 503);
 const secure = (request: Request) => new URL(request.url).protocol === 'https:';
 
@@ -76,7 +78,8 @@ async function handlePOST(request: Request) {
     if (body.action === 'logout') return json({ ok: true }, 200, { 'set-cookie': sessionCookie(COOKIE, '', 0, secure(request)) });
     if (body.action === 'join') {
       if (!USERNAME.test(body.username)) return json({ error: `Username: ${USERNAME_RULE}` }, 400);
-      return limited(`join|${clientKey(config, request)}`) ?? signedIn(await site.join(body.username, body.password, body.avatar, body.chat));
+      if (!joining.allow(clientKey(config, request))) return SLOW();
+      return signedIn(await site.join(body.username, body.password, body.avatar, body.chat));
     }
     if (body.action === 'login') {
       const key = `login|${body.username.toLowerCase()}`;

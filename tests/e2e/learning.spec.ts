@@ -10,9 +10,10 @@ import { fastForward, withLearners } from './helpers';
 const fixture = (name: string) => path.resolve('tests/fixtures', name);
 
 async function register(page: Page, name: string, pin: string, klass = 'Class 1') {
+  await page.route('**/api/club', (route) => route.abort());
   await page.goto('/onboarding');
   await page.getByText('I am this child’s parent or guardian').click();
-  await page.getByLabel('Child’s nickname').fill(name);
+  await page.getByLabel('Username', { exact: true }).fill(name);
   await page.getByText(klass, { exact: true }).click();
   await page.getByLabel('Student’s password', { exact: true }).fill(pin);
   await page.getByLabel('Student’s password again', { exact: true }).fill(pin);
@@ -21,7 +22,12 @@ async function register(page: Page, name: string, pin: string, klass = 'Class 1'
   await page.getByTestId('confirm-teacher').click();
   await expect(page.getByRole('heading', { name: `Hello, ${name}`, exact: true })).toBeVisible();
 }
-const logIn = async (page: Page, pin: string) => {
+const logOut = async (page: Page) => {
+  await page.getByTestId('profile-switcher').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+};
+const logIn = async (page: Page, pin: string, name = 'Meena') => {
+  await page.getByLabel('Username', { exact: true }).fill(name);
   await page.getByLabel('Password', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Log in' }).click();
 };
@@ -41,8 +47,10 @@ test('a new student makes one profile and comes back with the same PIN', async (
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Hello, Meena' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await expect(page.getByRole('heading', { name: 'Hello, Meena. Log in' })).toBeVisible();
+  await logOut(page);
+  await expect(page.getByRole('heading', { name: 'Log in to Nebula' })).toBeVisible();
+  // Nobody else on this device is listed.
+  await expect(page.getByText('Meena')).toHaveCount(0);
   await logIn(page, '11111');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('4 tries left');
   await logIn(page, '48213');
@@ -64,12 +72,12 @@ test('a new student makes one profile and comes back with the same PIN', async (
   await parentArea(page);
   await page.goto('/onboarding');
   await page.getByText('I am this child’s parent or guardian').click();
-  await page.getByLabel('Child’s nickname').fill(' meena ');
+  await page.getByLabel('Username', { exact: true }).fill(' meena ');
   await page.getByText('Class 1', { exact: true }).click();
   await page.getByRole('button', { name: 'Start learning' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('already set up');
   await page.getByRole('button', { name: 'Log in as Meena' }).click();
-  await expect(page.getByRole('heading', { name: 'Hello, Meena. Log in' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Log in to Nebula' })).toBeVisible();
   expect(JSON.parse((await stored(page))['avt:v1:profiles'])).toHaveLength(1);
 });
 
@@ -77,34 +85,30 @@ test('each student has their own PIN, wrong tries lock, and a parent can reset i
   await register(page, 'Asha', '48213');
   await parentArea(page);
   await register(page, 'Ravi', '90817', 'Class 2');
-  await page.getByTestId('profile-switcher').selectOption({ label: 'Asha, Class 1' });
-  await expect(page.getByRole('heading', { name: 'Hello, Asha. Log in' })).toBeVisible();
+  await logOut(page);
   for (const left of ['4 tries', '3 tries', '2 tries', '1 try', 'Too many wrong tries']) {
-    await logIn(page, '90817');
+    await logIn(page, '90817', 'Asha');
     await expect(page.getByRole('main').getByRole('alert')).toContainText(left);
   }
   await page.reload();
-  await logIn(page, '48213');
+  await logIn(page, '48213', 'Asha');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Too many wrong tries');
 
-  // Choosing another student and coming back asks for the PIN again.
-  await page.getByTestId('profile-switcher').selectOption({ label: 'Ravi, Class 2' });
-  await logIn(page, '90817');
+  // Another student logs in with their own name; coming back to Asha needs Asha's password again.
+  await logIn(page, '90817', 'Ravi');
   await expect(page.getByRole('heading', { name: 'Hello, Ravi', exact: true })).toBeVisible();
-  await page.getByTestId('profile-switcher').selectOption({ label: 'Asha, Class 1' });
+  await logOut(page);
   await expect(page.getByTestId('student-login')).toBeVisible();
-  await page.getByTestId('profile-switcher').selectOption({ label: 'Ravi, Class 2' });
-  await expect(page.getByTestId('student-login')).toBeVisible();
-  // And Asha is the one chosen when her PIN is reset below.
-  await page.getByTestId('profile-switcher').selectOption({ label: 'Asha, Class 1' });
 
   await page.goto('/parent');
   const card = page.getByTestId('child').filter({ hasText: 'Asha' });
   await card.getByRole('button', { name: 'Reset student password' }).click();
   await card.getByRole('button', { name: 'Yes, reset' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'password was reset' })).toBeVisible();
+  // After a reset, the next password typed is Asha's new one.
   await page.goto('/dashboard');
-  await expect(page.getByRole('heading', { name: 'Asha, choose your password' })).toBeVisible();
+  await logIn(page, 'fresh', 'Asha');
+  await expect(page.getByRole('heading', { name: 'Hello, Asha', exact: true })).toBeVisible();
 });
 
 test('Learn and Test are the two main actions', async ({ page }) => {

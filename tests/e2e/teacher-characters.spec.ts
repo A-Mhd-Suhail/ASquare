@@ -126,11 +126,12 @@ test('cosmo: the real onboarding to the very first lesson, test and reload', asy
   test.setTimeout(180_000);
   await page.addInitScript(speechDoubles);
   await traceTeacher(page);
+  await page.route('**/api/club', (route) => route.abort());
   await page.goto('/');
   await page.getByRole('link', { name: 'Start learning' }).first().click();
-  await page.getByRole('link', { name: 'Set up a learner' }).click();
+  await page.getByRole('link', { name: 'Create account' }).click();
   await page.getByText('I am this child’s parent or guardian').click();
-  await page.getByLabel('Child’s nickname').fill('Ravi');
+  await page.getByLabel('Username', { exact: true }).fill('Ravi');
   await page.getByText('Class 1', { exact: true }).click();
   await page.getByLabel('Student’s password', { exact: true }).fill('48213');
   await page.getByLabel('Student’s password again', { exact: true }).fill('48213');

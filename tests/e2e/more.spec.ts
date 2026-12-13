@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function register(page: Page, name: string) {
   await page.goto('/onboarding');
   await page.getByText('I am this child’s parent or guardian').click();
-  await page.getByLabel('Child’s nickname').fill(name);
+  await page.getByLabel('Username', { exact: true }).fill(name);
   await page.getByText('Class 7', { exact: true }).click();
   await page.getByLabel('Student’s password', { exact: true }).fill('a');
   await page.getByLabel('Student’s password again', { exact: true }).fill('a');
@@ -57,15 +57,11 @@ test('two students use Nebula Campus: project, exam, connect, like, comment, cha
   const id = Date.now().toString(36).slice(-6);
   const bar = (p: Page, name: string) => p.getByRole('navigation', { name: 'Nebula Campus' }).getByRole('button', { name });
   const join = async (p: Page, username: string) => {
+    // The Nebula username is the Campus username: nothing more to make.
+    await register(p, username);
     await p.goto('/club');
-    await p.getByRole('button', { name: 'Join', exact: true }).click();
-    await p.getByLabel('Username', { exact: true }).fill(username);
-    await p.getByLabel('Password', { exact: true }).fill('1');
-    await p.getByText('My parent or guardian says I may join Nebula Campus.').click();
-    await p.getByRole('button', { name: 'Create my profile' }).click();
     await expect(p.getByRole('navigation', { name: 'Nebula Campus' })).toBeVisible();
   };
-  await register(page, 'Asha');
   await join(page, `asha_${id}`);
   await page.getByLabel('Share a thought').fill('I learnt how magnets work today.');
   await page.getByRole('button', { name: 'Post', exact: true }).click();
@@ -88,7 +84,6 @@ test('two students use Nebula Campus: project, exam, connect, like, comment, cha
 
   const other = await browser.newContext({ baseURL, viewport: { width: 360, height: 740 } });
   const friend = await other.newPage();
-  await register(friend, 'Ravi');
   await join(friend, `ravi_${id}`);
   await bar(friend, 'Network').click();
   await friend.getByLabel('Friend’s username').fill(`asha_${id}`);
@@ -148,7 +143,7 @@ test('two students use Nebula Campus: project, exam, connect, like, comment, cha
   await bar(friend, 'Profile').click();
   await friend.getByRole('button', { name: 'Delete my Campus profile' }).click();
   await friend.getByRole('button', { name: 'Yes, delete' }).click();
-  await expect(friend.getByRole('button', { name: 'Join', exact: true })).toBeVisible();
+  await expect(friend.getByRole('button', { name: 'Open my Campus' })).toBeVisible();
   await other.close();
 });
 

@@ -6,6 +6,9 @@ import { ParentGate } from '@/components/ui/ParentGate';
 import { SiteHeader } from '@/components/ui/SiteHeader';
 import { PinField } from '@/components/ui/StudentLogin';
 import { isStudentPin, sameStudent, setStudentPin } from '@/lib/client/student-pin';
+import { campusOpen } from '@/lib/client/campus-account';
+import { DEMO_NAME, isDemo } from '@/lib/client/demo';
+import { USERNAME, USERNAME_RULE } from '@/lib/club';
 import { useLearner } from '@/lib/client/learner';
 import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { CHARACTER_IDS } from '@/lib/characters/registry';
@@ -16,7 +19,7 @@ import type { Profile } from '@/lib/storage/types';
 
 const AVATARS = [['🦚', 'peacock'], ['🐘', 'elephant'], ['🐯', 'tiger'], ['🦜', 'parrot'], ['🐢', 'turtle'], ['🦋', 'butterfly'], ['🐒', 'monkey'], ['🌻', 'sunflower']] as const;
 
-function Form({ existing }: { existing?: Profile }) {
+function Form({ existing, name }: { existing?: Profile; name: string }) {
   const router = useRouter();
   const { save, select, signIn, signOut, profiles, store } = useLearner();
   const [pin, setPin] = useState('');
@@ -25,7 +28,7 @@ function Form({ existing }: { existing?: Profile }) {
   // Fixed when the form opens, so a second press after a failure does not make a second student.
   const [newId] = useState(() => crypto.randomUUID());
   const [consent, setConsent] = useState(Boolean(existing));
-  const [nickname, setNickname] = useState(existing?.nickname ?? '');
+  const [nickname, setNickname] = useState(existing?.nickname ?? name);
   const [grade, setGrade] = useState<GradeId | ''>(existing?.grade ?? '');
   const [board, setBoard] = useState(() => asBoard(existing?.curriculum));
   const [excluded, setExcluded] = useState<SubjectId[]>(() => (existing ? CURRICULUM[existing.grade].subjects.map((s) => s.id).filter((id) => !existing.subjects.includes(id)) : []));
@@ -42,7 +45,9 @@ function Form({ existing }: { existing?: Profile }) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!consent) return setProblem('A parent or guardian needs to tick the permission box.');
-    if (!nickname.trim()) return setProblem('Enter a nickname for the child.');
+    if (!nickname.trim()) return setProblem('Choose a username.');
+    const demoName = nickname.trim().toLowerCase() === DEMO_NAME.toLowerCase();
+    if (!existing && (demoName || !USERNAME.test(nickname.trim()))) return setProblem(demoName ? 'Choose another username.' : `Username: ${USERNAME_RULE}`);
     if (twin && !existing) return setProblem(`${twin.nickname} is already set up here. Log in as ${twin.nickname} instead of making a second profile.`);
     if (twin) return setProblem(`Another student here is already called ${twin.nickname}.`);
     if (!grade) return setProblem('Choose the class.');
@@ -55,6 +60,11 @@ function Form({ existing }: { existing?: Profile }) {
         id: existing?.id ?? newId, nickname: nickname.trim().slice(0, 24), grade, language, curriculum: board,
         subjects, avatar, voiceInput: voice, camera, createdAt: existing?.createdAt ?? new Date().toISOString(),
       };
+      // One username everywhere, so a name someone else already has is refused before anything is saved.
+      if (!existing && (await campusOpen(profile.nickname, pin, avatar)) === 'taken') {
+        setSaving(false);
+        return setProblem(`That username is taken. Try another, for example ${profile.nickname.slice(0, 17)}_7.`);
+      }
       await save(profile);
       if (!existing) {
         await setStudentPin(store!, profile.id, pin);
@@ -83,9 +93,9 @@ function Form({ existing }: { existing?: Profile }) {
         <section aria-labelledby="sec-child" className="panel space-y-4">
           <h2 id="sec-child" className="text-xl font-bold">About the child</h2>
           <div>
-            <label htmlFor="nickname" className="font-bold">Child’s nickname</label>
-            <p id="nickname-help" className="text-sm text-soft">A first name or pet name is enough. Please do not use a full name.</p>
-            <input id="nickname" aria-describedby="nickname-help" className="field mt-1" value={nickname} maxLength={24} autoComplete="off" onChange={(e) => setNickname(e.target.value)} />
+            <label htmlFor="nickname" className="font-bold">Username</label>
+            <p id="nickname-help" className="text-sm text-soft">{existing ? 'A first name or pet name is enough. Please do not use a full name.' : `This one name is used for lessons, Campus and certificates. ${USERNAME_RULE}`}</p>
+            <input id="nickname" aria-describedby="nickname-help" className="field mt-1" value={nickname} maxLength={existing ? 24 : 20} autoComplete="off" autoCapitalize="none" onChange={(e) => setNickname(e.target.value)} />
             {twin && !existing && (
               <p className="notice mt-2" data-testid="twin">{twin.nickname} is already set up here. <button type="button" className="link" onClick={() => { signOut(); select(twin.id); router.push('/dashboard'); }}>Log in as {twin.nickname}</button></p>
             )}
@@ -95,7 +105,7 @@ function Form({ existing }: { existing?: Profile }) {
         {!existing && (
           <section aria-labelledby="sec-pin" className="panel space-y-3">
             <h2 id="sec-pin" className="text-xl font-bold">Login</h2>
-            <p id="new-pin-help">The nickname above is the username. Choose any password the student likes.</p>
+            <p id="new-pin-help">Choose any password the student likes.</p>
             <div className="flex flex-wrap gap-4">
               <PinField id="new-pin" label="Student’s password" value={pin} onChange={setPin} describedBy="new-pin-help" />
               <PinField id="new-pin-again" label="Student’s password again" value={pinAgain} onChange={setPinAgain} />
@@ -170,7 +180,7 @@ function Form({ existing }: { existing?: Profile }) {
           <h2 id="sec-perm" className="text-xl font-bold">Permissions</h2>
           <label className={checkRow}>
             <input type="checkbox" className={box} checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>I am this child’s parent or guardian, I allow them to use AI Visual Teacher, and I understand that questions which need the AI teacher are sent to an AI service to be answered.</span>
+            <span>I am this child’s parent or guardian, I allow them to use AI Visual Teacher and Nebula Campus (posts, friends and chat with people they accept), and I understand that questions which need the AI teacher are sent to an AI service to be answered.</span>
           </label>
           <label className={checkRow}>
             <input type="checkbox" className={box} checked={voice} onChange={(e) => setVoice(e.target.checked)} />
@@ -198,12 +208,13 @@ function Form({ existing }: { existing?: Profile }) {
 }
 
 function Onboarding() {
-  const id = useSearchParams().get('edit');
+  const params = useSearchParams();
+  const id = params.get('edit');
   const { ready, profiles } = useLearner();
   if (!ready) return <p role="status">Loading…</p>;
-  const form = <Form key={id ?? 'new'} existing={profiles.find((p) => p.id === id)} />;
+  const form = <Form key={id ?? 'new'} existing={profiles.find((p) => p.id === id)} name={(params.get('name') ?? '').slice(0, 20)} />;
   // Once a family is set up, changing it needs the parent PIN.
-  return profiles.length ? <ParentGate onlyIfPinSet>{form}</ParentGate> : form;
+  return profiles.some((p) => !isDemo(p)) ? <ParentGate onlyIfPinSet>{form}</ParentGate> : form;
 }
 
 export default function OnboardingPage() {
