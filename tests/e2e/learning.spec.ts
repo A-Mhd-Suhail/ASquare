@@ -14,15 +14,15 @@ async function register(page: Page, name: string, pin: string, klass = 'Class 1'
   await page.getByText('I am this child’s parent or guardian').click();
   await page.getByLabel('Child’s nickname').fill(name);
   await page.getByText(klass, { exact: true }).click();
-  await page.getByLabel('Student’s five-digit PIN').fill(pin);
-  await page.getByLabel('Student’s PIN again').fill(pin);
+  await page.getByLabel('Student’s password', { exact: true }).fill(pin);
+  await page.getByLabel('Student’s password again', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Start learning' }).click();
   // A new student chooses a cartoon teacher next.
   await page.getByTestId('confirm-teacher').click();
   await expect(page.getByRole('heading', { name: `Hello, ${name}`, exact: true })).toBeVisible();
 }
 const logIn = async (page: Page, pin: string) => {
-  await page.getByLabel('Your five-digit PIN').fill(pin);
+  await page.getByLabel('Password', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Log in' }).click();
 };
 const stored = (page: Page) => page.evaluate(() => ({ ...localStorage }));
@@ -42,7 +42,7 @@ test('a new student makes one profile and comes back with the same PIN', async (
   await expect(page.getByRole('heading', { name: 'Hello, Meena' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Log out' }).click();
-  await expect(page.getByRole('heading', { name: 'Hello, Meena. Enter your PIN' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hello, Meena. Log in' })).toBeVisible();
   await logIn(page, '11111');
   await expect(page.getByRole('main').getByRole('alert')).toContainText('4 tries left');
   await logIn(page, '48213');
@@ -69,7 +69,7 @@ test('a new student makes one profile and comes back with the same PIN', async (
   await page.getByRole('button', { name: 'Start learning' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('already set up');
   await page.getByRole('button', { name: 'Log in as Meena' }).click();
-  await expect(page.getByRole('heading', { name: 'Hello, Meena. Enter your PIN' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hello, Meena. Log in' })).toBeVisible();
   expect(JSON.parse((await stored(page))['avt:v1:profiles'])).toHaveLength(1);
 });
 
@@ -78,7 +78,7 @@ test('each student has their own PIN, wrong tries lock, and a parent can reset i
   await parentArea(page);
   await register(page, 'Ravi', '90817', 'Class 2');
   await page.getByTestId('profile-switcher').selectOption({ label: 'Asha, Class 1' });
-  await expect(page.getByRole('heading', { name: 'Hello, Asha. Enter your PIN' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hello, Asha. Log in' })).toBeVisible();
   for (const left of ['4 tries', '3 tries', '2 tries', '1 try', 'Too many wrong tries']) {
     await logIn(page, '90817');
     await expect(page.getByRole('main').getByRole('alert')).toContainText(left);
@@ -100,11 +100,11 @@ test('each student has their own PIN, wrong tries lock, and a parent can reset i
 
   await page.goto('/parent');
   const card = page.getByTestId('child').filter({ hasText: 'Asha' });
-  await card.getByRole('button', { name: 'Reset student PIN' }).click();
+  await card.getByRole('button', { name: 'Reset student password' }).click();
   await card.getByRole('button', { name: 'Yes, reset' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'PIN was reset' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'password was reset' })).toBeVisible();
   await page.goto('/dashboard');
-  await expect(page.getByRole('heading', { name: 'Asha, choose your PIN' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Asha, choose your password' })).toBeVisible();
 });
 
 test('Learn and Test are the two main actions', async ({ page }) => {

@@ -1,5 +1,6 @@
 'use client';
 
+import type { CourseId } from '@/lib/courses';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { BoardAnimator } from '@/components/board/animator';
 import { Director } from '@/lib/classroom/director';
@@ -43,7 +44,7 @@ class LessonSession {
 }
 
 /** Connects the director to this browser: sound, drawing, saving and timing. */
-export function useClassroom(profile: Profile, store: LearnerStore, voice: { serverTts: boolean; browserCloud: boolean; ttsLanguages: string[] | null }) {
+export function useClassroom(profile: Profile, store: LearnerStore, voice: { serverTts: boolean; browserCloud: boolean; ttsLanguages: string[] | null }, course?: CourseId) {
   const { serverTts, browserCloud } = voice;
   // As text, so a re-read of the server's status does not change the voice part way through a sentence.
   const ttsLanguages = voice.ttsLanguages?.join(',');
@@ -62,6 +63,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     const animator = new BoardAnimator();
     const director: Director = new Director({
       grade: profile.grade,
+      course,
       board: profile.curriculum,
       language: asLanguage(profile.language),
       subjects: profile.subjects,

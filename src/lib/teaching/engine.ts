@@ -1,3 +1,4 @@
+import { courseById } from '../courses';
 import { boardLine, replyLanguage } from './language';
 import { factsLesson, readFacts, verifyLesson } from '../scene/facts';
 import { isEarlyYears, isUpperSchool } from '../grades';
@@ -99,7 +100,7 @@ function sleepFor(ms: number, signal: AbortSignal): Promise<void> {
 function replyKey(request: TeachRequest, identity: string): string {
   const tidy = (value = '') => value.toLowerCase().replace(/\s+/g, ' ').replace(/[?!.\s]+$/, '').trim();
   return createHash('sha256').update(JSON.stringify([
-    identity, request.studentRef, request.grade, request.board ?? '', request.language, request.mode, tidy(request.message), request.topicId ?? '',
+    identity, request.studentRef, request.grade, request.course ?? '', request.board ?? '', request.language, request.mode, tidy(request.message), request.topicId ?? '',
     // All that was on screen and the question before: a half question means something else when these change.
     request.lesson ?? '', request.before ?? '', request.history.map((h) => tidy(h.question)).filter((q) => q !== tidy(request.message)).at(-1) ?? '',
     request.subjects ?? [], request.material ?? '',
@@ -110,7 +111,9 @@ function replyKey(request: TeachRequest, identity: string): string {
 
 export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenerator<TeachEvent> {
   // Answer in the language the child just asked in, not only the saved choice.
-  const request: TeachRequest = { ...asked, language: replyLanguage(asked.message, asked.language, asked.mode) };
+  // An entrance-exam course is taught at Class 12 level whatever class the profile says.
+  const course = courseById(asked.course);
+  const request: TeachRequest = { ...asked, grade: course?.kind === 'exam' ? 'c12' : asked.grade, language: replyLanguage(asked.message, asked.language, asked.mode) };
   const started = Date.now();
   const now = deps.now ?? (() => new Date());
   const done = (extra: Partial<Extract<TeachEvent, { type: 'done' }>['timing']> = {}, usage?: { inputTokens: number; outputTokens: number }): TeachEvent =>
@@ -125,7 +128,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     yield done();
     return;
   }
-  if (isUnrelated(screened.message, request.grade)) {
+  if (!course && isUnrelated(screened.message, request.grade)) {
     yield* offTopic(request.language);
     yield done();
     return;
@@ -134,7 +137,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   // What the child stated about a group of things (how many, which colours) is drawn and said from those facts alone.
   // The AI is not asked: it could add a fifth apple or paint one red. Nothing unstated is ever filled in.
   // A half doubt ("that one how") states nothing new: it goes to the teacher, not to the drawing of the facts again.
-  if (request.language === 'en' && !upper && !(request.mode === 'doubt' && asksSomething(safeRequest.message))) {
+  if (!course && request.language === 'en' && !upper && !(request.mode === 'doubt' && asksSomething(safeRequest.message))) {
     const facts = readFacts([request.lesson?.request ?? '', ...request.history.map((h) => h.question), safeRequest.message].filter(Boolean));
     if (facts) {
       if (!facts.ok) {
@@ -156,7 +159,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   const topic = request.topicId ? findTopic(request.topicId) : undefined;
 
   const intent = understand({ message: safeRequest.message, grade: request.grade, mode: request.mode, focus: request.lesson?.focus });
-  if (intent.kind === 'builtin' && !topicApproved(intent.topic, request.subjects)) {
+  if (!course && intent.kind === 'builtin' && !topicApproved(intent.topic, request.subjects)) {
     yield* offTopic(request.language);
     yield done();
     return;
@@ -167,9 +170,9 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   // A question about an uploaded page can only be answered by the AI, which is given the page.
   // A follow-up ("another example", "I don't understand") is taught by the AI as well: a built-in lesson would only repeat itself.
   const followUp = Boolean(request.teaching && isFollowUp(request.teaching.intent));
-  const preferAI = deps.provider !== null && (!english || Boolean(request.material) || followUp || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
+  const preferAI = deps.provider !== null && (Boolean(course) || !english || Boolean(request.material) || followUp || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
 
-  if (intent.kind === 'builtin' && !preferAI && !request.material) {
+  if (intent.kind === 'builtin' && !preferAI && !request.material && !course) {
     yield* builtin(intent.lesson, request.language);
     await note(deps.ledger.recordBuiltin(request.studentRef, Date.now() - started));
     yield done({ firstStepMs: Date.now() - started });
@@ -182,7 +185,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     yield done();
     return;
   }
-  if (intent.kind === 'clarify' && !request.material && (english || !preferAI)) {
+  if (intent.kind === 'clarify' && !request.material && !course && (english || !preferAI)) {
     yield { type: 'clarify', question: intent.question, options: intent.options };
     yield done();
     return;
@@ -190,7 +193,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
 
   // From here on the AI teacher is needed. A built-in lesson stands in if it cannot be used.
   // Nothing built in can stand for a page of the student's own book.
-  const fallback = intent.kind === 'builtin' && !request.material ? intent.lesson : null;
+  const fallback = intent.kind === 'builtin' && !request.material && !course ? intent.lesson : null;
   function* instead(error: TeachEvent): Generator<TeachEvent> {
     if (fallback) yield* builtin(fallback, request.language);
     else yield error;
@@ -278,7 +281,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
 
     const sleep = deps.sleep ?? sleepFor;
     // The drawings made from words alone are counting pictures, so the older classes keep the model's own.
-    const planner = upper ? 'model' : deps.config.animationPlanner;
+    const planner = upper || course ? 'model' : deps.config.animationPlanner;
     const section: SectionIndex = new Map();
     const shown: TeachEvent[] = [];
     let steps = 0;

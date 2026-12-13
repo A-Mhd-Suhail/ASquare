@@ -1,0 +1,484 @@
+/** Accounts, posts, projects and certificates of Nebula Campus, kept in the server's database (or in files while developing). */
+import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  AVATARS, EXAM_PASS, EXAM_QUESTIONS, MOST_SKILLS, PROJECT_LANGUAGES, PROJECT_LIMITS, SKILLS, TEXT_LIMITS, nebulaScore,
+  type Certificate, type ClubView, type Earned, type Exam, type ExamResult, type FeedItem, type Friend, type Message, type NoteKind, type PostKind, type Project,
+} from '../club';
+import type { AdminOverview, AdminReport } from '../admin';
+import { courseById, type CourseId } from '../courses';
+import { findTopic } from '../curriculum';
+import { redactPersonal, screenQuestion } from '../teaching/safety';
+import { StorageUnavailable, type SupabaseDocuments } from './documents';
+import { EXAMS } from './exams';
+
+interface StoredComment { id: string; by: string; avatar: string; text: string; at: string; reports: string[] }
+interface StoredPost { id: string; kind: PostKind; text: string; project?: Project; at: string; likes: string[]; comments: StoredComment[]; reports: string[]; hidden?: boolean }
+interface StoredNote { id: string; kind: NoteKind; by: string; avatar: string; at: string; read?: boolean }
+export interface Member {
+  username: string; avatar: string; salt: string; hash: string; skills: string[];
+  friends: string[]; incoming: string[]; outgoing: string[]; blocked: string[];
+  streak: number; lessons: number; posts: StoredPost[]; certificates: Certificate[]; examsTaken: string[];
+  notes: StoredNote[]; seenAt: string; canChat: boolean; suspended?: boolean;
+}
+interface StoredMessage { id: string; by: string; text: string; at: string }
+type Slot = { member: Member | null; chat?: StoredMessage[]; reportedBy?: string[] };
+
+const KEPT_POSTS = 60;
+const KEPT_COMMENTS = 50;
+const KEPT_MESSAGES = 200;
+const KEPT_NOTES = 40;
+const MOST_FRIENDS = 100;
+const SESSION_SECONDS = 30 * 24 * 60 * 60;
+const EXAM_SECONDS = 30 * 60;
+/** Something this many students report is hidden from everyone but its maker. */
+const HIDE_AT = 2;
+
+export interface ClubStore {
+  transact<R>(key: string, work: (slot: Slot) => R, write: boolean): Promise<R>;
+  remove(key: string): Promise<void>;
+  keys(): Promise<string[]>;
+}
+
+export const databaseStore = (documents: SupabaseDocuments): ClubStore => ({
+  transact: (key, work, write) => documents.transact<Slot, ReturnType<typeof work>>('club', key, () => ({ member: null }), work, write),
+  remove: (key) => documents.remove('club', key),
+  keys: () => documents.keys('club'),
+});
+
+/** One file per member or conversation. Good for one server on one disk, which is what development is. */
+export function fileStore(dir: string): ClubStore {
+  let queue: Promise<unknown> = Promise.resolve();
+  const file = (key: string) => path.join(dir, 'club', `${key}.json`);
+  return {
+    transact<R>(key: string, work: (slot: Slot) => R, write: boolean): Promise<R> {
+      const run = queue.then(async () => {
+        let slot: Slot = { member: null };
+        try { slot = JSON.parse(await readFile(file(key), 'utf8')) as Slot; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new StorageUnavailable(); }
+        const result = work(slot);
+        if (write) {
+          await mkdir(path.dirname(file(key)), { recursive: true });
+          await writeFile(`${file(key)}.new`, JSON.stringify(slot));
+          await rename(`${file(key)}.new`, file(key));
+        }
+        return result;
+      });
+      queue = run.catch(() => undefined);
+      return run;
+    },
+    remove: (key) => rm(file(key), { force: true }),
+    async keys() {
+      try { return (await readdir(path.join(dir, 'club'))).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)); } catch { return []; }
+    },
+  };
+}
+
+export class ClubError extends Error {
+  constructor(message: string, readonly status = 400) { super(message); }
+}
+
+const keyOf = (username: string) => username.toLowerCase();
+const hashOf = (password: string, salt: string) => scryptSync(password.normalize('NFC'), salt, 32).toString('base64url');
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const LOGGED_OUT = 'Log in to Nebula Campus.';
+
+const UNKIND = /\b(f+u+c+k\w*|sh[i1]t\w*|bitch\w*|bastard|asshole|slut|whore|idiot|stupid|moron|loser|ugly|hate you)\b/i;
+const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(com|in|net|org|io|me|app)\b/i;
+
+/** Why words a student typed may not be shown to other students, if they may not. */
+export function textProblem(text: string, isCode = false): string | null {
+  if (redactPersonal(text) !== text) return 'Remove phone numbers, email addresses, home addresses and ID numbers.';
+  if (LINK.test(text)) return 'Web links are not allowed.';
+  if (UNKIND.test(text)) return 'Use kind words only.';
+  // Program code says "kill" and "die" for ordinary things, so it is only held to the rules above.
+  if (!isCode && screenQuestion(text, 'c10').action !== 'allow') return 'That is not something to share here.';
+  return null;
+}
+
+/** Signed with the password's hash too, so a new account under an old name never inherits a session. */
+const signature = (secret: string, body: string, member: Member) => createHmac('sha256', secret).update(`club|${body}|${member.hash}`).digest('base64url');
+export const sessionToken = (secret: string, member: Member, now = Date.now()) => {
+  const body = `${keyOf(member.username)}.${Math.floor(now / 1000) + SESSION_SECONDS}`;
+  return { token: `${body}.${signature(secret, body, member)}`, maxAge: SESSION_SECONDS };
+};
+
+const shown = <T extends { reports: string[]; hidden?: boolean }>(item: T) => !item.hidden && item.reports.length < HIDE_AT;
+const earnedBy = (m: Member): Earned => ({
+  streak: m.streak, lessons: m.lessons, certificates: m.certificates.length, projects: m.posts.filter((p) => p.kind === 'project' && shown(p)).length,
+  cheers: m.posts.reduce((sum, p) => sum + p.likes.length, 0),
+});
+/** A member saved by an earlier version may lack the newer fields. */
+const full = (m: Member): Member => ({
+  ...m, skills: m.skills ?? [], friends: m.friends ?? [], incoming: m.incoming ?? [], outgoing: m.outgoing ?? [], blocked: m.blocked ?? [],
+  streak: m.streak ?? 0, lessons: m.lessons ?? 0, posts: (m.posts ?? []).filter((p) => p.kind), certificates: m.certificates ?? [], examsTaken: m.examsTaken ?? [],
+  notes: m.notes ?? [], seenAt: m.seenAt ?? '', canChat: m.canChat ?? true,
+});
+const without = (list: string[], key: string) => list.filter((k) => k !== key);
+const withOne = (list: string[], key: string) => [...without(list, key), key];
+const chatKey = (a: string, b: string) => `dm-${[a, b].sort().join('-')}`;
+const tidy = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+/** Words to be shown to another student, or the reason they may not be. */
+function accepted(text: string, most: number): string {
+  const said = tidy(text);
+  if (!said) throw new ClubError('Write something first.');
+  if (said.length > most) throw new ClubError(`Keep it under ${most} letters.`);
+  const problem = textProblem(said);
+  if (problem) throw new ClubError(problem);
+  return said;
+}
+
+export class Club {
+  constructor(private readonly store: ClubStore, private readonly secret: string) {}
+
+  private read(key: string) { return this.store.transact(key, (slot) => (slot.member ? full(slot.member) : null), false); }
+
+  private change<R>(key: string, work: (current: Member) => R, gone = new ClubError(LOGGED_OUT, 401)) {
+    return this.store.transact(key, (slot) => {
+      if (!slot.member) throw gone;
+      slot.member = full(slot.member);
+      return work(slot.member);
+    }, true);
+  }
+
+  private mine<R>(member: Member, work: (m: Member) => R) { return this.change(keyOf(member.username), work); }
+
+  private note(m: Member, kind: NoteKind, from: Member) {
+    const by = from.username;
+    // One line for each person and kind, so ten messages are one alert.
+    m.notes = [{ id: randomUUID(), kind, by, avatar: from.avatar, at: new Date().toISOString() }, ...m.notes.filter((n) => !(n.kind === kind && n.by === by))].slice(0, KEPT_NOTES);
+  }
+
+  async join(username: string, password: string, avatar: string, canChat = true) {
+    const salt = randomBytes(16).toString('base64url');
+    const member = full({ username, avatar: (AVATARS as readonly string[]).includes(avatar) ? avatar : AVATARS[0], salt, hash: hashOf(password, salt), canChat } as Member);
+    const made = await this.store.transact(keyOf(username), (slot) => {
+      if (slot.member) return false;
+      slot.member = member;
+      return true;
+    }, true);
+    if (!made) throw new ClubError('That username is taken. Try another.', 409);
+    return sessionToken(this.secret, member);
+  }
+
+  async logIn(username: string, password: string) {
+    const member = await this.read(keyOf(username));
+    if (!member || !same(hashOf(password, member.salt), member.hash)) throw new ClubError('That username and password do not match.', 401);
+    if (member.suspended) throw new ClubError('This profile is paused. Ask a parent to write to the app’s team.', 403);
+    return sessionToken(this.secret, member);
+  }
+
+  /** The member a session cookie belongs to. */
+  async who(token: string | undefined, now = Date.now()): Promise<Member> {
+    const [key, expires, sig] = (token ?? '').split('.');
+    const fail = new ClubError(LOGGED_OUT, 401);
+    if (!key || !sig || !/^[a-z0-9_]{3,20}$/.test(key) || Number(expires) * 1000 < now) throw fail;
+    const member = await this.read(key);
+    if (!member || member.suspended || !same(sig, signature(this.secret, `${key}.${expires}`, member))) throw fail;
+    return member;
+  }
+
+  /** The streak and lessons are counted on the student's device, so they are only taken up to what is possible. */
+  async sync(member: Member, streak: number, lessons: number) {
+    const whole = (n: number, most: number) => Math.max(0, Math.min(most, Math.floor(n) || 0));
+    await this.mine(member, (m) => { m.streak = whole(streak, 3650); m.lessons = Math.max(m.lessons, whole(lessons, 5000)); });
+  }
+
+  setSkills(member: Member, skills: string[]) {
+    return this.mine(member, (m) => { m.skills = [...new Set(skills.filter((s) => (SKILLS as readonly string[]).includes(s)))].slice(0, MOST_SKILLS); });
+  }
+
+  seen(member: Member) { return this.mine(member, (m) => { m.seenAt = new Date().toISOString(); }); }
+
+  /* ------------------------------------------------------------ Connecting */
+
+  private async other(member: Member, username: string) {
+    const key = keyOf(username);
+    if (key === keyOf(member.username)) throw new ClubError('That is you.');
+    const them = /^[a-z0-9_]{3,20}$/.test(key) ? await this.read(key) : null;
+    // Someone who blocked you looks the same as nobody, so a block is never announced.
+    if (!them || them.suspended || them.blocked.includes(keyOf(member.username))) throw new ClubError('No member has that username. Check the spelling.', 404);
+    return { key, them };
+  }
+
+  /** Asks to connect. If they have already asked you, you are connected. */
+  async connect(member: Member, username: string) {
+    const { key, them } = await this.other(member, username);
+    const mine = keyOf(member.username);
+    if (member.friends.includes(key)) throw new ClubError('You are already connected.');
+    if (member.blocked.includes(key)) throw new ClubError('Unblock them first.');
+    if (member.friends.length >= MOST_FRIENDS || them.friends.length >= MOST_FRIENDS) throw new ClubError('One of you has the most connections allowed.');
+    const accept = member.incoming.includes(key);
+    await this.mine(member, (m) => {
+      if (accept) { m.friends = withOne(m.friends, key); m.incoming = without(m.incoming, key); }
+      else m.outgoing = withOne(m.outgoing, key);
+    });
+    await this.change(key, (m) => {
+      if (accept) { m.friends = withOne(m.friends, mine); m.outgoing = without(m.outgoing, mine); this.note(m, 'accepted', member); }
+      else { m.incoming = withOne(m.incoming, mine).slice(-MOST_FRIENDS); this.note(m, 'request', member); }
+    });
+  }
+
+  /** Ends a connection or a request, from either side. */
+  async disconnect(member: Member, username: string) {
+    const key = keyOf(username);
+    const mine = keyOf(member.username);
+    const cut = (m: Member, k: string) => { m.friends = without(m.friends, k); m.incoming = without(m.incoming, k); m.outgoing = without(m.outgoing, k); m.notes = m.notes.filter((n) => n.by.toLowerCase() !== k); };
+    await this.mine(member, (m) => cut(m, key));
+    if (await this.read(key)) await this.change(key, (m) => cut(m, mine));
+  }
+
+  async block(member: Member, username: string) {
+    const key = keyOf(username);
+    if (key === keyOf(member.username)) throw new ClubError('That is you.');
+    await this.disconnect(member, username);
+    await this.mine(member, (m) => { m.blocked = withOne(m.blocked, key); });
+  }
+
+  unblock(member: Member, username: string) { return this.mine(member, (m) => { m.blocked = without(m.blocked, keyOf(username)); }); }
+
+  /** The key of someone whose things you may see and answer: yourself or a connection. */
+  private friendKey(member: Member, author: string) {
+    const key = keyOf(author);
+    if (key !== keyOf(member.username) && !member.friends.includes(key)) throw new ClubError('Connect with them first.', 403);
+    return key;
+  }
+
+  /* ------------------------------------------------------------ Posts */
+
+  private add(m: Member, kind: PostKind, text: string, now: Date, project?: Project) {
+    m.posts = [{ id: randomUUID(), kind, text, project, at: now.toISOString(), likes: [], comments: [], reports: [] }, ...m.posts].slice(0, KEPT_POSTS);
+  }
+
+  async post(member: Member, kind: 'thought' | 'lesson' | 'streak', text: string, now = new Date()) {
+    await this.mine(member, (m) => {
+      if (kind === 'thought') return this.add(m, kind, accepted(text, TEXT_LIMITS.post), now);
+      if (kind === 'streak') {
+        if (m.streak < 1) throw new ClubError('Play one game first to start your streak.');
+        return this.add(m, kind, `On a ${m.streak} day streak.`, now);
+      }
+      const topic = findTopic(text);
+      if (!topic) throw new ClubError('Choose a lesson you have completed.');
+      this.add(m, kind, `Completed the lesson “${topic.title}”.`, now);
+    });
+  }
+
+  async shareProject(member: Member, input: { title: string; about: string; language: string; code: string }, now = new Date()) {
+    const title = input.title.trim();
+    const about = tidy(input.about);
+    const code = input.code.replace(/\r\n?/g, '\n').trimEnd();
+    if (title.length < 3 || about.length < 10) throw new ClubError('Give your project a name and say in a sentence what it does.');
+    if (title.length > PROJECT_LIMITS.title || about.length > PROJECT_LIMITS.about || code.length > PROJECT_LIMITS.code) throw new ClubError('That is too long.');
+    if (!(PROJECT_LANGUAGES as readonly string[]).includes(input.language)) throw new ClubError('Choose what it is made with.');
+    const problem = textProblem(`${title}\n${about}`) ?? textProblem(code, true);
+    if (problem) throw new ClubError(problem);
+    await this.mine(member, (m) => {
+      if (m.posts.filter((p) => p.kind === 'project').length >= PROJECT_LIMITS.kept) throw new ClubError(`You can keep ${PROJECT_LIMITS.kept} projects. Delete one first.`);
+      this.add(m, 'project', '', now, { title, about, language: input.language, code });
+    });
+  }
+
+  deletePost(member: Member, id: string) { return this.mine(member, (m) => { m.posts = m.posts.filter((p) => p.id !== id); }); }
+
+  private async onPost(member: Member, author: string, id: string, work: (post: StoredPost, owner: Member) => void) {
+    const gone = new ClubError('That post is gone.', 404);
+    await this.change(this.friendKey(member, author), (owner) => {
+      const post = owner.posts.find((p) => p.id === id);
+      if (!post) throw gone;
+      work(post, owner);
+    }, gone);
+  }
+
+  /** Pressing like again takes it back. */
+  like(member: Member, author: string, id: string) {
+    const mine = keyOf(member.username);
+    return this.onPost(member, author, id, (post, owner) => {
+      if (post.likes.includes(mine)) post.likes = without(post.likes, mine);
+      else {
+        post.likes = [...post.likes, mine].slice(-200);
+        if (keyOf(owner.username) !== mine) this.note(owner, 'like', member);
+      }
+    });
+  }
+
+  async comment(member: Member, author: string, id: string, text: string) {
+    const said = accepted(text, TEXT_LIMITS.comment);
+    await this.onPost(member, author, id, (post, owner) => {
+      post.comments = [...post.comments, { id: randomUUID(), by: member.username, avatar: member.avatar, text: said, at: new Date().toISOString(), reports: [] }].slice(-KEPT_COMMENTS);
+      if (keyOf(owner.username) !== keyOf(member.username)) this.note(owner, 'comment', member);
+    });
+  }
+
+  /** Your own comment, or any comment under your own post. */
+  deleteComment(member: Member, author: string, id: string, comment: string) {
+    const mine = keyOf(member.username);
+    return this.onPost(member, author, id, (post, owner) => {
+      post.comments = post.comments.filter((c) => !(c.id === comment && (keyOf(c.by) === mine || keyOf(owner.username) === mine)));
+    });
+  }
+
+  report(member: Member, author: string, id: string, comment?: string) {
+    const mine = keyOf(member.username);
+    return this.onPost(member, author, id, (post) => {
+      const item = comment ? post.comments.find((c) => c.id === comment) : post;
+      if (item && !item.reports.includes(mine)) item.reports.push(mine);
+    });
+  }
+
+  /* ------------------------------------------------------------ Chat */
+
+  private async partner(member: Member, username: string) {
+    const key = this.friendKey(member, username);
+    if (key === keyOf(member.username)) throw new ClubError('That is you.');
+    const them = await this.read(key);
+    if (!them) throw new ClubError('They have left Campus.', 404);
+    if (!member.canChat || !them.canChat) throw new ClubError(member.canChat ? 'Chat is switched off for them.' : 'Chat is switched off for your profile.', 403);
+    return { key, them };
+  }
+
+  async chat(member: Member, username: string): Promise<Message[]> {
+    const { key } = await this.partner(member, username);
+    const mine = keyOf(member.username);
+    const messages = await this.store.transact(chatKey(mine, key), (slot) => slot.chat ?? [], false);
+    // Opening a chat reads its alert.
+    const waiting = (n: StoredNote) => n.kind === 'message' && keyOf(n.by) === key && !n.read;
+    if (member.notes.some(waiting)) await this.mine(member, (m) => { for (const n of m.notes) if (waiting(n)) n.read = true; });
+    return messages.map((m) => ({ id: m.id, mine: m.by === mine, text: m.text, at: m.at }));
+  }
+
+  async message(member: Member, username: string, text: string) {
+    const said = accepted(text, TEXT_LIMITS.message);
+    const { key } = await this.partner(member, username);
+    const mine = keyOf(member.username);
+    await this.store.transact(chatKey(mine, key), (slot) => {
+      slot.chat = [...(slot.chat ?? []), { id: randomUUID(), by: mine, text: said, at: new Date().toISOString() }].slice(-KEPT_MESSAGES);
+    }, true);
+    await this.change(key, (m) => this.note(m, 'message', member));
+  }
+
+  async reportChat(member: Member, username: string) {
+    const key = this.friendKey(member, username);
+    const mine = keyOf(member.username);
+    await this.store.transact(chatKey(mine, key), (slot) => { slot.reportedBy = withOne(slot.reportedBy ?? [], mine); }, true);
+  }
+
+  /** The questions of a sitting follow from its code alone, so nothing about the answers leaves the server. */
+  private paper(course: CourseId, nonce: string) {
+    let drawn = 0;
+    const pick = (below: number) => createHmac('sha256', this.secret).update(`exam|${course}|${nonce}|${drawn++}`).digest().readUInt32BE(0) % below;
+    const shuffle = <T,>(list: T[]) => { for (let i = list.length - 1; i > 0; i--) { const j = pick(i + 1); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+    return shuffle([...EXAMS[course]]).slice(0, EXAM_QUESTIONS).map(([question, right, ...wrong]) => {
+      const choices = shuffle([right, ...wrong]);
+      return { question, choices, answer: choices.indexOf(right) };
+    });
+  }
+
+  private examSign(member: Member, course: CourseId, nonce: string, expires: string) {
+    return createHmac('sha256', this.secret).update(`sitting|${keyOf(member.username)}|${course}|${nonce}|${expires}`).digest('base64url');
+  }
+
+  exam(member: Member, course: CourseId, now = Date.now()): Exam {
+    const nonce = randomBytes(12).toString('base64url');
+    const expires = String(Math.floor(now / 1000) + EXAM_SECONDS);
+    return {
+      token: `${course}.${nonce}.${expires}.${this.examSign(member, course, nonce, expires)}`,
+      title: courseById(course)!.title,
+      questions: this.paper(course, nonce).map(({ question, choices }) => ({ question, choices })),
+    };
+  }
+
+  async submit(member: Member, token: string, answers: number[], now = new Date()): Promise<ExamResult> {
+    const [id, nonce, expires, sig] = token.split('.');
+    const course = courseById(id);
+    if (!course || !nonce || !sig || !same(sig, this.examSign(member, course.id, nonce, expires))) throw new ClubError('Start the exam again.');
+    if (Number(expires) * 1000 < now.getTime()) throw new ClubError('The time for this exam is over. Start again.');
+    const paper = this.paper(course.id, nonce);
+    const right = paper.filter((q, i) => answers[i] === q.answer).length;
+    const passed = right >= EXAM_PASS;
+    return this.change(keyOf(member.username), (m) => {
+      // A sitting is marked once, so the score cannot be used to find the answers one by one.
+      if (m.examsTaken.includes(nonce)) throw new ClubError('This exam is already marked. Start a new one.');
+      m.examsTaken = [...m.examsTaken, nonce].slice(-50);
+      const old = m.certificates.find((c) => c.course === course.id);
+      if (!passed) return { passed, right, total: paper.length, certificate: old };
+      if (old) return { passed, right, total: paper.length, certificate: old };
+      const certificate: Certificate = { id: `NEB-${randomBytes(5).toString('hex').toUpperCase()}`, course: course.id, title: course.title, right, total: paper.length, at: now.toISOString() };
+      m.certificates = [...m.certificates, certificate];
+      this.add(m, 'certificate', `Earned the Nebula certificate in ${course.title}.`, now);
+      return { passed, right, total: paper.length, certificate };
+    });
+  }
+
+  async view(member: Member): Promise<ClubView> {
+    const mine = keyOf(member.username);
+    const me = (await this.read(mine)) ?? member;
+    const people = async (keys: string[]) => (await Promise.all(keys.map((k) => this.read(k)))).filter((m): m is Member => m !== null && !m.suspended);
+    const others = await people(me.friends);
+    const feed: FeedItem[] = [me, ...others].flatMap((m) => {
+      const own = keyOf(m.username) === mine;
+      return m.posts.filter((p) => own || (shown(p) && !p.reports.includes(mine))).map((p) => ({
+        id: p.id, by: m.username, avatar: m.avatar, at: p.at, kind: p.kind, text: p.text, project: p.project,
+        likes: p.likes.length, liked: p.likes.includes(mine), mine: own,
+        comments: p.comments.filter((c) => shown(c) && !c.reports.includes(mine) && !me.blocked.includes(keyOf(c.by)))
+          .map((c) => ({ id: c.id, by: c.by, avatar: c.avatar, text: c.text, at: c.at, mine: keyOf(c.by) === mine })),
+      }));
+    }).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 80);
+    const friends: Friend[] = others
+      .map((m) => ({ username: m.username, avatar: m.avatar, score: nebulaScore(earnedBy(m)), skills: m.skills, streak: m.streak, certificates: m.certificates.map((c) => c.title) }))
+      .sort((a, b) => b.score - a.score);
+    const requests = (await people(me.incoming)).map((m) => ({ username: m.username, avatar: m.avatar }));
+    const earned = earnedBy(me);
+    return {
+      me: { username: me.username, avatar: me.avatar, skills: me.skills, score: nebulaScore(earned), earned, certificates: me.certificates, canChat: me.canChat },
+      friends, requests, sent: me.outgoing, blocked: me.blocked, feed,
+      notes: me.notes.map(({ read, ...n }) => ({ ...n, unread: !read && n.at > me.seenAt })),
+    };
+  }
+
+  /** Deleting a profile also takes it, and its chats, away from everyone else. */
+  async remove(member: Member) {
+    const mine = keyOf(member.username);
+    const me = (await this.read(mine)) ?? member;
+    for (const other of new Set([...me.friends, ...me.incoming, ...me.outgoing])) {
+      await this.disconnect(me, other);
+      await this.store.remove(chatKey(mine, other));
+    }
+    await this.store.remove(mine);
+  }
+
+  /* ------------------------------------------------------------ Looking after the place */
+
+  /** What an administrator sees: counts and what students reported. Never passwords or private chats. */
+  async overview(): Promise<AdminOverview> {
+    const keys = await this.store.keys();
+    const reports: AdminReport[] = [];
+    const members: AdminOverview['members'] = [];
+    let chats = 0;
+    for (const key of keys) {
+      const slot = await this.store.transact(key, (s) => ({ member: s.member ? full(s.member) : null, reportedBy: s.reportedBy ?? [] }), false);
+      if (key.startsWith('dm-')) {
+        chats++;
+        if (slot.reportedBy.length) reports.push({ kind: 'chat', username: key.slice(3).split('-').join(' and '), id: key, text: 'A private chat was reported. Its words are not shown here.', reports: slot.reportedBy.length, hidden: false });
+        continue;
+      }
+      const m = slot.member;
+      if (!m) continue;
+      members.push({ username: m.username, score: nebulaScore(earnedBy(m)), posts: m.posts.length, suspended: Boolean(m.suspended) });
+      for (const p of m.posts) {
+        const text = p.project ? `${p.project.title}: ${p.project.about}` : p.text;
+        if (p.reports.length) reports.push({ kind: 'post', username: m.username, id: p.id, text, reports: p.reports.length, hidden: Boolean(p.hidden) });
+        for (const c of p.comments) if (c.reports.length) reports.push({ kind: 'comment', username: c.by, id: `${m.username}/${p.id}/${c.id}`, text: c.text, reports: c.reports.length, hidden: c.reports.length >= HIDE_AT });
+      }
+    }
+    return { members: members.sort((a, b) => b.score - a.score), reports, chats };
+  }
+
+  async hidePost(username: string, id: string, hidden: boolean) {
+    await this.change(keyOf(username), (m) => { const post = m.posts.find((p) => p.id === id); if (post) post.hidden = hidden; }, new ClubError('No such member.', 404));
+  }
+
+  async suspend(username: string, suspended: boolean) {
+    await this.change(keyOf(username), (m) => { m.suspended = suspended; }, new ClubError('No such member.', 404));
+  }
+}

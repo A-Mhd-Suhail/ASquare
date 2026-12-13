@@ -30,6 +30,12 @@ const LINKS = [
   { href: '/curriculum', label: 'Lessons', icon: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 0 4 23.5Zm0 0A2.5 2.5 0 0 0 6.5 8H20' },
   { href: '/progress', label: 'Progress', icon: 'M4 20h16M7 16v-5m5 5V7m5 9v-8' },
 ];
+/** Games, courses beyond school, and the student Club. */
+const MORE_LINKS = [
+  { href: '/play', label: 'Play' },
+  { href: '/courses', label: 'Courses' },
+  { href: '/club', label: 'Campus' },
+];
 /** For adults: present on every screen, but never the first thing a child taps. */
 const GROWNUP_LINKS = [
   { href: '/settings', label: 'Settings' },
@@ -49,25 +55,25 @@ export function SiteHeader() {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:gap-x-4 sm:px-6 sm:py-2.5">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:gap-x-4 sm:px-6 sm:py-2.5 xl:gap-x-2 xl:px-4">
           <Logo />
           {/* One landmark for the whole bar: the child's four places first, the grown-up links quietly at its right end. */}
-          <nav aria-label="Main" className="ml-2 hidden flex-1 items-center gap-1 md:flex">
+          <nav aria-label="Main" className="ml-2 hidden flex-1 items-center gap-1 md:flex xl:ml-0 xl:gap-0.5">
             {LINKS.map((link) => (
-              <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="nav-link">
+              <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="nav-link lg:!px-2 xl:!px-1.5">
                 {link.label}
               </Link>
             ))}
-            {GROWNUP_LINKS.map((link, i) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className={`grownup-link hidden lg:inline-flex ${i === 0 ? 'lg:ml-auto' : ''}`}>{link.label}</Link>)}
+            {MORE_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="nav-link hidden !px-1.5 xl:inline-flex">{link.label}</Link>)}
+            {GROWNUP_LINKS.map((link, i) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className={`grownup-link hidden xl:inline-flex xl:!px-1.5 ${i === 0 ? 'xl:ml-auto' : ''}`}>{link.label}</Link>)}
           </nav>
-          <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:gap-3 md:max-lg:ml-auto">
+          <div className="ml-auto flex items-center gap-2 xl:ml-0 xl:gap-3 md:max-xl:ml-auto">
             {ready && profile && (
               <div className="flex items-center gap-1 sm:gap-2">
                 <span className="hidden 2xl:block"><CharacterFigure id={teacher.id} className="h-9 w-auto" /></span>
                 <label className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="hidden text-2xl xl:inline">{profile.avatar}</span>
                   <span className="sr-only">Who is learning</span>
-                  <select className="field w-auto max-w-[8.75rem] max-[22rem]:max-w-[7rem] !min-h-11 !py-1 !pl-3 !pr-8 text-sm sm:max-w-none sm:text-base" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
+                  <select className="field w-auto max-w-[8.75rem] max-[22rem]:max-w-[7rem] !min-h-11 !py-1 !pl-3 !pr-8 text-sm sm:max-w-none sm:text-base xl:max-w-[10.5rem] xl:text-sm" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
                     {profiles.map((p) => <option key={p.id} value={p.id}>{p.nickname}, {GRADES[p.grade].label}</option>)}
                   </select>
                 </label>
@@ -77,12 +83,14 @@ export function SiteHeader() {
           </div>
         </div>
         {/* On phones and small tablets the child's four places move to the thumb bar below. */}
-        <div className="flex items-center gap-1 border-t border-line px-2 lg:hidden">
+        <div className="flex items-center gap-1 border-t border-line px-2 xl:hidden">
           {/* On a phone the bottom bar is "Learning"; this row is the bar that holds About, Parent area and Settings. */}
-          <nav aria-label="Main" className="flex flex-wrap items-center gap-0.5 max-md:flex md:hidden">
-            {GROWNUP_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="grownup-link !text-[0.8125rem]">{link.label}</Link>)}
+          <nav aria-label="Main" className="flex w-full items-center justify-between overflow-x-auto md:hidden">
+            {MORE_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="grownup-link !px-1.5 !text-[0.8125rem] !font-bold !text-pen">{link.label}</Link>)}
+            {GROWNUP_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="grownup-link !px-1.5 !text-[0.8125rem]">{link.label}</Link>)}
           </nav>
-          <nav aria-label="For grown-ups" className="hidden flex-wrap items-center gap-0.5 md:flex">
+          <nav aria-label="More" className="hidden flex-wrap items-center gap-0.5 md:flex">
+            {MORE_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="grownup-link !font-bold !text-pen">{link.label}</Link>)}
             {GROWNUP_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="grownup-link !text-[0.8125rem]">{link.label}</Link>)}
           </nav>
         </div>

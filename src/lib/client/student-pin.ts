@@ -7,7 +7,8 @@
 import type { LearnerRecord, LearnerStore, Profile } from '../storage/types';
 import { derive } from './pin';
 
-export const isStudentPin = (pin: string) => /^\d{5}$/.test(pin);
+/** A student's password: whatever they like. It only has to be there. */
+export const isStudentPin = (password: string) => password.length >= 1 && password.length <= 200;
 
 interface PinRecord extends LearnerRecord { salt: number[]; hash: string; fails: number; lockouts: number; lockedUntil: number }
 
@@ -20,7 +21,7 @@ const read = async (store: LearnerStore, profileId: string) => (await store.list
 export const hasStudentPin = async (store: LearnerStore, profileId: string) => Boolean(await read(store, profileId));
 
 export async function setStudentPin(store: LearnerStore, profileId: string, pin: string) {
-  if (!isStudentPin(pin)) throw new Error('A student PIN is five digits.');
+  if (!isStudentPin(pin)) throw new Error('A student password cannot be empty.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const record: PinRecord = { id: 'pin', at: new Date().toISOString(), salt: Array.from(salt), hash: await derive(pin, salt), fails: 0, lockouts: 0, lockedUntil: 0 };
   await store.saveRecord(profileId, 'pin', record);

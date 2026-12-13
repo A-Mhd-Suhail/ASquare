@@ -92,6 +92,13 @@ const CHANGES = /\b(more|another|add|adds|added|plus|take|takes|taken|away|left|
 export function pictureDisagrees(step: { say: string; actions: { do: string; visual?: Visual }[] }): string | null {
   if (CHANGES.test(step.say)) return null;
   const words = wordsToDigits(step.say).toLowerCase();
+  const drawn = step.actions.flatMap((a) => (a.do === 'show' && a.visual?.kind === 'objects' ? [a.visual.object] : []));
+  const names = (object: IconName) => new RegExp(`\\b(${iconNoun(object, 1)}|${iconNoun(object, 2)})\\b`).test(words);
+  // "3 apples" over a picture of only bananas is the wrong picture, however right the number is.
+  const counted = [...words.matchAll(/\b\d{1,2} ([a-z]+)\b/g)].flatMap((m) => NOUNS.get(m[1]!) ?? []);
+  if (drawn.length && counted.length && !drawn.some(names) && !counted.some((object) => drawn.includes(object))) {
+    return `the words count ${iconNoun(counted[0]!, 2)} but the picture shows ${iconNoun(drawn[0]!, 2)}`;
+  }
   for (const action of step.actions) {
     if (action.do !== 'show' || action.visual?.kind !== 'objects') continue;
     const noun = iconNoun(action.visual.object, 2);
@@ -119,6 +126,12 @@ export function stepFromReply(raw: unknown, section: SectionIndex, mode: Planner
     if (spoken(raw) && pictureDisagrees(result.step)) {
       const rescued = noteStep(raw, section);
       return rescued.ok ? { ...rescued, replaced: true } : result;
+    }
+    // The very first sentence names a thing and nothing is on the board yet: show the thing.
+    const named = spoken(raw) && !result.step.actions.length && !section.size ? namedThings(raw.say) : null;
+    if (named) {
+      const shown = validateStep({ ...(raw as Raw), actions: [{ do: 'show', id: 'things1', visual: named }] }, section);
+      if (shown.ok) return shown;
     }
     for (const [id, kind] of trial) section.set(id, kind);
     return result;

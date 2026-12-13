@@ -67,12 +67,14 @@ interface BoardProps {
   stage?: React.ReactNode;
   /** Hands over the scrolling board, for a teacher that points into it. */
   onViewport?: (element: HTMLDivElement | null) => void;
+  /** The lesson is waiting for the child's question. */
+  asking?: boolean;
 }
 
 const ZOOMS = [0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5];
 
 /** A scrollable, zoomable chalkboard. Sections are added below one another and never erased. */
-export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, stage, onViewport }: BoardProps) {
+export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, stage, onViewport, asking }: BoardProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(3);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -85,9 +87,15 @@ export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, 
     const box = viewport.current;
     const section = box?.querySelector<HTMLElement>('[data-section][data-active]');
     if (!box || !section) return;
+    // In the turned view the board's "down" points across the screen, so edges are read that way round.
+    const turned = Boolean(box.closest('[data-turned]')) && window.matchMedia('(orientation: portrait)').matches;
+    const edges = (element: Element) => {
+      const r = element.getBoundingClientRect();
+      return turned ? { top: -r.right, bottom: -r.left, height: r.width } : { top: r.top, bottom: r.bottom, height: r.height };
+    };
     if (framed.current !== section.dataset.section) {
       framed.current = section.dataset.section ?? null;
-      const top = box.scrollTop + section.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
+      const top = box.scrollTop + edges(section).top - edges(box).top - 12;
       box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
       return;
     }
@@ -97,12 +105,12 @@ export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, 
     if (!targets.length) targets = [section.lastElementChild ?? section];
     // When an animation and the teacher's new drawing cannot both fit, the drawing wins.
     const drawings = targets.filter((t) => t.matches('[data-element]:not([data-compact])'));
-    const span = (list: Element[]) => Math.max(...list.map((t) => t.getBoundingClientRect().bottom)) - Math.min(...list.map((t) => t.getBoundingClientRect().top));
+    const span = (list: Element[]) => Math.max(...list.map((t) => edges(t).bottom)) - Math.min(...list.map((t) => edges(t).top));
     if (drawings.length && section.querySelector('[data-card]') && span(targets) > box.clientHeight - 24) targets = drawings;
     // A picture that fits is shown whole, not just the part being added to it.
-    targets = targets.map((t) => { const card = t.closest('[data-card]'); return card && card.getBoundingClientRect().height <= box.clientHeight - 24 ? card : t; });
-    const rects = targets.map((t) => t.getBoundingClientRect());
-    const boxRect = box.getBoundingClientRect();
+    targets = targets.map((t) => { const card = t.closest('[data-card]'); return card && edges(card).height <= box.clientHeight - 24 ? card : t; });
+    const rects = targets.map(edges);
+    const boxRect = edges(box);
     const first = Math.min(...rects.map((r) => r.top));
     const height = Math.max(...rects.map((r) => r.bottom)) - first;
     // Keep everything drawn in this step comfortably inside the board.
@@ -119,7 +127,7 @@ export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, 
 
   const doubts = tracks.filter((t) => t.kind === 'doubt');
   return (
-    <div className="board-frame on-board relative flex min-h-0 flex-1 flex-col" data-level={grade && isUpperSchool(grade) ? 'upper' : undefined}>
+    <div className="board-frame on-board relative flex min-h-0 flex-1 flex-col" data-level={grade && isUpperSchool(grade) ? 'upper' : undefined} data-asking={asking || undefined}>
       <div className="board-shell">
       {stage}
       <div

@@ -28,6 +28,7 @@ import { PhoneCameraConnect } from './PhoneCameraConnect';
 import { QuestionBoard } from './QuestionBoard';
 import { TeacherPanel } from './TeacherPanel';
 import { useWorkTeacher } from './useWorkTeacher';
+import { ScanOverlay, Verdict } from '@/components/ui/Moments';
 
 /**
  * The free AI reader allows about four pictures a minute. They may be used close together while the
@@ -118,7 +119,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
     });
     // A student who stops writing after a slip causes no new reading, so look once more on our own.
     if (again.current) clearTimeout(again.current);
-    if (unsure && reader !== 'typed') again.current = setTimeout(() => analyseRef.current(false), 1500);
+    if (unsure && reader !== 'typed') again.current = setTimeout(() => analyseRef.current(false), 600);
     setConfirmed(ready);
     const t = teacherRef.current;
     t.apply({ type: 'evaluation', evaluation: next });
@@ -292,7 +293,10 @@ export function LiveTest({ profile }: { profile: Profile }) {
           </div>
         )}
         <section className="live-camera relative" aria-label="Your paper">
+          {checking && <ScanOverlay />}
           <Thinking active={checking} kind="paper" language={profile.language} className="thinking-center" />
+          {mistakeNow && <Verdict key={mistakeNow.id} right={false} label={teacher.t.mistakeHere} />}
+          {!mistakeNow && evaluation?.status === 'correct' && <Verdict key="right" right label="Correct!" />}
           {!profile.camera ? (
             <p className="notice" data-testid="camera-not-allowed"><span>The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then Children, and tick <strong>Camera</strong>. You can still type your steps.</span></p>
           ) : (

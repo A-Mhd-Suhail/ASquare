@@ -92,7 +92,7 @@ describe('maths written as plain text', () => {
 
 describe('graphs, figures, working and tables', () => {
   it('accepts every example the teacher is given', () => {
-    expect(examples.map((v) => v.kind)).toEqual(['graph', 'geometry', 'working', 'table']);
+    expect(examples.map((v) => v.kind)).toEqual(['graph', 'geometry', 'working', 'table', 'code']);
     for (const visual of examples) {
       const result = show(visual);
       expect(result.ok, result.ok ? '' : result.reason).toBe(true);
