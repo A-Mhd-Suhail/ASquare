@@ -12,7 +12,8 @@ import { validateStep, type SectionIndex, type StepResult } from '../scene/valid
 export type PlannerMode = 'model' | 'local';
 
 const NEGATED = /\b(not|never|wrong|incorrect|mistake|wrote|said|thought)\b/i;
-const SUM = /(?<![\d./])\d+(?:\/\d+)?(?:\s*[+\-−×÷]\s*\d+(?:\/\d+)?)+\s*=\s*\d+(?:\/\d+)?(?![\d/])/;
+/** A whole sum only: never the middle of "-3 + 5 = 2", "x^2 + 3 = 7" or "2 + 3 = 1 + 4". */
+const SUM = /(?<![\d./^√∛²³A-Za-z])(?<![+\-−×÷^(√]\s*)\d+(?:\/\d+)?(?:\s*[+\-−×÷]\s*\d+(?:\/\d+)?)+\s*=\s*\d+(?:\/\d+)?(?![\d/^²³A-Za-z(])(?!\s*[+\-−×÷^])/;
 const NOUNS = new Map<string, IconName>(ICON_NAMES.flatMap((name) => [[iconNoun(name, 1), name], [iconNoun(name, 2), name]] as [string, IconName][]));
 
 function shorten(text: string, max: number): string {
@@ -56,11 +57,28 @@ function onlyKnown(raw: Raw): boolean {
 type Raw = { say: string; actions?: unknown; check?: unknown; focus?: unknown };
 const spoken = (raw: unknown): raw is Raw => Boolean(raw) && typeof (raw as Raw).say === 'string';
 
-/** The sentence itself, written on the board. Used instead of a drawing that could not be trusted. */
-function noteStep(raw: Raw, section: SectionIndex): StepResult {
+/** The things the sentence names that the board has pictures of, in the order it names them. No counts are claimed. */
+function namedThings(say: string): Visual | null {
+  const found: IconName[] = [];
+  for (const word of say.toLowerCase().match(/[a-z]+/g) ?? []) {
+    const name = NOUNS.get(word);
+    if (name && !found.includes(name) && !['check', 'cross', 'question', 'dot', 'block', 'top', 'watch', 'hand'].includes(name)) found.push(name);
+  }
+  return found.length ? { kind: 'icon_row', items: found.slice(0, 4).map((icon) => ({ icon, label: iconNoun(icon, 1).slice(0, 18) })) } : null;
+}
+
+/**
+ * The sentence itself, written on the board. Used instead of a drawing that could not be trusted.
+ * With `pictures`, the things the sentence names are drawn too, so a child who hears "rabbit" sees one.
+ */
+function noteStep(raw: Raw, section: SectionIndex, pictures = false): StepResult {
   let n = 1;
   while (section.has(`words${n}`)) n++;
-  return validateStep({ say: raw.say, check: raw.check, focus: raw.focus, actions: [{ do: 'show', id: `words${n}`, visual: { kind: 'note', text: shorten(raw.say.split(/(?<=[.!?।])\s+/)[0]?.trim() || raw.say, 120), style: 'note' } }] }, section);
+  const named = pictures ? namedThings(raw.say) : null;
+  return validateStep({ say: raw.say, check: raw.check, focus: raw.focus, actions: [
+    ...(named ? [{ do: 'show', id: `things${n}`, visual: named }] : []),
+    { do: 'show', id: `words${n}`, visual: { kind: 'note', text: shorten(raw.say.split(/(?<=[.!?।])\s+/)[0]?.trim() || raw.say, 120), style: 'note' } },
+  ] }, section);
 }
 
 /** The sentence changes the count (adds, takes away, totals), so a count in it is not the count drawn. */
@@ -109,7 +127,7 @@ export function stepFromReply(raw: unknown, section: SectionIndex, mode: Planner
   // answer keys and anything the board never offers stay rejected.
   if (!spoken(raw) || !result.reason.startsWith('invalid step: actions') || !onlyKnown(raw)) return result;
   // The model's drawing could not be used. Guessing another picture from the sentence could show something that
-  // is not what is being said, so the sentence is written on the board instead.
-  const rescued = noteStep(raw, section);
+  // is not what is being said, so only the things it names are drawn, with the sentence written under them.
+  const rescued = noteStep(raw, section, true);
   return rescued.ok ? { ...rescued, replaced: true } : result;
 }

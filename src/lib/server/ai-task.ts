@@ -30,7 +30,7 @@ const MESSAGES: Partial<Record<AIError['kind'], TaskResult>> = {
 };
 
 export async function runTask(request: Request, input: {
-  purposes: Purpose[]; studentRef: string; sessionRef: string; system: string; prompt: string; maxTokens: number;
+  purposes: Purpose[]; studentRef: string; sessionRef: string; system: string; prompt: string; maxTokens: number; effort?: 'medium';
 }): Promise<TaskResult> {
   const { ledger, slots } = runtime();
   // The teacher this student's parent chose.
@@ -80,7 +80,7 @@ export async function runTask(request: Request, input: {
         let text = '';
         let used = { inputTokens: 0, outputTokens: 0 };
         try {
-          for await (const chunk of current.stream({ system, prompt: input.prompt, maxTokens: input.maxTokens, signal: AbortSignal.any([request.signal, timeout.signal]) })) {
+          for await (const chunk of current.stream({ system, prompt: input.prompt, maxTokens: input.maxTokens, effort: input.effort, signal: AbortSignal.any([request.signal, timeout.signal]) })) {
             if (chunk.type === 'text') text += chunk.text;
             else used = chunk;
           }

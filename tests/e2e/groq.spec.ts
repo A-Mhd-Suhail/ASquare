@@ -74,7 +74,7 @@ test('nothing reaches Groq until a parent unlocks it and agrees, and nothing aft
     await expect(page.getByRole('button', { name: 'Send it again' })).toHaveCount(0);
     expect(await sent(request)).toEqual([]);
 
-    await page.getByRole('link', { name: 'Ask a grown-up' }).click();
+    await page.getByRole('link', { name: 'Click here to give permission' }).click();
     const panel = page.getByRole('region', { name: 'Permission for Meena' });
     await expect(panel).toContainText('AI teacher: Groq');
     await expect(panel).toContainText('Groq processes it in the United States');

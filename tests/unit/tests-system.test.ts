@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CURRICULUM } from '@/lib/curriculum';
-import { CLASS_IDS } from '@/lib/grades';
+import { CLASS_IDS, isUpperSchool } from '@/lib/grades';
 import { checkStatement } from '@/lib/scene/math';
 import { builtinMathsPaper } from '@/lib/tests/builtin';
 import { subjectStatus, testDue } from '@/lib/tests/completion';
@@ -13,7 +13,7 @@ function seeded(seed: number) {
 }
 
 describe('built-in maths papers', () => {
-  it.each(CLASS_IDS)('%s: six different questions whose answers are right, in all three languages', (grade) => {
+  it.each(CLASS_IDS.filter((g) => !isUpperSchool(g)))('%s: six different questions whose answers are right, in all three languages', (grade) => {
     for (const language of ['en', 'ta', 'te'] as const) {
       for (let seed = 1; seed <= 40; seed++) {
         const paper = builtinMathsPaper(grade, language, { random: seeded(seed), id: 'p' });
@@ -30,6 +30,9 @@ describe('built-in maths papers', () => {
         }
       }
     }
+  });
+  it('serves no primary sums to Class 6 and above', () => {
+    for (const grade of CLASS_IDS.filter(isUpperSchool)) expect(builtinMathsPaper(grade, 'en', { id: 'p' }).questions).toEqual([]);
   });
   it('asks in the learner’s language', () => {
     const words = (language: 'ta' | 'te') => Array.from({ length: 20 }, (_, i) => builtinMathsPaper('c4', language, { random: seeded(i + 1), id: 'p' }).questions.map((q) => q.prompt).join(' ')).join(' ');

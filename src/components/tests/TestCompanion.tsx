@@ -1,5 +1,6 @@
 'use client';
 
+import { GRADES } from '@/lib/grades';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHARACTERS, type CharacterId, type CharacterState } from '@/lib/characters/registry';
 import type { PlaybackHandle } from '@/lib/classroom/ports';
@@ -42,11 +43,11 @@ export function useTeacherVoice(profile: Profile, language: LanguageId) {
     stop();
     const mine = generation.current;
     const current = () => generation.current === mine;
-    const narrator = browserNarrator(1, () => { if (current()) setTalking(false); }, { language, teacherVoice: profile.voice });
+    const narrator = browserNarrator(GRADES[profile.grade].speechRate, () => { if (current()) setTalking(false); }, { language, teacherVoice: profile.voice });
     const handle = narrator.speak(text, { onSound: (on) => { if (current()) setTalking(on); } });
     playing.current = handle;
     void handle.done.then(() => { if (current()) { playing.current = null; setTalking(false); } }, () => undefined);
-  }, [stop, language, profile.voice]);
+  }, [stop, language, profile.voice, profile.grade]);
   useEffect(() => stop, [stop]);
   return { talking, speak, stop };
 }

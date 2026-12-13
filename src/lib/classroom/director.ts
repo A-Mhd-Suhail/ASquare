@@ -1,9 +1,9 @@
-import { describeBoard } from '../scene/reduce';
-import type { GradeId } from '../grades';
+import type { BoardId, GradeId } from '../grades';
 import { asLanguage, type LanguageId } from '../languages';
 import type { SubjectId } from '../curriculum/types';
 import type { TeachEvent, TeachRequestInput } from '../teaching/protocol';
 import { classifyIntent, isFollowUp, type TeachingIntent } from '../teaching/pedagogy';
+import { clip, describeScene, spokenSentence } from './context';
 import { systemClock, timerHandle, type Animator, type Clock, type Narrator, type PlaybackHandle, type TeachStream } from './ports';
 import type { ClassroomState, Metric, Phase, Snapshot, Track } from './types';
 
@@ -11,6 +11,8 @@ export interface DirectorOptions {
   /** On by default: a wrong answer to an AI check question is taught again another way. Off keeps the plain hint. */
   reteachWrongAnswers?: boolean;
   grade: GradeId;
+  /** The school board whose books this child follows. */
+  board?: BoardId;
   language?: LanguageId;
   /** Subjects a grown-up approved for this child. */
   subjects?: SubjectId[];
@@ -77,6 +79,8 @@ export class Director {
   private transition: Run | null = null;
   private pausedFrom: Phase = 'teaching';
   private sequence = 0;
+  /** The section whose words the child heard last. Once everything has finished, "why?" means that one. */
+  private lastPlayed = '';
   private disposed = false;
   private readonly clock: Clock;
 
@@ -121,15 +125,15 @@ export class Director {
   }
 
   /** Starts a new lesson on a clean board. */
-  startLesson(message: string, topicId?: string, material?: Track['material']) {
+  startLesson(message: string, topicId?: string, material?: Track['material'], before?: Track['before']) {
     if (this.isPending(message, topicId) && this.state.tracks.length === 1) return;
     this.reset();
-    this.open({ kind: 'lesson', request: message, topicId, material });
+    this.open({ kind: 'lesson', request: message, topicId, material, before });
   }
 
   /** A question. While a lesson exists it interrupts it and adds a new section. */
-  ask(message: string, interruptedAt?: number, extra?: { intent: TeachingIntent; answer?: Track['answer'] }) {
-    if (this.state.tracks.length === 0) return this.startLesson(message);
+  ask(message: string, interruptedAt?: number, extra?: { intent?: TeachingIntent; answer?: Track['answer']; before?: Track['before'] }) {
+    if (this.state.tracks.length === 0) return this.startLesson(message, undefined, undefined, extra?.before);
     // Asked twice while the first answer is still coming: keep waiting for that one.
     if (this.isPending(message)) return this.resume();
     /** The child has seen all that arrived of this section, and that it failed. */
@@ -142,31 +146,52 @@ export class Director {
     // A question that never produced anything is replaced, not stacked. A lesson still on its
     // way is kept: it is taught after the doubt. A doubt whose failure was shown is not returned to.
     const current = this.active();
-    if (current && current.steps.length === 0 && (current.kind === 'doubt' || current.stream === 'failed' || current.clarify)) this.discard(current.id);
-    else if (errorShown && current?.kind === 'doubt') this.setAside(current.id);
-    if (this.state.tracks.length === 0) return this.startLesson(message);
+    let before = extra?.before;
+    if (current && current.steps.length === 0 && (current.kind === 'doubt' || current.stream === 'failed' || current.clarify)) {
+      // Children often add the rest of a question while the first half is still being answered.
+      if (current.kind === 'doubt') before ??= { question: current.request.slice(0, 500), clarify: current.clarify?.question.slice(0, 200) };
+      this.discard(current.id);
+    } else if (errorShown && current?.kind === 'doubt') this.setAside(current.id);
+    if (this.state.tracks.length === 0) return this.startLesson(message, undefined, undefined, before);
     // A follow-up joins the idea it follows, so what has been tried is known; a new question starts its own.
     const latest = [...this.state.tracks].reverse().find((t) => t.steps.length > 0);
     const thread = isFollowUp(intent) && latest ? latest.thread ?? latest.id : undefined;
-    this.open({ kind: 'doubt', request: message, parentId: this.active()?.id, intent, thread, answer: extra?.answer });
+    const asked = this.lookingAt(errorShown);
+    this.open({ kind: 'doubt', request: message, parentId: asked?.trackId, asked, before, intent, thread, answer: extra?.answer });
+  }
+
+  /** Which step is in front of the child, and what the teacher was doing with it. */
+  private lookingAt(errorShown: boolean): Track['asked'] {
+    const top = this.active();
+    const track = top ?? this.track(this.lastPlayed) ?? [...this.state.tracks].reverse().find((t) => t.steps.length > 0);
+    if (!track) return undefined;
+    const when = !top ? 'finished'
+      : errorShown ? 'error'
+        : this.pausedFrom === 'returning' ? 'returning'
+          : track.check && !track.check.resolved ? 'check'
+            : track.waiting ? 'waiting' : 'speaking';
+    return { trackId: track.id, step: Math.min(track.cursor, track.steps.length - 1), progress: when === 'speaking' ? track.savedAt?.narration ?? 1 : 1, when };
   }
 
   answerClarification(option: string) {
     const current = this.active();
     if (!current?.clarify) return;
     const { kind, request } = current;
-    const options = current.clarify.options;
+    const { options, question } = current.clarify;
     this.discard(current.id);
-    const message = /^(teach|why|what|how|show)/i.test(option) || !options.includes(option) ? option : `${request} (I mean: ${option})`.slice(0, 500);
-    if (kind === 'lesson' || this.state.tracks.length === 0) this.startLesson(message);
-    else this.ask(message);
+    const picked = options.includes(option);
+    const message = /^(teach|why|what|how|show)/i.test(option) || !picked ? option : `${request} (I mean: ${option})`.slice(0, 500);
+    // The reply alone ("the second one", "4") means nothing without the question it replies to.
+    const before = message.includes(request) || (picked && kind === 'lesson') ? undefined : { question: request.slice(0, 500), clarify: question.slice(0, 200) };
+    if (kind === 'lesson' || this.state.tracks.length === 0) this.startLesson(message, undefined, undefined, before);
+    else this.ask(message, undefined, { before });
   }
 
-  private open(input: { kind: Track['kind']; request: string; topicId?: string; parentId?: string; material?: Track['material']; intent?: TeachingIntent; thread?: string; answer?: Track['answer'] }) {
+  private open(input: { kind: Track['kind']; request: string; topicId?: string; parentId?: string; material?: Track['material']; intent?: TeachingIntent; thread?: string; answer?: Track['answer']; asked?: Track['asked']; before?: Track['before'] }) {
     const id = `s${++this.sequence}`;
     const track: Track = {
       id, kind: input.kind, request: input.request, topicId: input.topicId, parentId: input.parentId, material: input.material,
-      intent: input.intent, thread: input.thread ?? id, answer: input.answer,
+      intent: input.intent, thread: input.thread ?? id, answer: input.answer, asked: input.asked, before: input.before,
       title: input.request, steps: [], cursor: -1, stream: 'loading', finished: false, notices: [],
     };
     this.update({ tracks: [...this.state.tracks, track], stack: [...this.state.stack, id], phase: 'preparing', caption: '' });
@@ -186,37 +211,61 @@ export class Director {
     return intent === 'question' && !tried.length ? undefined : { intent, attempt: tried.length, tried: tried.slice(-4), ...(track.answer ? { answer: track.answer } : {}) };
   }
 
+  /** The step the child was looking at, the one or two before it, and everything drawn by then. */
+  private contextFor(track: Track, under: Track): TeachRequestInput['lesson'] {
+    const at = track.asked?.trackId === under.id ? track.asked : undefined;
+    const cursor = Math.min(at?.step ?? under.cursor, under.steps.length - 1);
+    const shown = under.steps.slice(0, cursor + 1);
+    const step = under.steps[cursor];
+    const check = step?.check && under.check?.stepIndex === cursor ? under.check : undefined;
+    const main = this.state.tracks[0];
+    const mainStep = main?.steps[Math.max(0, main.cursor)];
+    return {
+      title: under.title.slice(0, 120),
+      request: under.request.slice(0, 500),
+      recentNarration: shown.slice(-3, -1).map((s) => s.say),
+      currentNarration: step?.say,
+      sentence: step && at ? spokenSentence(step.say, at.progress)?.slice(0, 300) : undefined,
+      step: step ? { number: cursor + 1, of: under.stream === 'complete' ? under.steps.length : undefined } : undefined,
+      when: at?.when,
+      check: check && {
+        question: step.check!.question, choices: step.check!.choices,
+        chosen: check.chosen === undefined ? undefined : step.check!.choices[check.chosen],
+        // Not given away while the child may still answer.
+        answer: check.resolved ? step.check!.choices[step.check!.answerIndex] : undefined,
+      },
+      board: describeScene(under.steps, cursor),
+      focus: [...shown].reverse().find((s) => s.focus)?.focus,
+      main: main && main.id !== under.id && main.id !== track.id ? {
+        title: main.title.slice(0, 120),
+        request: clip(main.request, 200),
+        saying: mainStep && clip(mainStep.say, 300),
+        board: describeScene(main.steps, Math.min(Math.max(0, main.cursor), main.steps.length - 1), 500),
+      } : undefined,
+    };
+  }
+
   private buildRequest(track: Track): TeachRequestInput {
-    const parent = (track.parentId && this.track(track.parentId))
+    const under = (track.parentId && this.track(track.parentId))
       || [...this.state.tracks].reverse().find((t) => t.id !== track.id && t.steps.length > 0);
-    let lesson: TeachRequestInput['lesson'];
-    if (track.kind === 'doubt' && parent) {
-      const cursor = Math.max(0, Math.min(parent.cursor, parent.steps.length - 1));
-      const shown = parent.steps.slice(0, cursor + 1);
-      lesson = {
-        title: parent.title.slice(0, 120),
-        request: parent.request.slice(0, 500),
-        recentNarration: shown.slice(-4, -1).map((s) => s.say),
-        currentNarration: parent.steps[cursor]?.say,
-        board: describeBoard(parent.steps, cursor).slice(0, 2000),
-        focus: [...shown].reverse().find((s) => s.focus)?.focus,
-      };
-    }
+    // Only the first section carries the topic and the book page, so a doubt about a doubt takes them from there.
+    const main = track.kind === 'doubt' ? this.state.tracks[0] : undefined;
+    const earlier = this.state.tracks.filter((t) => t.kind === 'doubt' && t.id !== track.id && t.steps.length > 0).slice(-3);
     return {
       grade: this.options.grade,
+      board: this.options.board,
       language: asLanguage(this.options.language),
       subjects: this.options.subjects,
       mode: track.kind,
       message: track.request.slice(0, 500),
-      topicId: track.topicId,
+      topicId: track.topicId ?? main?.topicId,
       teaching: this.teachingFor(track),
       // A doubt during a book lesson is asked with the same page in view.
-      material: track.material ?? parent?.material,
-      lesson,
-      history: this.state.tracks
-        .filter((t) => t.kind === 'doubt' && t.id !== track.id && t.steps.length > 0)
-        .slice(-4)
-        .map((t) => ({ question: t.request.slice(0, 500), answer: t.steps.map((s) => s.say).join(' ').slice(0, 600) })),
+      material: track.material ?? under?.material ?? main?.material,
+      lesson: track.kind === 'doubt' && under ? this.contextFor(track, under) : undefined,
+      before: track.before,
+      // The last answer is what a new doubt is most likely about, so more of it is kept.
+      history: earlier.map((t, i) => ({ question: clip(t.request, 200), answer: clip(t.steps.map((s) => s.say).join(' '), i === earlier.length - 1 ? 400 : 160) })),
       studentRef: this.options.studentRef,
       sessionRef: this.options.sessionRef,
     };
@@ -342,6 +391,7 @@ export class Director {
     const step = track?.steps[index];
     if (!track || !step) return;
     this.cancelRun(trackId);
+    this.lastPlayed = trackId;
     this.patchTrack(trackId, { cursor: index, waiting: false, check: track.check?.stepIndex === index ? undefined : track.check, savedAt: undefined });
     this.update({ phase: 'teaching', caption: step.say });
     const animation = this.options.animator.play(trackId, index);
@@ -414,6 +464,7 @@ export class Director {
       return this.enterCheck(trackId);
     }
     this.update({ phase: 'teaching', caption: track.steps[track.cursor]?.say ?? '' });
+    if (track.cursor >= 0) this.lastPlayed = trackId;
     this.patchTrack(trackId, { savedAt: undefined });
     if (run && !run.completed) {
       if (run.handles.length && track.check?.feedback) this.update({ caption: track.check.feedback });
@@ -637,6 +688,8 @@ export class Director {
     for (const controller of this.streams.values()) controller.abort();
     this.streams.clear();
     this.timing.clear();
+    this.lastPlayed = '';
+    this.pausedFrom = 'teaching';
     this.update({ tracks: [], stack: [], phase: 'idle', caption: '', sounding: false, interruptions: 0 });
   }
 

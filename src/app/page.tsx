@@ -42,7 +42,7 @@ export default function Home() {
       <div className="hm-id">
         <div className="lp-wrap hm-id-row">
           <Logo />
-          <p className="hm-id-note"><strong>An AI teacher on a living chalkboard</strong>Pre-KG to Class 5</p>
+          <p className="hm-id-note"><strong>An AI teacher on a living chalkboard</strong>Pre-KG to Class 12</p>
           <p className="hm-langs"><span lang="en">English</span><span aria-hidden="true">·</span><span lang="ta">தமிழ்</span><span aria-hidden="true">·</span><span lang="te">తెలుగు</span></p>
         </div>
       </div>
@@ -100,7 +100,7 @@ export default function Home() {
                   <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true" height="12"><path className="lp-chalk-line" d="M3 9c60-6 150-8 294-3" /></svg>
                 </span>
               </h1>
-              <p className="lp-lead lp-rise lp-rise-2 mt-7 text-chalk/85">Nebula teaches Pre-KG to Class 5 on a live chalkboard. Stop her in the middle of a sentence, ask your doubt, and the lesson picks up exactly where it paused.</p>
+              <p className="lp-lead lp-rise lp-rise-2 mt-7 text-chalk/85">Nebula teaches Pre-KG to Class 12 on a live chalkboard. Stop her in the middle of a sentence, ask your doubt, and the lesson picks up exactly where it paused.</p>
               <div className="lp-rise lp-rise-3 mt-9 flex flex-wrap items-center gap-3">
                 <Link href="/dashboard" className="btn btn-sun btn-big">Learn</Link>
                 <Link href="/test" className="btn btn-quiet btn-big">Take a test</Link>
@@ -197,11 +197,11 @@ export default function Home() {
 
         <section aria-labelledby="classes" className="border-y border-line bg-surface">
           <div className="lp-wrap lp-section">
-            <h2 id="classes" className="lp-h2">From Pre-KG to Class 5, one lesson at a time.</h2>
+            <h2 id="classes" className="lp-h2">From Pre-KG to Class 12, one lesson at a time.</h2>
             <nav aria-label="Lessons by class" className="lp-ruler mt-10">
               {CLASS_IDS.map((g) => (
                 <Link key={g} href={`/curriculum?grade=${g}`}>
-                  {/^c\d$/.test(g) ? (
+                  {/^c\d+$/.test(g) ? (
                     <><span className="text-sm text-soft">Class</span><span className="num">{g.replace('c', '')}</span></>
                   ) : (
                     <><span className="num !text-xl">{GRADES[g].label}</span><span className="text-sm text-soft">{GRADES[g].typicalAge}</span></>
@@ -209,7 +209,7 @@ export default function Home() {
                 </Link>
               ))}
             </nav>
-            <p className="mt-8 max-w-2xl text-soft">Pre-KG, LKG and UKG have their own picture-first lessons. Everything is built around the National Curriculum Framework and NCERT learning outcomes, with CBSE as the starting point. State board syllabuses are not covered yet.</p>
+            <p className="mt-8 max-w-2xl text-soft">Pre-KG, LKG and UKG have their own picture-first lessons. Everything is built around the National Curriculum Framework and NCERT learning outcomes, with CBSE as the starting point. For Tamil Nadu State Board students, the teacher can be set to follow the Samacheer Kalvi books.</p>
           </div>
         </section>
 

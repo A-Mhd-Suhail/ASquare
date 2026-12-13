@@ -29,11 +29,75 @@ function draw(timeline: gsap.core.Timeline, element: SVGGeometryElement) {
   return timeline.to(state, {
     t: 1,
     duration: Math.min(1.5, Math.max(0.35, length / (tip ? 130 : 420))),
-    ease: 'power1.inOut',
+    // A gentle start and stop, as a hand holding chalk moves.
+    ease: 'sine.inOut',
     onUpdate: show,
-    // A finished stroke must not stay dashed.
-    onComplete: () => { element.style.strokeDasharray = 'none'; element.style.strokeDashoffset = '0'; element.style.opacity = ''; },
+    // The pen's dash is taken off again, so a line designed dotted stays dotted.
+    onComplete: () => { element.style.strokeDasharray = ''; element.style.strokeDashoffset = '0'; element.style.opacity = ''; },
   }, tip ? undefined : '-=0.1');
+}
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+/** A hand starting and stopping, between 0 and 1. */
+const smooth = (value: number) => (1 - Math.cos(Math.PI * clamp(value))) / 2;
+
+/**
+ * Jumps along a number line: each arc is drawn by the marker that flies along it,
+ * and its size is written as the marker lands. One clock drives all of it, so a
+ * pause or a replay can never leave the marker and its arc apart.
+ */
+function hop(timeline: gsap.core.Timeline, group: Element) {
+  const arcs = [...group.querySelectorAll<SVGPathElement>('[data-hop]')];
+  const marker = group.querySelector<SVGCircleElement>('[data-marker]');
+  const sizes = [...group.querySelectorAll<SVGElement>('[data-hop-size]')];
+  const lengths = arcs.map((arc) => { try { return arc.getTotalLength(); } catch { return 0; } });
+  if (!arcs.length || lengths.some((length) => !length)) return timeline.from(group, { opacity: 0, duration: 0.3 });
+  const state = { t: 0 };
+  const show = () => {
+    arcs.forEach((arc, i) => {
+      const part = smooth(state.t - i);
+      arc.style.opacity = part > 0 ? '' : '0';
+      arc.style.strokeDasharray = part >= 1 ? '' : String(lengths[i]! + 1);
+      arc.style.strokeDashoffset = String((lengths[i]! + 1) * (1 - part));
+    });
+    sizes.forEach((size, i) => { size.style.opacity = state.t >= i + 1 ? '' : '0'; });
+    if (!marker) return;
+    const i = Math.min(arcs.length - 1, Math.floor(state.t));
+    // Landed for good, it sits on the line at the number reached.
+    const at = state.t >= arcs.length
+      ? { x: Number(marker.dataset.x), y: Number(marker.dataset.y) }
+      : arcs[i]!.getPointAtLength(lengths[i]! * smooth(state.t - i));
+    marker.setAttribute('cx', String(at.x));
+    marker.setAttribute('cy', String(at.y));
+  };
+  show();
+  return timeline.to(state, { t: arcs.length, duration: Math.max(0.9, Math.min(5, arcs.length * 0.6)), ease: 'none', onUpdate: show, onComplete: show });
+}
+
+/** Neighbouring objects fall into place one after another, each bouncing as it lands. */
+function drop(nodes: Element[]): gsap.core.Timeline {
+  const timeline = gsap.timeline();
+  const gap = Math.min(0.4, 2.8 / nodes.length);
+  nodes.forEach((node, i) => {
+    timeline.from(node, { y: -34, duration: 0.55, ease: 'bounce.out' }, i * gap);
+    timeline.from(node, { opacity: 0, duration: 0.14, ease: 'none' }, i * gap);
+    // Its number is given once it has landed: the running count.
+    const count = node.querySelectorAll('[data-after]');
+    if (count.length) timeline.from(count, { opacity: 0, duration: 0.15 }, i * gap + 0.38);
+  });
+  return timeline;
+}
+
+/** Slices, bars and blocks filling from their own starting edge, one after another. */
+function fill(nodes: Element[]): gsap.core.Timeline {
+  const timeline = gsap.timeline();
+  const gap = Math.min(0.4, 2.4 / nodes.length);
+  nodes.forEach((node, i) => {
+    const data = (node as HTMLElement).dataset;
+    const from = data.axis === 'x' ? { scaleX: 0 } : data.axis === 'y' ? { scaleY: 0 } : { scale: 0 };
+    timeline.from(node, { ...from, opacity: 0, svgOrigin: data.origin, duration: 0.45, ease: 'power2.out' }, i * gap);
+  });
+  return timeline;
 }
 
 /**
@@ -43,15 +107,24 @@ function draw(timeline: gsap.core.Timeline, element: SVGGeometryElement) {
  */
 function animateNodes(nodes: Element[]): gsap.core.Timeline {
   const timeline = gsap.timeline();
-  let pops: Element[] = [];
+  // Neighbours of the same motion are one run, spaced so they can be counted.
+  let run: Element[] = [];
+  let runKind = '';
   const flush = () => {
-    if (!pops.length) return;
-    timeline.from(pops, { scale: 0, opacity: 0, transformOrigin: '50% 50%', duration: 0.35, ease: 'back.out(2)', stagger: Math.min(0.45, 3 / pops.length) });
-    pops = [];
+    if (!run.length) return;
+    if (runKind === 'drop') timeline.add(drop(run));
+    else if (runKind === 'fill') timeline.add(fill(run));
+    else timeline.from(run, { scale: 0, opacity: 0, transformOrigin: '50% 50%', duration: 0.4, ease: 'back.out(1.7)', stagger: Math.min(0.45, 3 / run.length) });
+    run = [];
   };
   for (const node of nodes) {
     const kind = (node as HTMLElement).dataset.anim;
-    if (kind === 'pop') { pops.push(node); continue; }
+    if (kind === 'pop' || kind === 'drop' || kind === 'fill') {
+      if (kind !== runKind) flush();
+      runKind = kind;
+      run.push(node);
+      continue;
+    }
     flush();
     const data = (node as HTMLElement).dataset;
     if (kind === 'draw' || kind === 'trace') draw(timeline, node as SVGGeometryElement);
@@ -63,8 +136,15 @@ function animateNodes(nodes: Element[]): gsap.core.Timeline {
     else if (kind === 'glide') timeline.from(node, { x: Number(data.dx), y: Number(data.dy), duration: 0.9, ease: 'power2.inOut' }, timeline.duration() > 0.5 ? '-=0.6' : undefined);
     else if (kind === 'grow') timeline.from(node, { scale: 0, svgOrigin: data.origin, duration: 0.8, ease: 'power2.out' }, '-=0.1');
     else if (kind === 'turn') timeline.from(node, { rotation: Number(data.turn), opacity: 0, svgOrigin: data.origin, duration: 1, ease: 'power1.inOut' }, '-=0.1');
-    else if (kind === 'fade') timeline.from(node, { opacity: 0, duration: 0.3 }, '-=0.1');
-    else if (kind === 'write') timeline.fromTo(node, { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.8, ease: 'power1.inOut' });
+    else if (kind === 'fade') timeline.from(node, { opacity: 0, duration: 0.35, ease: 'sine.out' }, '-=0.1');
+    else if (kind === 'write') timeline.fromTo(node, { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.8, ease: 'power2.inOut' });
+    else if (kind === 'hops') hop(timeline, node);
+    // A chalk circle drawn round something.
+    else if (kind === 'ring') timeline.fromTo(node, { '--sweep': '0deg' }, { '--sweep': '360deg', duration: 0.8, ease: 'sine.inOut' });
+    // Something that is leaving: seen where it was until its turn, then it flies away. Designed unseen.
+    else if (kind === 'out') timeline.fromTo(node, { x: 0, y: 0, opacity: 1 }, { x: Number(data.dx), y: Number(data.dy), opacity: 0, duration: 0.7, ease: 'power2.in' });
+    // A brief wash of light on the column being worked. Designed unseen.
+    else if (kind === 'flash') timeline.fromTo(node, { opacity: 0 }, { opacity: 0.22, duration: 0.25, yoyo: true, repeat: 1, ease: 'sine.inOut' });
   }
   flush();
   const limit = nodes.some((n) => (n as HTMLElement).dataset.anim === 'trace') ? MAX_TRACE_SECONDS : MAX_SECONDS;
@@ -81,7 +161,7 @@ function buildTimeline(root: Element, step: number): gsap.core.Timeline {
     const own = [born, ...born.querySelectorAll('[data-anim]')].filter((n) => n.matches('[data-anim]') && n.closest('[data-born]') === born);
     const at = born.dataset.at === undefined ? null : Number(born.dataset.at) * spoken;
     if (born.dataset.element !== undefined || born.dataset.card !== undefined) {
-      timeline.fromTo(born, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.25 });
+      timeline.fromTo(born, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' });
       timeline.add(animateNodes(own));
     } else {
       timeline.add(animateNodes(own), at === null ? undefined : Math.max(timeline.duration(), at));

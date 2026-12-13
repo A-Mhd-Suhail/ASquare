@@ -41,12 +41,12 @@ function Area() {
         {TABS.map(([id, label]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="tab-panel" onClick={() => setTab(id)}>{label}</button>)}
       </div>
       <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'children' && <Children onView={(id) => { setStudent(id); setTab('report'); }} onPermissions={() => setTab('privacy')} />}
+        {tab === 'children' && <Children onView={(id) => { setStudent(id); setTab('report'); }} onPermissions={(id) => { setStudent(id); setTab('privacy'); }} />}
         {tab === 'report' && <StudentReport chosen={student} onChoose={setStudent} />}
         {tab === 'privacy' && (
           <div className="space-y-6">
             {status && status.ai.requested === 'groq' && !status.ai.configured && <GroqSteps status={status} refresh={refresh} />}
-            <Consent />
+            <Consent chosen={student} onChoose={setStudent} back={params.has('back')} />
           </div>
         )}
         {tab === 'usage' && server(() => <Usage status={status!} refreshStatus={refresh} />)}

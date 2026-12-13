@@ -1,3 +1,4 @@
+import type { BoardId } from '../grades';
 import type { GradeId } from '../grades';
 import type { SubjectId } from '../curriculum/types';
 import type { Snapshot } from '../classroom/types';
@@ -9,7 +10,7 @@ export interface Profile {
   nickname: string;
   grade: GradeId;
   language: LanguageId;
-  curriculum: 'cbse-ncert';
+  curriculum: BoardId;
   subjects: SubjectId[];
   avatar: string;
   /** A parent or guardian allowed the microphone for this child. */

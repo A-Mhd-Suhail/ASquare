@@ -4,7 +4,7 @@
  * names are the syllabus's English ones.
  */
 import { CURRICULUM, type Topic } from '../curriculum';
-import type { GradeId } from '../grades';
+import { isUpperSchool, type GradeId } from '../grades';
 import type { LanguageId } from '../languages';
 import type { Paper, Question } from './types';
 
@@ -97,7 +97,8 @@ const mathsTopics = (grade: GradeId) => CURRICULUM[grade].subjects.filter((s) =>
 export function builtinMathsPaper(grade: GradeId, language: LanguageId, options: { count?: number; random?: Random; topicIds?: string[]; id?: string } = {}): Paper {
   const random = options.random ?? Math.random;
   const lang: Lang = language === 'ta' || language === 'te' ? language : 'en';
-  const usable = mathsTopics(grade).filter((t) => !options.topicIds || options.topicIds.includes(t.id)).flatMap((topic) => {
+  // These are primary sums. Class 6 and above get no paper from here: theirs is written by the AI teacher.
+  const usable = (isUpperSchool(grade) ? [] : mathsTopics(grade)).filter((t) => !options.topicIds || options.topicIds.includes(t.id)).flatMap((topic) => {
     const make = maker(topic, grade);
     return make ? [{ topic, make }] : [];
   });
@@ -114,4 +115,10 @@ export function builtinMathsPaper(grade: GradeId, language: LanguageId, options:
     questions.push({ id: `q${questions.length + 1}`, topic: topic.title, topicId: topic.id, ...made });
   }
   return { id: options.id ?? crypto.randomUUID(), title: TITLE[lang], subject: 'maths', grade, language: lang, source: 'builtin', questions };
+}
+
+/** A sum to solve on paper for Class 6 and above, where the order of operations matters. Checked exactly on this device. */
+export function practiceSum(random: Random = Math.random): string {
+  const a = between(random, 12, 90); const b = between(random, 3, 12); const c = between(random, 3, 12); const d = between(random, 2, 11);
+  return `${a} + ${b} × ${c} - ${d}`;
 }

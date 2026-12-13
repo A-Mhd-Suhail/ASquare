@@ -1,5 +1,7 @@
 import type { GradeId } from '../grades';
 import type { SubjectId } from './types';
+import { MIDDLE_DATA } from './data-middle';
+import { SENIOR_DATA } from './data-senior';
 
 /**
  * Compact curriculum definition. Each topic line is
@@ -9,11 +11,13 @@ import type { SubjectId } from './types';
 export type ChapterSpec = [subject: SubjectId, chapter: string, topics: string[]];
 
 export const CURRICULUM_DATA: Record<GradeId, ChapterSpec[]> = {
+  ...MIDDLE_DATA,
+  ...SENIOR_DATA,
   prek: [
     ['literacy', 'Meet the letters', [
-      'Letters A, B, C | Teach me A, B, C | recognise A, B and C; hear their first sounds',
-      'Letters D, E, F | Teach me D, E, F | recognise D, E and F; hear their first sounds',
-      'Letters G, H, I | Teach me G, H, I | recognise G, H and I; hear their first sounds',
+      'Letters A, B, C | Teach me A, B, C | recognise A, B and C; hear the sound each letter makes',
+      'Letters D, E, F | Teach me D, E, F | recognise D, E and F; hear the sound each letter makes',
+      'Letters G, H, I | Teach me G, H, I | recognise G, H and I; hear the sound each letter makes',
       'Pictures and words | Teach me to name things around my house | name familiar objects from pictures',
     ]],
     ['maths', 'First numbers', [
@@ -136,7 +140,7 @@ export const CURRICULUM_DATA: Record<GradeId, ChapterSpec[]> = {
       'Fractions | Teach me fractions | name halves and quarters',
       'Shapes | Teach me shapes | count sides and corners',
       'Length, weight, capacity | Teach me measurement units | choose sensible units',
-      'Pictographs | Teach me how to read a bar chart | read simple data',
+      'Pictographs | Teach me how to read a pictograph | read simple data shown with pictures; use the key that says how many one picture stands for',
     ]],
     ['evs', 'Our wondrous world', [
       'Living and non-living | Teach me living and non-living things | use features of life to classify',
@@ -194,7 +198,7 @@ export const CURRICULUM_DATA: Record<GradeId, ChapterSpec[]> = {
       'Digestion | Teach me the journey of food through the body | order the digestive organs',
       'Water cycle and conservation | Teach me the water cycle | connect the cycle to saving water',
       'Force and simple machines | Teach me simple machines | give examples of levers, pulleys and ramps',
-      'Earth, Sun and Moon | Teach me day, night and the phases of the moon | explain with positions',
+      'Earth, Sun and Moon | Teach me day, night and the phases of the Moon | explain them using the positions of the Sun, Earth and Moon',
       'Mixtures and separation | Teach me how to separate mixtures with a safe experiment | choose a separation method',
     ]],
   ],

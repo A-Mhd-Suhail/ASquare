@@ -27,7 +27,7 @@ function PermissionLine({ child, onOpen }: { child: Profile; onOpen(): void }) {
   );
 }
 
-export function Children({ onView, onPermissions }: { onView(id: string): void; onPermissions(): void }) {
+export function Children({ onView, onPermissions }: { onView(id: string): void; onPermissions(id: string): void }) {
   const { profiles, save, remove, store } = useLearner();
   const [pending, setPending] = useState<Pending>(null);
   const [problem, setProblem] = useState('');
@@ -62,7 +62,7 @@ export function Children({ onView, onPermissions }: { onView(id: string): void; 
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={p.voiceInput} onChange={(e) => void guard(() => save({ ...p, voiceInput: e.target.checked }))} /> Voice</label>
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={Boolean(p.camera)} onChange={(e) => void guard(() => save({ ...p, camera: e.target.checked }))} /> Camera</label>
             </div>
-            <PermissionLine child={p} onOpen={onPermissions} />
+            <PermissionLine child={p} onOpen={() => onPermissions(p.id)} />
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn btn-primary" onClick={() => onView(p.id)}>View student</button>
               <Link href={`/onboarding?edit=${p.id}`} className="btn btn-quiet">Edit</Link>

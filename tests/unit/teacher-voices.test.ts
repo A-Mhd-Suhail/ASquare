@@ -71,9 +71,9 @@ afterEach(() => vi.unstubAllGlobals());
 describe('what is actually spoken', () => {
   const say = (teacherVoice?: 'female_a' | 'female_b' | 'male_a') => { spoken = []; browserNarrator(1, () => undefined, { language: 'en', teacherVoice }).speak('Hello there.'); return spoken[0]; };
   it('uses the chosen voice, tone and pace for every sentence', () => {
-    expect([(say('female_a').voice as SpeechSynthesisVoice).name, say('female_a').pitch, say('female_a').rate]).toEqual(['Isha', 1.05, 0.95]);
+    expect([(say('female_a').voice as SpeechSynthesisVoice).name, say('female_a').pitch, say('female_a').rate]).toEqual(['Isha', 1.05, 1]);
     expect([(say('female_b').voice as SpeechSynthesisVoice).name, say('female_b').pitch, say('female_b').rate]).toEqual(['Veena', 1.25, 1.08]);
-    expect([(say('male_a').voice as SpeechSynthesisVoice).name, say('male_a').pitch, say('male_a').rate]).toEqual(['Rishi', 0.8, 0.95]);
+    expect([(say('male_a').voice as SpeechSynthesisVoice).name, say('male_a').pitch, say('male_a').rate]).toEqual(['Rishi', 0.8, 1]);
   });
   it('is unchanged when no choice has been made', () => {
     const utterance = say(undefined);

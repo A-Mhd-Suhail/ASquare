@@ -1,6 +1,8 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
+import { asClass, GRADES } from '@/lib/grades';
 import { useLearner } from '@/lib/client/learner';
 import { readSettings, writeSettings } from '@/lib/client/settings';
 import { authHeaders } from '@/lib/client/supabase';
@@ -11,7 +13,8 @@ import { itemState, overallState } from '@/lib/client/permission-view';
 import { ItemBadge, OverallBadge } from './PermissionBadge';
 
 /** What may leave this site for one child, and the parent's yes or no. */
-function Permission({ child }: { child: Profile }) {
+function Permission({ child, back }: { child: Profile; back: boolean }) {
+  const router = useRouter();
   const { notice, failed, reason, load } = useNotice(child.id);
   // The ticks the parent is editing. Null means "show exactly what is saved".
   const [edits, setEdits] = useState<string[] | null>(null);
@@ -78,7 +81,7 @@ function Permission({ child }: { child: Profile }) {
             <fieldset className="space-y-2" disabled={saving}>
               <legend className="font-bold">Choose what may be sent</legend>
               <div className="text-right">
-                <button type="button" className="link text-sm" onClick={() => { setDone(''); setProblem(''); setEdits(draft.length === notice.items.length ? [] : notice.items.map((i) => i.purpose)); }}>{draft.length === notice.items.length ? 'Clear all' : 'Tick all'}</button>
+                <button type="button" className="btn btn-quiet !min-h-9 text-sm" onClick={() => { setDone(''); setProblem(''); setEdits(draft.length === notice.items.length ? [] : notice.items.map((i) => i.purpose)); }}>{draft.length === notice.items.length ? 'Clear all' : 'Tick all'}</button>
               </div>
               {notice.items.map((item) => (
                 <div key={item.purpose} className="rounded-xl bg-paper p-3">
@@ -118,6 +121,7 @@ function Permission({ child }: { child: Profile }) {
           {!saving && !problem && !done && notice.canGrant && (!draft.length || !adult || (notice.codeRequired && !code)) && <p className="text-sm text-soft">To continue: {[!draft.length && 'tick at least one item', !adult && 'confirm you are 18 or older', notice.codeRequired && !code && 'enter the family access code'].filter(Boolean).join(', ')}.</p>}
           {problem && <p role="alert" className="font-bold text-danger">Not saved. {problem}</p>}
           {done && <p role="status" className="font-bold">{done}</p>}
+          {back && notice.granted.length > 0 && <button type="button" className="btn btn-sun" onClick={() => router.back()}>Go back to the lesson</button>}
         </>
       )}
     </section>
@@ -126,15 +130,16 @@ function Permission({ child }: { child: Profile }) {
 
 const never = () => () => undefined;
 
-export function Consent() {
-  const { profiles, refresh } = useLearner();
+export function Consent({ chosen, onChoose, back }: { chosen: string | null; onChoose(id: string): void; back: boolean }) {
+  const { profiles, profile, refresh } = useLearner();
   const mounted = useSyncExternalStore(never, () => true, () => false);
   const [days, setDays] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
   if (!mounted) return null;
-  const reports = readReports();
+  // One child at a time: another child's ticks and reports are never on screen with them.
+  const child = profiles.find((p) => p.id === chosen) ?? profile;
+  const reports = readReports().filter((r) => r.profileId === child?.id);
   const history = days ?? readSettings().historyDays;
-  const name = (id: string) => profiles.find((p) => p.id === id)?.nickname ?? 'A learner';
   return (
     <div className="space-y-6" data-version={version}>
       <section className="panel space-y-2">
@@ -143,7 +148,12 @@ export function Consent() {
         <p className="text-sm text-soft">This records your statement. It does not check your identity or age, so it is not the “verifiable parental consent” that Indian data protection rules will require from May 2027.</p>
       </section>
       {profiles.length === 0 && <p className="panel">Add a learner first, under Children.</p>}
-      {profiles.map((p) => <Permission key={p.id} child={p} />)}
+      {profiles.length > 1 && (
+        <div role="group" aria-label="Child" className="flex flex-wrap gap-2">
+          {profiles.map((p) => <button key={p.id} type="button" aria-pressed={p.id === child?.id} className="btn btn-quiet aria-pressed:!bg-marigold-soft" onClick={() => onChoose(p.id)}><span aria-hidden="true">{p.avatar} </span>{p.nickname}, {GRADES[asClass(p.grade)].label}</button>)}
+        </div>
+      )}
+      {child && <Permission key={child.id} child={child} back={back} />}
 
       <section className="panel space-y-3">
         <h2 className="text-xl font-bold">How long lessons are kept</h2>
@@ -165,13 +175,13 @@ export function Consent() {
 
       <section className="panel space-y-3" data-testid="reports">
         <h2 className="text-xl font-bold">Reported answers</h2>
-        {reports.length === 0 ? <p className="text-soft">Nothing has been reported on this device.</p> : (
+        {reports.length === 0 ? <p className="text-soft">Nothing has been reported for this child on this device.</p> : (
           <>
             <p>Read these with your child. Tell the person running this site about anything wrong or worrying.</p>
             <ul className="space-y-3">
               {reports.map((r) => (
                 <li key={r.id} className="rounded-xl bg-paper p-3">
-                  <p className="font-bold">{name(r.profileId)}: {r.title}</p>
+                  <p className="font-bold">{child?.nickname}: {r.title}</p>
                   <p className="text-sm text-soft">{new Date(r.at).toLocaleString('en-IN')}. Asked: {r.question}</p>
                   <p className="mt-1">{r.answer}</p>
                   <button type="button" className="link mt-1 text-sm" onClick={() => { removeReport(r.id); setVersion(version + 1); }}>Remove</button>

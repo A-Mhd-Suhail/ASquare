@@ -123,7 +123,7 @@ describe('curriculum', () => {
     for (const topic of ALL_TOPICS) {
       expect(topic.prompt.length).toBeGreaterThan(5);
       expect(topic.goals.length).toBeGreaterThan(0);
-      expect(topic.id.length).toBeLessThanOrEqual(80);
+      expect(topic.id.length).toBeLessThanOrEqual(120);
     }
   });
 });

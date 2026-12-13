@@ -81,7 +81,7 @@ export function TestRunner({ paper, profile, store, retryOf, draft, onDone, onLe
     setPhase('finishing');
     setProblem('');
     try {
-      finalRef.current ??= await markPending(paper, profile.id, answersRef.current);
+      finalRef.current ??= await markPending(paper, profile.id, answersRef.current, profile.curriculum);
       startedAt.current ||= new Date().toISOString();
       const attempt = scoreAttempt(paper, finalRef.current, { id: attemptId, at: startedAt.current, retryOf });
       await store.saveRecord(profile.id, 'test', attempt);
@@ -115,7 +115,7 @@ export function TestRunner({ paper, profile, store, retryOf, draft, onDone, onLe
     if (phaseRef.current !== 'answering' || !selected.trim()) return;
     const q = paper.questions[indexRef.current];
     // Free text the app cannot judge waits to be marked together at the end.
-    record(markLocally(q, selected) ?? { questionId: q.id, given: selected, verdict: 'unmarked' });
+    record(markLocally(q, selected, paper.grade) ?? { questionId: q.id, given: selected, verdict: 'unmarked' });
   }
 
   function skip() {

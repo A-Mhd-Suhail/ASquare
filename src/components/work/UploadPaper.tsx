@@ -1,5 +1,6 @@
 'use client';
 
+import { PermissionLink } from '@/components/ui/PermissionLink';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
@@ -125,8 +126,15 @@ export function UploadPaper({ profile }: { profile: Profile }) {
     form.append('image', page.useOriginal ? page.original : page.processed ?? page.original, 'page.jpg');
     form.append('studentRef', profile.id);
     if (useAI) form.append('ai', '1');
-    const response = await fetch('/api/work', { method: 'POST', body: form, headers: await authHeaders() });
-    const body = (await response.json().catch(() => null)) as unknown;
+    let response = await fetch('/api/work', { method: 'POST', body: form, headers: await authHeaders() });
+    let body = (await response.json().catch(() => null)) as unknown;
+    // This server has no reader of its own (not a Mac): use the AI reader, if it is switched on. The parent's permission is still checked there.
+    if (!response.ok && !useAI && status?.vision && (body as { code?: string } | null)?.code === 'reader_unavailable') {
+      setUseAI(true);
+      form.append('ai', '1');
+      response = await fetch('/api/work', { method: 'POST', body: form, headers: await authHeaders() });
+      body = (await response.json().catch(() => null)) as unknown;
+    }
     if (!response.ok) throw new Error((body as { error?: string } | null)?.error ?? 'The page could not be read.');
     const parsed = ReadLines.parse(body);
     return { lines: parsed.lines.map((l) => ({ text: l.text, confidence: l.confidence, box: l.box })), reader: parsed.reader ?? 'device' };
@@ -189,7 +197,10 @@ export function UploadPaper({ profile }: { profile: Profile }) {
     setThread((t) => [...t, { from: 'me', text: q }]);
     let reply = '';
     try {
-      const body = DoubtBody.parse({ grade: profile.grade, language: profile.language, studentRef: profile.id, sessionRef: `work-${profile.id}`.slice(0, 64), question: q, mistake: { recognizedText: mistake.recognizedText, category: mistake.category, explanation: mistake.explanation, correctMethod: mistake.correctMethod, concept: mistake.concept } });
+      const body = DoubtBody.parse({ grade: profile.grade, board: profile.curriculum, language: profile.language, studentRef: profile.id, sessionRef: `work-${profile.id}`.slice(0, 64), question: q,
+        // What was already asked and answered, so that "why" or "that one" has something to point at.
+        history: thread.flatMap((m, i) => (m.from === 'me' && thread[i + 1]?.from === 'teacher' ? [{ question: m.text.slice(0, 300), answer: thread[i + 1].text.slice(0, 1500) }] : [])).slice(-8),
+        mistake: { recognizedText: mistake.recognizedText, category: mistake.category, explanation: mistake.explanation, correctMethod: mistake.correctMethod, concept: mistake.concept } });
       const response = await fetch('/api/work/doubt', { method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders()) }, body: JSON.stringify(body) });
       const data = (await response.json().catch(() => null)) as { reply?: string; error?: string } | null;
       reply = response.ok && data?.reply ? data.reply : '';
@@ -275,7 +286,7 @@ export function UploadPaper({ profile }: { profile: Profile }) {
             <button type="button" className="btn btn-primary btn-big" data-testid="check-paper" disabled={!canCheck} onClick={() => void check()}>{phase === 'reading' ? `Reading page ${Math.min(progress + 1, pages.length)} of ${pages.length}…` : 'Check my paper'}</button>
             {blocked && <p className="text-soft">Take the blurry or dark pictures again, or choose to use them anyway.</p>}
           </div>
-          {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}</p>}
+          {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}{problem.includes('permission') && <> <PermissionLink student={profile.id} /></>}</p>}
         </section>
       )}
 

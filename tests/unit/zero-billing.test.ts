@@ -151,7 +151,8 @@ describe('no hidden background work, scenario 12', () => {
     for (const file of server) expect(readFileSync(file, 'utf8'), file).not.toMatch(/setInterval\(|node-cron|\bcron\b/);
   });
   it('has no scheduled jobs configured for the host', () => {
-    expect(() => readFileSync('vercel.json', 'utf8')).toThrow();
+    // The only host setting is where the server runs (beside the database). Nothing is scheduled.
+    expect(Object.keys(JSON.parse(readFileSync('vercel.json', 'utf8')))).toEqual(['regions']);
   });
 });
 

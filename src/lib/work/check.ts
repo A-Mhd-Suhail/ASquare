@@ -73,6 +73,7 @@ export function valueOf(source: string): string | null {
   let at = 0;
   const factor = (): Fraction => {
     const token = tokens[at++];
+    if (token === '-') { const [n, d] = factor(); return make(-n, d); }
     if (token === '(') { const inner = expression(); if (tokens[at++] !== ')') throw new Error('open bracket'); return inner; }
     if (!token || !/^\d/.test(token)) throw new Error('number expected');
     if (token.includes('/')) { const [n, d] = token.split('/').map(Number); if (!d) throw new Error('zero'); return make(n, d); }
@@ -108,6 +109,24 @@ export function valueOf(source: string): string | null {
   }
 }
 
+const PLAIN = /^-?\d+(?:\.\d+)?$/;
+
+/**
+ * A link of a statement that does not hold, but may still be right work: a decimal rounded off, or a
+ * chain written on one line ("2 + 3 = 5 + 4 = 9") where each step carries the last result forward.
+ */
+function benefitOfDoubt(left: string, right: string): boolean {
+  const before = valueOf(left);
+  if (before === null) return false;
+  const places = /^-?\d+\.(\d+)$/.exec(right.trim())?.[1].length;
+  if (places) {
+    const [n, d = 1] = before.split('/').map(Number);
+    if (Number((n / d).toFixed(places)) === Number(right)) return true;
+  }
+  const carried = /^\s*(-?\d+(?:\.\d+)?)\s*([+×÷]|-\s)/.exec(right);
+  return OPERATION.test(left) && carried !== null && checkStatement(`${carried[1]} = ${before}`) === 'true';
+}
+
 export function checkWork(seen: SeenLine[], options: { question?: string; language?: LanguageId } = {}): WorkResult {
   const say = SAY[options.language === 'ta' || options.language === 'te' ? options.language : 'en'];
   const lines: CheckedLine[] = seen.map((line) => ({ ...line, verdict: 'noted' }));
@@ -126,12 +145,19 @@ export function checkWork(seen: SeenLine[], options: { question?: string; langua
       const parts = statement.split(' = ');
       const at = parts.findIndex((part, i) => i > 0 && checkStatement(`${parts[i - 1]} = ${part}`) === 'false');
       const [left, right] = [parts[at - 1], parts[at]];
+      if (at > 0 && benefitOfDoubt(left, right)) { line.verdict = 'unclear'; line.why = say.unclear; return; }
       const leftIsSum = left !== undefined && OPERATION.test(left);
       const sum = leftIsSum ? left : right;
       const value = sum ? valueOf(sum) : null;
       line.why = at > 0 && value !== null ? say.step(index + 1, sum, value, leftIsSum ? right : left) : say.compare(index + 1);
       if (at > 0 && value !== null) line.detail = { sum, right: value, wrote: leftIsSum ? right : left };
     }
+  };
+
+  /** Whether more working follows a column sum, as in long multiplication and long division. */
+  const goesOn = (index: number) => {
+    const next = lines.slice(index + 1).map((l) => tidyLine(l.text)).find((t) => t && !RULE.test(t));
+    return next !== undefined && /^([+×÷-]\s*)?\d+(?:\.\d+)?$/.test(next);
   };
 
   for (const [index, line] of lines.entries()) {
@@ -141,7 +167,13 @@ export function checkWork(seen: SeenLine[], options: { question?: string; langua
     if ((line.confidence < 0.5 && !line.confirmed) || !SUM.test(text)) { line.verdict = 'unclear'; line.why = say.unclear; above = ''; column = ''; continue; }
     const second = /^([+×÷-])\s*(\d+(?:\.\d+)?)$/.exec(text);
     if (second && NUMBER.test(above)) { column = `${above} ${second[1]} ${second[2]}`; above = column; continue; }
-    if (column && NUMBER.test(text)) { judge(index, `${column} = ${text}`); above = text; column = ''; continue; }
+    if (column && NUMBER.test(text)) {
+      judge(index, `${column} = ${text}`);
+      // "23 × 45" followed by 115 and 920 is a part of the working, not a wrong product.
+      if (line.verdict === 'wrong' && goesOn(index)) { line.verdict = 'noted'; delete line.why; delete line.detail; above = ''; } else above = text;
+      column = '';
+      continue;
+    }
     column = '';
     if (text.includes('=')) {
       if (text.startsWith('=')) {
@@ -154,6 +186,9 @@ export function checkWork(seen: SeenLine[], options: { question?: string; langua
         if (left.includes('=')) judge(index, left);
         above = left.split('=').at(-1)!.trim();
       } else {
+        const sides = text.split('=').map((side) => side.trim());
+        // "52 = 25" with no sum on either side is more likely a misread power or unit than a mistake.
+        if (sides.length === 2 && sides.every((side) => PLAIN.test(side)) && checkStatement(text) === 'false') { line.verdict = 'unclear'; line.why = say.unclear; above = ''; continue; }
         judge(index, text);
         above = text.split('=').at(-1)!.trim();
       }

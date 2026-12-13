@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'Nebula: AI Visual Teacher',
     short_name: 'Nebula',
-    description: 'An AI teacher on a living chalkboard, for Pre-KG to Class 5.',
+    description: 'An AI teacher on a living chalkboard, for Pre-KG to Class 12.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

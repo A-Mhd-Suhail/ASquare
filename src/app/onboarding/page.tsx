@@ -10,7 +10,7 @@ import { useLearner } from '@/lib/client/learner';
 import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { CHARACTER_IDS } from '@/lib/characters/registry';
 import { CURRICULUM, SUBJECT_TITLES, type SubjectId } from '@/lib/curriculum';
-import { CLASS_IDS, GRADES, type GradeId } from '@/lib/grades';
+import { asBoard, BOARD_IDS, BOARDS, CLASS_IDS, GRADES, type GradeId } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
 import type { Profile } from '@/lib/storage/types';
 
@@ -27,6 +27,7 @@ function Form({ existing }: { existing?: Profile }) {
   const [consent, setConsent] = useState(Boolean(existing));
   const [nickname, setNickname] = useState(existing?.nickname ?? '');
   const [grade, setGrade] = useState<GradeId | ''>(existing?.grade ?? '');
+  const [board, setBoard] = useState(() => asBoard(existing?.curriculum));
   const [excluded, setExcluded] = useState<SubjectId[]>(() => (existing ? CURRICULUM[existing.grade].subjects.map((s) => s.id).filter((id) => !existing.subjects.includes(id)) : []));
   const [avatar, setAvatar] = useState(existing?.avatar ?? AVATARS[0][0]);
   const [voice, setVoice] = useState(existing?.voiceInput ?? false);
@@ -51,7 +52,7 @@ function Form({ existing }: { existing?: Profile }) {
     setSaving(true);
     try {
       const profile: Profile = {
-        id: existing?.id ?? newId, nickname: nickname.trim().slice(0, 24), grade, language, curriculum: 'cbse-ncert',
+        id: existing?.id ?? newId, nickname: nickname.trim().slice(0, 24), grade, language, curriculum: board,
         subjects, avatar, voiceInput: voice, camera, createdAt: existing?.createdAt ?? new Date().toISOString(),
       };
       await save(profile);
@@ -140,7 +141,13 @@ function Form({ existing }: { existing?: Profile }) {
               </select>
               <p id="language-help" className="mt-1 text-soft">Used for speaking, listening and AI answers. Built-in lessons and the app’s screens are in English. Answers in other languages are not checked as carefully.</p>
             </dd>
-            <dt className="font-bold">Curriculum</dt><dd>CBSE and NCERT baseline. State boards are not covered yet.</dd>
+            <dt className="font-bold"><label htmlFor="board">Board</label></dt>
+            <dd>
+              <select id="board" className="field w-full max-w-full" value={board} onChange={(e) => setBoard(asBoard(e.target.value))}>
+                {BOARD_IDS.map((id) => <option key={id} value={id}>{BOARDS[id]}</option>)}
+              </select>
+              <p className="mt-1 text-soft">The teacher follows this board’s books. The topic list on screen is arranged on the NCERT pattern.</p>
+            </dd>
           </dl>
         </section>
 

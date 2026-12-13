@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-export type Grade = 'prek' | 'lkg' | 'ukg' | 'c1' | 'c2' | 'c3' | 'c4' | 'c5';
+export type Grade = import('../../src/lib/grades').GradeId;
 
 export interface Learner { id: string; nickname: string; grade: Grade; language?: string; teacher?: string | null }
 

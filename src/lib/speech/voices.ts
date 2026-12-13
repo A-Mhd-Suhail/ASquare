@@ -4,9 +4,9 @@
  * is really there, and what was actually found is always told to the student.
  */
 export const TEACHER_VOICES = [
-  { id: 'female_a', label: 'Female Voice A', gender: 'female', description: 'Friendly, warm, clear and gentle', rate: 0.95, pitch: 1.05 },
+  { id: 'female_a', label: 'Female Voice A', gender: 'female', description: 'Friendly, warm, clear and gentle', rate: 1, pitch: 1.05 },
   { id: 'female_b', label: 'Female Voice B', gender: 'female', description: 'Expressive, energetic and engaging', rate: 1.08, pitch: 1.25 },
-  { id: 'male_a', label: 'Male Voice A', gender: 'male', description: 'Calm, friendly and clear', rate: 0.95, pitch: 0.8 },
+  { id: 'male_a', label: 'Male Voice A', gender: 'male', description: 'Calm, friendly and clear', rate: 1, pitch: 0.8 },
 ] as const;
 export type TeacherVoice = (typeof TEACHER_VOICES)[number];
 export type TeacherVoiceId = TeacherVoice['id'];

@@ -37,18 +37,23 @@ async function handlePOST(request: Request) {
     if (!(await permission(request, studentRef)('written_work', vision.provider, vision.baseURL))) return json({ error: CONSENT_NEEDED.written_work, code: 'consent_required' }, 403);
   }
 
-  // Read on this computer first: it also finds the paper and where each line is.
-  let local: ReadResult | null = null;
+  // Read on this computer: it also finds the paper and where each line is. It runs beside the AI
+  // reader, not before it, so the student waits only for the slower of the two.
   let localProblem = '';
-  try {
-    local = await readDocument('image', bytes, config.dataDir);
-  } catch (error) {
+  const reading: Promise<ReadResult | null> = readDocument('image', bytes, config.dataDir).catch((error: unknown) => {
     if (!(error instanceof ReaderError)) throw error;
     localProblem = error.message;
-  }
-  const lines: SeenLine[] = local?.pages[0]?.lines?.map((l) => ({ text: l.text, confidence: l.confidence, box: l.box })) ?? [];
-  const paper = local?.paper ?? null;
+    return null;
+  });
+  // Waited for below; marked handled so that leaving early is not reported as a crash.
+  reading.catch(() => undefined);
+  const onThisComputer = async () => {
+    const local = await reading;
+    const lines: SeenLine[] = local?.pages[0]?.lines?.map((l) => ({ text: l.text, confidence: l.confidence, box: l.box })) ?? [];
+    return { local, lines, paper: local?.paper ?? null };
+  };
   if (!wantsAI || !vision) {
+    const { local, lines, paper } = await onThisComputer();
     if (!local) return json({ error: `${localProblem} You can type your steps instead.`, code: 'reader_unavailable' }, 503);
     return json({ lines, paper, reader: 'device' });
   }
@@ -67,12 +72,14 @@ async function handlePOST(request: Request) {
     });
     used = read;
     ok = true;
+    const { lines, paper } = await onThisComputer();
     // Places are known only from the local reader, and only trusted when the lines match up.
     const boxes = lines.length === read.lines.length ? lines.map((l) => l.box) : [];
     return json({ lines: read.lines.map((l, i) => ({ text: l.text, confidence: l.unclear ? 0.2 : 0.9, box: boxes[i] })), paper, reader: 'ai' });
   } catch (error) {
     if (!(error instanceof AIError)) throw error;
     console.error(`AI reader failed (${error.kind}): ${error.message}`);
+    const { local, lines, paper } = await onThisComputer();
     if (local) return json({ lines, paper, reader: 'device', note: 'The AI reader did not answer, so this was read on this computer.' });
     if (error.kind === 'rate_limited') return json({ error: 'The free reader has had enough for this minute. Wait a little, then press Check This Step.', code: 'rate_limited' }, 429);
     return json({ error: 'The picture could not be read. Please try again.', code: 'ai_unavailable' }, 502);

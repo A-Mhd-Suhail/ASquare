@@ -1,12 +1,13 @@
 'use client';
 
+import { PermissionLink } from '@/components/ui/PermissionLink';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { useLearner } from '@/lib/client/learner';
 import { useServerStatus } from '@/lib/client/status';
 import { authHeaders } from '@/lib/client/supabase';
-import { asClass } from '@/lib/grades';
+import { asClass, isUpperSchool } from '@/lib/grades';
 import { evaluateWithKey, evaluateWork } from '@/lib/handwriting/evaluate';
 import { AnalysisJobs } from '@/lib/handwriting/jobs';
 import { PHASE_WORDS } from '@/lib/handwriting/paper';
@@ -16,7 +17,7 @@ import { type RawLine } from '@/lib/handwriting/steps';
 import { useLiveTracking } from '@/lib/handwriting/useLiveTracking';
 import { SAY, langOf } from '@/lib/handwriting/teaching';
 import { usePhoneCamera } from '@/lib/phone-camera/useHostCamera';
-import { builtinMathsPaper } from '@/lib/tests/builtin';
+import { builtinMathsPaper, practiceSum } from '@/lib/tests/builtin';
 import type { Profile } from '@/lib/storage/types';
 import type { WorkRecord } from '@/lib/work/check';
 import { Camera } from './Camera';
@@ -27,8 +28,21 @@ import { QuestionBoard } from './QuestionBoard';
 import { TeacherPanel } from './TeacherPanel';
 import { useWorkTeacher } from './useWorkTeacher';
 
-/** The free AI reader allows about three pictures a minute, so it is not asked on every pause. */
-const AI_GAP_MS = 20_000;
+/**
+ * The free AI reader allows about four pictures a minute. They may be used close together while the
+ * student is writing; only when the minute's share is spent does the next one wait.
+ */
+const AI_GAP_MS = 5_000;
+const AI_PER_MINUTE = 4;
+/** A page that keeps reading the same is looked at less and less often. */
+const AI_SAME_MS = 20_000;
+function aiWait(sent: number[], same: number, now = Date.now()): number {
+  const last = sent.at(-1);
+  if (last === undefined) return 0;
+  const gap = same ? Math.min(AI_SAME_MS * 2 ** (same - 1), 60_000) : AI_GAP_MS;
+  const full = sent.length >= AI_PER_MINUTE ? sent[sent.length - AI_PER_MINUTE] + 60_000 : 0;
+  return Math.max(last + gap, full) - now;
+}
 const SUM = /^[\d\s+\-×÷/().]+= \?$/;
 const WORDS = { correct: 'Right', wrong: 'Check this', unreadable: 'Not clear', incomplete: 'Still writing', alternate: 'Right, another way', partial: 'So far', noted: 'Step' } as const;
 type Subject = 'maths' | 'other';
@@ -66,7 +80,8 @@ export function LiveTest({ profile }: { profile: Profile }) {
   const jobs = useRef<AnalysisJobs<Outcome> | null>(null);
   const forced = useRef(false);
   const aiReader = useRef(false);
-  const lastAI = useRef(0);
+  /** When the latest pictures went to the AI reader. */
+  const sentAI = useRef<number[]>([]);
   /** How many AI readings in a row have found the same words. */
   const sameRead = useRef({ text: '', times: 0 });
   const analyseRef = useRef<(force: boolean) => void>(() => undefined);
@@ -139,7 +154,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
     if (!force && !tracking.snapshot.steady) return;
     if (!force && settings.current.useAI) {
       // A noisy picture can look new when nothing was written; do not spend the free allowance on it.
-      const wait = lastAI.current + Math.min(AI_GAP_MS * 2 ** sameRead.current.times, 60_000) - Date.now();
+      const wait = aiWait(sentAI.current, sameRead.current.times);
       if (wait > 0) {
         if (again.current) clearTimeout(again.current);
         again.current = setTimeout(() => analyseRef.current(false), wait);
@@ -153,7 +168,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
       const form = new FormData();
       form.append('image', shot.blob, 'page.jpg');
       form.append('studentRef', profile.id);
-      if (settings.current.useAI) { form.append('ai', '1'); lastAI.current = Date.now(); }
+      if (settings.current.useAI) { form.append('ai', '1'); sentAI.current = [...sentAI.current, Date.now()].slice(-AI_PER_MINUTE); }
       const response = await fetch('/api/work', { method: 'POST', body: form, headers: await authHeaders() });
       const body = (await response.json().catch(() => null)) as unknown;
       if (!response.ok) {
@@ -203,6 +218,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
   }, [evaluation, confirmed, teacher.focus, teacher.language]);
 
   function newSum() {
+    if (isUpperSchool(asClass(profile.grade))) return changeQuestion(practiceSum());
     for (let i = 0; i < 20; i++) {
       const found = builtinMathsPaper(asClass(profile.grade), teacher.language).questions.find((q) => SUM.test(q.prompt));
       if (found) { changeQuestion(found.prompt.replace(/ = \?$/, '')); return; }
@@ -288,7 +304,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
             <button type="button" className="btn btn-sun" data-testid="check-step" disabled={!video || checking || snap.state === 'searching'} onClick={() => analyse(true)}>{checking ? 'Looking…' : 'Check This Step'}</button>
             {!typedMode && <button type="button" className="btn btn-quiet" onClick={startTyping}>Type my steps instead</button>}
           </div>
-          {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}</p>}
+          {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}{problem.includes('permission') && <> <PermissionLink student={profile.id} /></>}</p>}
           <TeacherPanel teacher={teacher} asking={asking} onAnswer={(text) => teacher.apply({ type: 'answer', said: text })} onSkip={() => teacher.apply({ type: 'skip' })}>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={teacher.sound} onChange={(e) => teacher.setSound(e.target.checked)} /> Teacher talks</label>

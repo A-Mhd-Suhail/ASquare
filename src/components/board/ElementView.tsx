@@ -2,7 +2,9 @@ import type { BoardElement } from '@/lib/scene/reduce';
 import type { Visual, VisualKind } from '@/lib/scene/schema';
 import { CHALK } from './chalk';
 import { ArrayGrid, Compare, Equation, Fraction, Letter, NumberCard, NumberLine, Objects, Pattern, Shape, Sharing, WordPicture, type VisualProps } from './visuals-basic';
+import { chalkText } from './latex';
 import { Stage } from './visuals-stage';
+import { GeometryFigure, Graph, Table, Working } from './visuals-upper';
 import { Animal, BarChart, Body, Clock, ColumnMath, Flow, IconRow, Money, Note, PlaceValue, Plant, Ruler, WaterCycle } from './visuals-world';
 
 /** The component registry: every visual the teacher can draw. */
@@ -12,11 +14,12 @@ export const REGISTRY: { [K in VisualKind]: (props: VisualProps<K>) => React.Rea
   compare: Compare, clock: Clock, money: Money, ruler: Ruler, place_value: PlaceValue, column_math: ColumnMath,
   bar_chart: BarChart, flow: Flow, plant: Plant, water_cycle: WaterCycle, body: Body, animal: Animal,
   icon_row: IconRow, note: Note, stage: Stage,
+  graph: Graph, geometry: GeometryFigure, working: Working, table: Table,
 };
 
-const WIDE: VisualKind[] = ['number_line', 'note', 'flow', 'stage'];
+const WIDE: VisualKind[] = ['number_line', 'note', 'flow', 'stage', 'working', 'table'];
 /** These show their own highlighted part; the others are ringed as a whole. */
-const HAS_PARTS: VisualKind[] = ['plant', 'water_cycle', 'body', 'flow', 'stage'];
+const HAS_PARTS: VisualKind[] = ['plant', 'water_cycle', 'body', 'flow', 'stage', 'graph', 'geometry', 'working', 'table'];
 const OWN_LABELS: VisualKind[] = ['fraction'];
 
 export function ElementView({ element, cursor, compact }: { element: BoardElement; cursor: number; compact?: boolean }) {
@@ -37,13 +40,17 @@ export function ElementView({ element, cursor, compact }: { element: BoardElemen
     >
       <div
         data-hl={highlighted ? element.highlight!.step : undefined}
-        className="flex max-w-full flex-col items-center rounded-3xl p-2"
-        style={ring ? { outline: `3px dashed ${CHALK.yellow}`, outlineOffset: 2 } : undefined}
+        className="relative flex max-w-full flex-col items-center rounded-3xl p-2"
       >
         <View v={element.visual} element={element} />
+        {ring && (
+          <span key={element.highlight!.step} data-born={element.highlight!.step} data-ghost className="board-circle-host" aria-hidden="true">
+            <span data-anim="ring" className="board-circle" />
+          </span>
+        )}
       </div>
       {!OWN_LABELS.includes(kind) && element.labels.map((label, i) => (
-        <div key={i} data-born={label.step}><div data-anim="write" className="text-lg" style={{ color: CHALK.yellow }}>{label.text}</div></div>
+        <div key={i} data-born={label.step}><div data-anim="write" className="text-lg" style={{ color: CHALK.yellow }}>{chalkText(label.text)}</div></div>
       ))}
     </div>
   );

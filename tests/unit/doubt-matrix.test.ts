@@ -39,8 +39,8 @@ describe('the typed doubts from the brief are understood', () => {
 });
 
 describe('all classes and subjects', () => {
-  it('covers every class from Pre-KG to Class 5 and every subject in the curriculum', () => {
-    expect(new Set(ALL_TOPICS.map((t) => t.grade)).size).toBe(8);
+  it('covers every class from Pre-KG to Class 12 and every subject in the curriculum', () => {
+    expect(new Set(ALL_TOPICS.map((t) => t.grade)).size).toBe(15);
     expect(ALL_TOPICS.length).toBeGreaterThanOrEqual(100);
   });
 
@@ -49,11 +49,11 @@ describe('all classes and subjects', () => {
       const request = TeachRequestSchema.parse({
         grade: topic.grade, mode: 'doubt', message: "I don't understand", studentRef: 'student-0001', sessionRef: 'session-0001', topicId: topic.id,
         lesson: { title: topic.title, request: topic.prompt.slice(0, 200), recentNarration: [`Today: ${topic.title}.`], currentNarration: 'Here is our first example.', board: `title: ${topic.title}` },
-        teaching: { intent: 'dont_understand', attempt: 1, tried: [{ name: topic.title, visuals: ['note'] }] },
+        teaching: { intent: 'dont_understand', attempt: 1, tried: [{ name: topic.title.slice(0, 60), visuals: ['note'] }] },
       });
       const prompt = buildUserPrompt(request, { subjects: [] } as never);
       expect(prompt, topic.id).toContain(topic.title);
-      expect(prompt, topic.id).toMatch(/Class: (Pre-KG|LKG|UKG|Class [1-5])/);
+      expect(prompt, topic.id).toMatch(/Class: (Pre-KG|LKG|UKG|Class (1[0-2]|[1-9]))\b/);
       expect(prompt, topic.id).toContain('point at the lesson above');
     }
   });
@@ -74,7 +74,7 @@ describe('every doubt ends in an answer or a clear message', () => {
     const request = TeachRequestSchema.parse({
       grade: topic.grade, mode: 'doubt', language, message, studentRef: 'student-0001', sessionRef: 'session-0001',
       lesson: { title: topic.title, request: topic.prompt.slice(0, 200), recentNarration: [`Today: ${topic.title}.`], currentNarration: 'Here is our first example.', board: `title: ${topic.title}` },
-      teaching: { intent: classifyIntent(message, true), attempt: 1, tried: [{ name: topic.title, visuals: ['note'] }] },
+      teaching: { intent: classifyIntent(message, true), attempt: 1, tried: [{ name: topic.title.slice(0, 60), visuals: ['note'] }] },
     });
     const events: TeachEvent[] = [];
     for await (const e of teach(request, { config, provider, ledger, replies: new ReplyCache(), signal: new AbortController().signal, authorise: async () => true, clientKey: `k-${Math.random()}` } as never)) events.push(e);

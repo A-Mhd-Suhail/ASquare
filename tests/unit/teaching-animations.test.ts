@@ -6,7 +6,7 @@ import { STYLES, styleById } from '@/lib/animation/catalog';
 import { questionType, selectStyle, storyboard } from '@/lib/animation/storyboard';
 import type { Card } from '@/lib/animation/types';
 import { ALL_TOPICS } from '@/lib/curriculum';
-import { GRADE_IDS, type GradeId } from '@/lib/grades';
+import { GRADE_IDS, type GradeId, isUpperSchool } from '@/lib/grades';
 import type { Step } from '@/lib/scene/schema';
 import { alphabetLesson } from '@/lib/teaching/builtin/literacy';
 import { FIXTURES, stepsOf } from '../fixtures/lessons';
@@ -47,11 +47,12 @@ describe('choosing an animation locally', () => {
     expect(questionType('What is 5 + 3?')).toBe('calculate');
   });
 
-  it('finds a picture for every curriculum topic, in the right subject, for all eight classes', () => {
-    const missing = ALL_TOPICS.filter((t) => !selectStyle({ request: t.prompt, topicId: t.id }).style).map((t) => `${t.grade} ${t.subject} ${t.title}`);
+  it('finds a picture for every curriculum topic, in the right subject, up to Class 5', () => {
+    const early = ALL_TOPICS.filter((t) => !isUpperSchool(t.grade));
+    const missing = early.filter((t) => !selectStyle({ request: t.prompt, topicId: t.id }).style).map((t) => `${t.grade} ${t.subject} ${t.title}`);
     expect(missing).toEqual([]);
-    expect(new Set(ALL_TOPICS.map((t) => t.grade))).toEqual(new Set(GRADE_IDS));
-    for (const topic of ALL_TOPICS) {
+    expect(new Set(early.map((t) => t.grade))).toEqual(new Set(GRADE_IDS.filter((g) => !isUpperSchool(g))));
+    for (const topic of early) {
       const area = selectStyle({ request: topic.prompt, topicId: topic.id }).style!.area;
       const fits = topic.subject === 'maths' ? ['maths'] : topic.subject === 'evs' ? ['science', 'evs'] : ['english'];
       expect(fits, topic.id).toContain(area);

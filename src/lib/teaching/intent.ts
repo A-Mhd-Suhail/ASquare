@@ -1,4 +1,4 @@
-import { isEarlyYears, type GradeId } from '../grades';
+import { isEarlyYears, isUpperSchool, type GradeId } from '../grades';
 import { wordsToDigits } from '../scene/math';
 import { SHAPES, type Focus } from '../scene/schema';
 import { alphabetLesson, ALPHABET, letterAgain } from './builtin/literacy';
@@ -49,7 +49,10 @@ export function isVagueDoubt(message: string): boolean {
 }
 
 /** What to ask a Tamil or Telugu child who says "I don't understand" when no lesson is open. Nothing is guessed. */
-export function localClarify(language: 'ta' | 'te', early: boolean): { question: string; options: string[] } {
+export function localClarify(language: 'ta' | 'te', early: boolean, upper = false): { question: string; options: string[] } {
+  if (upper) return language === 'ta'
+    ? { question: 'எந்தப் பாடத்தை விளக்க வேண்டும்?', options: ['எனக்கு இயற்கணிதம் கற்றுக்கொடு', 'எனக்கு ஒளிச்சேர்க்கையை விளக்கு', 'எனக்கு நியூட்டனின் விதிகளை விளக்கு'] }
+    : { question: 'ఏ పాఠం వివరించాలి?', options: ['నాకు బీజగణితం నేర్పించు', 'నాకు కిరణజన్య సంయోగక్రియ వివరించు', 'నాకు న్యూటన్ నియమాలు వివరించు'] };
   if (language === 'ta') return { question: 'எந்தப் பாடத்தை விளக்க வேண்டும்?', options: early ? ['எனக்கு A, B, C கற்றுக்கொடு', 'எனக்கு 1 முதல் 10 வரை கற்றுக்கொடு', 'எனக்கு வடிவங்கள் கற்றுக்கொடு'] : ['எனக்குக் கூட்டல் கற்றுக்கொடு', 'எனக்குப் பின்னங்கள் கற்றுக்கொடு', 'எனக்கு வடிவங்கள் கற்றுக்கொடு'] };
   return { question: 'ఏ పాఠం వివరించాలి?', options: early ? ['నాకు A, B, C నేర్పించు', 'నాకు 1 నుంచి 10 వరకు నేర్పించు', 'నాకు ఆకారాలు నేర్పించు'] : ['నాకు కూడిక నేర్పించు', 'నాకు భిన్నాలు నేర్పించు', 'నాకు ఆకారాలు నేర్పించు'] };
 }
@@ -161,7 +164,21 @@ function understandCounting(text: string, grade: GradeId): Intent | null {
   return { kind: 'builtin', topic: 'counting', lesson: countingLesson(from, to, { grade }) };
 }
 
+/** What Class 6 and above are offered when they have not said what to learn. */
+const UPPER_OPTIONS = ['Explain integers', 'How do I solve an equation?', 'How does photosynthesis work?'];
+
+/**
+ * Class 6 and above are always taught by the AI teacher. The built-in lessons, pictures of mangoes and
+ * column sums are for the early classes, and would answer a different question from the one asked.
+ */
+function understandUpper(message: string, mode: 'lesson' | 'doubt', focus?: Focus): Intent {
+  const bare = /^(teach( me)?|i want to learn|help( me)?|learn|teach me something|start( a)? lesson)[?!. ]*$/i.test(message.trim());
+  if (bare || (isVagueDoubt(message) && !focus && mode === 'lesson')) return { kind: 'clarify', question: 'What would you like to learn about?', options: UPPER_OPTIONS };
+  return { kind: 'open' };
+}
+
 export function understand({ message, grade, mode, focus }: UnderstandInput): Intent {
+  if (isUpperSchool(grade)) return understandUpper(message, mode, focus);
   const context = { grade };
 
   if (isVagueDoubt(message)) {
