@@ -20,12 +20,13 @@ async function booksOf(studentRef: string) {
 }
 
 export function Account() {
-  const { email, store, profiles, refresh } = useLearner();
+  const { email, store, profiles, refresh, remove } = useLearner();
   const supabase = supabaseBrowser();
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   async function authenticate(kind: 'in' | 'up') {
     if (!supabase) return;
@@ -67,6 +68,25 @@ export function Account() {
     setBusy(false);
   }
 
+  /** Learners go first, so their permissions and books are cleared; then the account itself. */
+  async function deleteAccount() {
+    if (!supabase || !store) return;
+    setBusy(true);
+    try {
+      for (const p of await store.listProfiles()) await remove(p.id);
+      const response = await fetch('/api/account', { method: 'DELETE', headers: await authHeaders() });
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      if (!response.ok) throw new Error(body?.error ?? 'The account could not be deleted.');
+      await supabase.auth.signOut({ scope: 'local' });
+      setConfirming(false);
+      setMessage('Your account and its learning data were deleted.');
+    } catch (error) {
+      console.error(error);
+      setMessage(error instanceof Error ? error.message : 'The account could not be deleted.');
+    }
+    setBusy(false);
+  }
+
   async function exportData() {
     if (!store) return;
     try { await download(); setMessage(''); }
@@ -101,6 +121,15 @@ export function Account() {
                 <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void upload()}>Copy this device’s learners to my account</button>
                 <button type="button" className="btn btn-quiet" onClick={() => void supabase.auth.signOut()}>Sign out</button>
               </div>
+              {confirming ? (
+                <div role="alert" className="space-y-2">
+                  <p>Delete your account with every learner, lesson, test result and book? This cannot be undone.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void deleteAccount()}>Yes, delete my account</button>
+                    <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+                  </div>
+                </div>
+              ) : <button type="button" className="link" onClick={() => setConfirming(true)}>Delete my account</button>}
             </>
           ) : (
             <form className="max-w-md space-y-3" onSubmit={(e) => { e.preventDefault(); void authenticate('in'); }}>

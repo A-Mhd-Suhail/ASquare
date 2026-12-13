@@ -1,6 +1,7 @@
 'use client';
 
-import { forwardRef, useRef } from 'react';
+import { forwardRef, useRef, useState } from 'react';
+import { sendReport } from '@/lib/client/report';
 import { rightAnswer, type Answer, type Question } from '@/lib/tests/types';
 import { shownAs } from './testFlow';
 import { Icon } from '@/components/ui/Icon';
@@ -29,6 +30,13 @@ export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuest
   const checked = Boolean(answer);
   const shown = answer ? shownAs(answer) : undefined;
   const right = rightAnswer(q);
+
+  // Keyed by question, so the next one starts unreported.
+  const [report, setReport] = useState<{ id: string; text: string } | null>(null);
+  async function flag() {
+    const sent = await sendReport({ title: `Test question: ${q.topic}`, question: q.prompt, answer: [...(q.choices ?? []), q.answer ?? '', q.explanation].filter(Boolean).join(' | ') || q.prompt });
+    setReport({ id: q.id, text: sent ? 'Reported to the Nebula team.' : 'The report could not be sent. Please try again.' });
+  }
 
   function onKey(event: React.KeyboardEvent) {
     const choices = q.choices ?? [];
@@ -100,6 +108,10 @@ export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuest
           <button type="button" className="btn btn-sun mt-1 !px-6" data-testid="continue" onClick={onContinue}>{last ? 'See my results' : 'Next question'}</button>
         </div>
       )}
+      <p className="text-right text-sm text-soft">
+        {report?.id === q.id ? <span role="status">{report.text} </span> : null}
+        {(report?.id !== q.id || report.text.startsWith('The report could not')) && <button type="button" className="link" data-testid="report-question" onClick={() => void flag()}>Report this question</button>}
+      </p>
     </div>
   );
 });

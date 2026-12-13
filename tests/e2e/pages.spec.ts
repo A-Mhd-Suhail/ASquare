@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ask, room, withLearners } from './helpers';
 
 /** Every page opens cleanly, fits a phone, and never sits on a loading message forever. */
-const ROUTES = ['/', '/about', '/books', '/classroom', '/curriculum', '/dashboard', '/onboarding', '/parent', '/privacy', '/progress', '/test', '/test/written'];
+const ROUTES = ['/', '/about', '/delete-account', '/books', '/classroom', '/curriculum', '/dashboard', '/onboarding', '/parent', '/privacy', '/progress', '/test', '/test/written'];
 
 for (const route of ROUTES) {
   test(`page ${route} opens without errors and fits a phone`, async ({ page }) => {
