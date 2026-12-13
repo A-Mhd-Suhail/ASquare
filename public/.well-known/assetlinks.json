@@ -1,10 +1,17 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.nightberriez.nebula",
-      "sha256_cert_fingerprints": ["E6:F7:27:8A:C0:18:BF:0C:A2:E8:4F:B4:19:0E:E5:D1:AF:71:5C:24:94:43:93:64:33:05:15:E4:66:EC:F0:12"]
+      "sha256_cert_fingerprints": [
+        "E6:F7:27:8A:C0:18:BF:0C:A2:E8:4F:B4:19:0E:E5:D1:AF:71:5C:24:94:43:93:64:33:05:15:E4:66:EC:F0:12",
+        "20:DF:1C:89:29:18:23:6B:DD:D0:FC:43:89:82:64:E4:75:EB:68:15:A8:F9:61:F7:5E:06:BC:32:F7:D5:0E:DE",
+        "BF:83:F1:2B:24:9B:EF:1D:02:A1:4D:48:74:82:FE:E6:B4:E0:8F:5A:0F:2F:FA:D7:6F:B6:9E:6A:3E:B2:77:D2",
+        "A1:59:7C:65:76:DF:E1:3F:BB:D6:85:85:E4:36:6D:A6:49:E1:76:65:0F:8D:C3:7B:82:87:94:2F:DA:22:07:14"
+      ]
     }
   }
 ]
