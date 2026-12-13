@@ -21,11 +21,12 @@ test('a new student chooses a teacher after their name, learns with them, change
   await page.addInitScript(speechDoubles);
 
   // 1–2. Open the app and enter the student's name.
+  await page.route('**/api/club', (route) => route.abort());
   await page.goto('/');
   await page.getByRole('link', { name: 'Start learning' }).first().click();
-  await page.getByRole('link', { name: 'Set up a learner' }).click();
+  await page.getByRole('link', { name: 'Create account' }).click();
   await page.getByText('I am this child’s parent or guardian').click();
-  await page.getByLabel('Child’s nickname').fill('Ravi');
+  await page.getByLabel('Username', { exact: true }).fill('Ravi');
   await page.getByText('Class 1', { exact: true }).click();
   await page.getByLabel('Student’s password', { exact: true }).fill('48213');
   await page.getByLabel('Student’s password again', { exact: true }).fill('48213');
@@ -94,7 +95,8 @@ test('a new student chooses a teacher after their name, learns with them, change
   expect(await theme(page)).toBe('momo');
 
   // 12–13. Settings: change to Astra.
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByTestId('profile-switcher').click();
+  await page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByTestId('my-teacher')).toContainText('Momo');
   await shot(page, '06-settings');
   await page.getByTestId('change-teacher').click();

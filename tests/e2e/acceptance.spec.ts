@@ -171,9 +171,7 @@ test('9. Two students stay completely separate, even in two tabs of one browser'
   await withLearners(second, [asha, ravi], { as: ravi.id });
 
   await first.goto('/dashboard');
-  await first.getByTestId('profile-switcher').selectOption(asha.id);
   await second.goto('/dashboard');
-  await second.getByTestId('profile-switcher').selectOption(ravi.id);
 
   const requests: { studentRef: string; grade: string; history: unknown[]; lesson?: unknown }[] = [];
   context.on('request', (r) => { if (r.url().endsWith('/api/teach')) requests.push(r.postDataJSON()); });

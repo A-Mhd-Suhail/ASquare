@@ -116,7 +116,8 @@ for (const [name, viewport] of [['a computer', { width: 1280, height: 800 }], ['
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'About Nebula' })).toBeVisible();
     expect(await fits()).toBe(true);
-    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Parent area' })).toBeInViewport();
+    await page.getByTestId('profile-switcher').click();
+    await expect(page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Parent area' })).toBeInViewport();
     for (const [link, path] of [['Start learning', '/dashboard'], ['See the lessons', '/curriculum'], ['Parent area', '/parent'], ['How information is handled', '/privacy']]) {
       await page.goto('/about');
       await page.getByRole('main').getByRole('link', { name: link }).click();

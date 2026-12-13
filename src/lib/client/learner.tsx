@@ -5,6 +5,7 @@ import { LocalStore } from '../storage/local';
 import { SupabaseStore } from '../storage/supabase';
 import type { LearnerStore, Profile } from '../storage/types';
 import { authHeaders, supabaseBrowser } from './supabase';
+import { campusSignOut } from './campus-account';
 import { readSettings } from './settings';
 import { asClass } from '../grades';
 import { asLanguage } from '../languages';
@@ -110,6 +111,7 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     setSignedIn(null);
+    void campusSignOut();
     try { sessionStorage.removeItem(SIGNED_IN); } catch { /* private mode */ }
   }, []);
 

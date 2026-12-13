@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { LearnerPage } from '@/components/ui/SiteHeader';
+import { useLearningData } from '@/lib/client/useLearningData';
 import { COURSES, courseById, courseQuestion, type Course, type CourseId, type CourseKind } from '@/lib/courses';
 
 const SECTIONS: { kind: CourseKind; title: string; blurb: string }[] = [
@@ -14,7 +15,10 @@ const lesson = (course: Course, question: string) => `/classroom?course=${course
 function Courses() {
   const [open, setOpen] = useState<CourseId | null>(null);
   const course = courseById(open);
+  const { sessions } = useLearningData();
   if (course) {
+    const finished = new Set(sessions.filter((s) => s.status === 'completed').map((s) => s.request));
+    const done = course.topics.filter((t) => finished.has(courseQuestion(course, t))).length;
     return (
       <div className="space-y-5">
         <button type="button" className="btn btn-quiet" onClick={() => setOpen(null)}>All courses</button>
@@ -23,19 +27,23 @@ function Courses() {
           <div className="min-w-0"><h1 className="font-display text-3xl font-bold sm:text-4xl">{course.title}</h1><p className="opacity-85">{course.blurb}</p></div>
         </header>
         <Link href={`/club?exam=${course.id}`} className="notice !p-4" data-tone="info">
-          <span className="min-w-0 flex-1"><strong className="block">Final exam and Nebula certificate</strong>Finish the topics below, then pass the exam.</span>
+          <span className="min-w-0 flex-1"><strong className="block">Final exam and Nebula certificate</strong><span data-testid="course-progress">{done === course.topics.length ? 'All lessons finished. Take the exam now.' : `${done} of ${course.topics.length} lessons finished. Finish them, then pass the exam.`}</span></span>
           <span className="btn btn-quiet" aria-hidden="true">Take exam</span>
         </Link>
         <ol className="divide-y divide-line border-y border-line">
-          {course.topics.map((topic, i) => (
+          {course.topics.map((topic, i) => {
+            const read = finished.has(courseQuestion(course, topic));
+            return (
             <li key={topic}>
               <Link href={lesson(course, courseQuestion(course, topic))} className="group flex min-h-16 items-center gap-3 py-2">
-                <span className="w-8 shrink-0 text-center font-display font-bold text-soft tnum">{i + 1}</span>
+                <span className="course-step tnum" data-done={read || undefined}>{read ? '✓' : i + 1}</span>
                 <span className="min-w-0 flex-1 font-semibold group-hover:underline">{topic}</span>
-                <span className="btn btn-quiet !min-h-10 !px-3 text-sm" aria-hidden="true">Start</span>
+                {read && <span className="sr-only">Finished.</span>}
+                <span className="btn btn-quiet !min-h-10 !px-3 text-sm" aria-hidden="true">{read ? 'Again' : 'Start'}</span>
               </Link>
             </li>
-          ))}
+            );
+          })}
         </ol>
       </div>
     );
