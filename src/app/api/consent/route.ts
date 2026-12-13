@@ -14,7 +14,7 @@ const DATA: Record<Purpose, string> = {
   speech_to_text: 'A recording of the child’s voice for each spoken question, and its language. Details spoken aloud cannot be removed from a recording.',
   text_to_speech: 'The teacher’s words, one sentence at a time, to be turned into speech. They may repeat part of the child’s question.',
   tests: 'To make a test: the class, language, subject and topic names. To mark written answers: the question and what the child typed. The nickname is not sent.',
-  materials: 'Text from the pages of an uploaded book or syllabus that the child asks to learn or be tested from. Common phone numbers, email addresses and ID numbers are removed first. The file itself is not sent.',
+  materials: 'Text from the pages of an uploaded book or syllabus that the child asks to learn or be tested from. Common phone numbers, email addresses and ID numbers are removed first. The file itself is not sent, except a photo of a page when the AI reader has to read it, which also needs the permission for AI reading.',
   written_work: 'A photo of the paper the child captured, to read the handwriting. Anything else in the picture is sent too, so frame only the paper.',
 };
 const WHAT: Record<Purpose, string> = { teaching: 'AI teacher', speech_to_text: 'Voice questions', text_to_speech: 'Cloud voice', tests: 'AI tests', materials: 'Uploaded books', written_work: 'AI reading of written work' };

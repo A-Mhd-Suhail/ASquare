@@ -126,7 +126,8 @@ export function TeacherStage({ id, mood, celebrate = false, words, board, step, 
       // Walking a line, the other ticks are things to keep clear of; beside a group, the whole group is.
       const obstacles = obstacleBoxes(view, follow && focus ? [focus] : visible, origin, bounds, pill ? [pill] : []);
       const bodyTarget = follow || !found.counting ? pointBox : wholeBox(visible);
-      const h = figureHeight(origin.height);
+      // Older students get a smaller helper, so the lesson itself holds the screen.
+      const h = shell.closest('[data-level="upper"]') ? Math.max(84, Math.min(112, Math.round(origin.height * 0.2))) : figureHeight(origin.height);
       const place = choosePlacement({ target: bodyTarget, obstacles, bounds, h, shoulder: SHOULDER[id][1] / 300 });
       const [sx, sy] = SHOULDER[id];
       const from = { x: place.left + (place.facing === 'right' ? sx / 200 : 1 - sx / 200) * place.w, y: place.top + (sy / 300) * place.h };

@@ -1,5 +1,6 @@
 'use client';
 
+import { Thinking } from '@/components/ui/Thinking';
 import { PermissionLink } from '@/components/ui/PermissionLink';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -286,6 +287,7 @@ export function UploadPaper({ profile }: { profile: Profile }) {
             <button type="button" className="btn btn-primary btn-big" data-testid="check-paper" disabled={!canCheck} onClick={() => void check()}>{phase === 'reading' ? `Reading page ${Math.min(progress + 1, pages.length)} of ${pages.length}…` : 'Check my paper'}</button>
             {blocked && <p className="text-soft">Take the blurry or dark pictures again, or choose to use them anyway.</p>}
           </div>
+          <Thinking active={phase === 'reading'} kind="paper" language={language} className="mx-auto" />
           {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}{problem.includes('permission') && <> <PermissionLink student={profile.id} /></>}</p>}
         </section>
       )}
@@ -349,6 +351,7 @@ export function UploadPaper({ profile }: { profile: Profile }) {
                         <input className="field mt-1 block w-full" value={doubt} maxLength={300} autoComplete="off" placeholder="Why do I carry 1?" onChange={(e) => setDoubt(e.target.value)} />
                       </label>
                       <button type="submit" className="btn btn-primary" disabled={!doubt.trim() || asking}>{asking ? 'Thinking…' : 'Ask my teacher'}</button>
+                      <Thinking active={asking} kind="doubt" language={language} className="thinking-screen" />
                       <ul className="space-y-2" aria-live="polite" data-testid="doubt-thread">
                         {thread.map((m, i) => <li key={i} className={m.from === 'me' ? 'text-right font-semibold' : ''} data-from={m.from}>{m.text}</li>)}
                       </ul>

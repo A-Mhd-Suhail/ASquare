@@ -1,5 +1,6 @@
 'use client';
 
+import { Thinking } from '@/components/ui/Thinking';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Board } from '@/components/board/Board';
@@ -9,10 +10,10 @@ import { findTopic } from '@/lib/curriculum';
 import { matchChoice } from '@/lib/scene/math';
 import { GRADES, isEarlyYears, isUpperSchool, type GradeId } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
-import { asTeacher, uiText } from '@/lib/ui-text';
+import { uiText } from '@/lib/ui-text';
 import type { LearnerStore, Profile } from '@/lib/storage/types';
 import { TeacherStage, type TeacherMood } from './TeacherStage';
-import { asCharacter, CHARACTERS } from '@/lib/characters/registry';
+import { asCharacter } from '@/lib/characters/registry';
 import { useClassroom } from './useClassroom';
 import { useListening } from './useListening';
 import { addReport } from '@/lib/storage/reports';
@@ -162,7 +163,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   const allowable = active?.error && ['access_required', 'consent_required'].includes(active.error.code);
 
   return (
-    <div className="flex h-dvh flex-col gap-2 p-2 sm:gap-3 sm:p-3" data-testid="classroom" data-phase={phase}>
+    <div className="flex h-dvh flex-col gap-2 p-2 sm:px-3" data-testid="classroom" data-phase={phase}>
       {/* A slim, quiet frame: the board is the screen, the lesson needs nothing else around it. */}
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap sm:gap-3">
         <Link href="/dashboard" className="btn btn-tool !px-3" aria-label="Back to my learning">{icon(ICON.back)}</Link>
@@ -193,7 +194,11 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
       </header>
 
       <div className="relative flex min-h-0 flex-1 gap-3">
-        <main id="main" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <main id="main" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="thinking-center" data-testid={phase === 'preparing' && !mic.listening ? 'thinking' : undefined}>
+            <Thinking active={phase === 'preparing' && !mic.listening} language={asLanguage(profile.language)}
+              kind={active?.steps.length ? 'next' : active?.kind === 'doubt' ? 'doubt' : 'lesson'} />
+          </div>
           <Board
             tracks={state.tracks}
             activeId={active?.id}
@@ -211,6 +216,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
                 <p className="font-display text-3xl font-bold sm:text-4xl">{loadProblem ?? t.greeting(profile.nickname)}</p>
                 <div className="mt-5 flex flex-col items-stretch gap-3">
                   {suggestions(profile.grade).map((s) => <button key={s} type="button" className="btn btn-sun btn-big" onClick={() => startLesson(s)}>{s}</button>)}
+                  <Link href="/books" className="btn btn-quiet">Teach me from my book or a page</Link>
                 </div>
               </div>
             )}
@@ -245,7 +251,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         )}
       </div>
 
-      <section aria-label="Teacher and your questions" className="panel flex flex-col gap-2 !p-2 sm:gap-3 sm:!p-3">
+      <section aria-label="Teacher and your questions" className="panel flex flex-col gap-1.5 !p-2 sm:!px-3">
         {(room.soundProblem || mic.message || room.saveProblem || (active?.notices.length ?? 0) > 0) && (
           <div className="flex flex-col gap-2" aria-live="polite">
             {room.soundProblem && <p className="notice" data-testid="sound-problem">{NO_VOICE[room.soundProblem.language ?? ''] ?? 'Sound is not playing, so the words are shown instead.'}<button type="button" className="btn btn-quiet !min-h-9" onClick={() => { room.retrySound(); director.replayStep(); }}>Try sound again</button></p>}
@@ -259,16 +265,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         <TestOffer profile={profile} store={store} topicId={state.tracks[0]?.topicId} finished={finished && state.tracks[0]?.stream === 'complete'} />
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className={`min-h-10 text-base leading-snug sm:min-h-12 sm:text-xl ${isEarlyYears(profile.grade) ? '!text-lg sm:!text-2xl' : ''}`} aria-live="polite" data-testid="caption">
+            <p className={`min-h-6 text-base leading-snug sm:text-lg ${isEarlyYears(profile.grade) ? '!text-lg sm:!text-xl' : ''}`} aria-live="polite" data-testid="caption">
               {mic.listening ? (mic.transcript || 'Getting the microphone ready…') : caption}
             </p>
-            {phase === 'preparing' && !mic.listening && (
-              <p role="status" className="mt-1 flex items-center gap-2 text-soft" data-testid="thinking">
-                <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-[var(--pen)] motion-reduce:animate-none" />
-                {asTeacher(t.nebulaThinking, CHARACTERS[asCharacter(profile.teacher)].name)}
-              </p>
-            )}
-
             {phase === 'error' && active?.error && (active.error.retryable || inDoubt || needsSetup) && (
               <div role="alert" className="mt-2 flex flex-wrap items-center gap-2" data-testid="error">
                 {(active.error.retryable || allowable) && <button type="button" className="btn btn-primary" onClick={() => director.retry()}>{t.tryAgain}</button>}
@@ -297,16 +296,18 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
 
         {/* Two big buttons a child can find without reading: hold the lesson, or raise a doubt.
             Everything else is a small quiet tool beside them. */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* On a wide screen the buttons and the question box share one line, so the board gets the height. */}
+        <div className="flex flex-col gap-1.5 xl:flex-row xl:items-center xl:gap-3">
+        <div className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
           <div className="flex shrink-0 items-center gap-2">
           {phase === 'paused'
-            ? <button type="button" className="btn btn-primary" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} {t.continue}</button>
-            : <button type="button" className="btn btn-primary" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} {t.pause}</button>}
+            ? <button type="button" className="btn btn-primary max-sm:!min-h-11" onClick={() => director.resume()} data-testid="continue">{icon(ICON.play)} {t.continue}</button>
+            : <button type="button" className="btn btn-primary max-sm:!min-h-11" disabled={!busy} onClick={(e) => director.interrupt(e.timeStamp)} data-testid="pause">{icon(ICON.pause)} {t.pause}</button>}
           {/* Always there once a lesson exists: after a pause, an answer or a failure, the next doubt can be asked at once. */}
-          <button type="button" className="btn btn-sun" disabled={state.tracks.length === 0} data-testid="raise-hand"
+          <button type="button" className="btn btn-sun max-sm:!min-h-11" disabled={state.tracks.length === 0} data-testid="raise-hand"
             onClick={(e) => { mic.cancel(); director.interrupt(e.timeStamp); input.current?.focus(); }}>{icon(ICON.hand)} {t.doubt}</button>
           </div>
-          <div className="flex basis-full items-center justify-between gap-1 sm:basis-0 sm:flex-1 sm:flex-wrap sm:justify-end">
+          <div className="flex basis-full items-center justify-between gap-1 sm:basis-0 sm:flex-1 sm:flex-wrap sm:justify-end xl:basis-auto xl:flex-none xl:flex-nowrap">
           <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => { setReplays((n) => n + 1); director.replayStep(); }} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
           <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => { setReplays((n) => n + 1); director.replayLesson(); }} disabled={!state.tracks[0]?.steps.length} aria-label={t.replayLesson} title={t.replayLesson}>{icon(ICON.restart)}</button>
           <button type="button" className="btn btn-tool !min-h-11 !px-3" data-testid="next-step" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label={t.nextStep} title={t.nextStep}>{icon(ICON.skip)}</button>
@@ -314,7 +315,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           <button type="button" className="btn btn-tool !min-h-11 !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
           {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet !min-h-11" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
           {profile.voiceInput && (
-            <label className="flex min-h-11 basis-full items-center gap-2 text-sm sm:ml-auto sm:basis-auto sm:whitespace-nowrap" title="Works best with headphones">
+            <label className="flex min-h-11 items-center gap-2 text-sm max-sm:text-[11px] max-sm:leading-tight sm:ml-auto sm:basis-auto sm:whitespace-nowrap" title="Works best with headphones">
               <input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={mic.handsFree} onChange={(e) => mic.setHandsFree(e.target.checked)} />
               {t.stopWhenISpeak}
             </label>
@@ -323,7 +324,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </div>
         </div>
 
-        <form className="flex gap-2" data-testid="question-form" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
+        <form className="flex min-w-0 gap-2 xl:flex-1" data-testid="question-form" onSubmit={(e) => { e.preventDefault(); mic.cancel(); submit(text, e.timeStamp); }}>
           <label htmlFor="question" className="sr-only">{t.typeQuestion}</label>
           <input id="question" ref={input} className="field" value={text} maxLength={500} autoComplete="off"
             placeholder={state.tracks.length ? t.typeDoubt : t.typeLearn}
@@ -336,7 +337,8 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </button>
           <button type="submit" className="btn btn-primary" disabled={!text.trim()}>{t.ask}</button>
         </form>
-        <p className="flex flex-wrap items-center gap-x-3 text-[11px] leading-tight text-soft sm:text-sm sm:leading-snug" data-testid="ai-notice">
+        </div>
+        <p className="flex flex-wrap items-center gap-x-3 text-[11px] leading-tight text-soft sm:text-xs" data-testid="ai-notice">
           <span>{t.aiNotice}</span>
           {latest && latest.steps.length > 0 && (reported?.id === latest.id
             ? <span role="status">{reported.sent ? t.reportSent : t.reported}</span>

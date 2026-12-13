@@ -1,5 +1,6 @@
 'use client';
 
+import { isUpperSchool } from '@/lib/grades';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { languageOf, storyboard } from '@/lib/animation/storyboard';
 import type { Track } from '@/lib/classroom/types';
@@ -118,7 +119,7 @@ export function Board({ tracks, activeId, animator, empty, grade, doubtHeading, 
 
   const doubts = tracks.filter((t) => t.kind === 'doubt');
   return (
-    <div className="board-frame on-board relative flex min-h-0 flex-1 flex-col">
+    <div className="board-frame on-board relative flex min-h-0 flex-1 flex-col" data-level={grade && isUpperSchool(grade) ? 'upper' : undefined}>
       <div className="board-shell">
       {stage}
       <div

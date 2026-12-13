@@ -152,6 +152,14 @@ function animateNodes(nodes: Element[]): gsap.core.Timeline {
   return timeline;
 }
 
+/** Puts the light on what this step is about: everything drawn earlier steps back a little. */
+function spotlight(root: Element, step: number) {
+  const elements = [...root.querySelectorAll('[data-element]')];
+  const now = new Set(elements.filter((e) => e.matches(`[data-born="${step}"]`) || e.querySelector(`[data-born="${step}"], [data-hl="${step}"]`)));
+  // A step that only speaks leaves the whole board lit.
+  for (const element of elements) element.toggleAttribute('data-past', now.size > 0 && !now.has(element));
+}
+
 function buildTimeline(root: Element, step: number): gsap.core.Timeline {
   const timeline = gsap.timeline({ paused: true });
   // About how long the sentence takes to say, so parts appear as they are named.
@@ -161,10 +169,14 @@ function buildTimeline(root: Element, step: number): gsap.core.Timeline {
     const own = [born, ...born.querySelectorAll('[data-anim]')].filter((n) => n.matches('[data-anim]') && n.closest('[data-born]') === born);
     const at = born.dataset.at === undefined ? null : Number(born.dataset.at) * spoken;
     if (born.dataset.element !== undefined || born.dataset.card !== undefined) {
-      timeline.fromTo(born, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' });
-      timeline.add(animateNodes(own));
+      // Comes into focus: rises, settles to size and sharpens, as a slide in a good lecture does.
+      timeline.fromTo(born, { opacity: 0, y: 22, scale: 0.94, filter: 'blur(8px)' }, { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', duration: 0.55, ease: 'expo.out', clearProps: 'filter' });
+      timeline.add(animateNodes(own), '-=0.2');
     } else {
-      timeline.add(animateNodes(own), at === null ? undefined : Math.max(timeline.duration(), at));
+      const start = at === null ? timeline.duration() : Math.max(timeline.duration(), at);
+      // A new line of a working or a new row is swept with light, so the eye goes to it.
+      if (born.matches('li, tr')) timeline.fromTo(born, { backgroundColor: 'rgba(255, 224, 122, 0.36)' }, { backgroundColor: 'rgba(255, 224, 122, 0)', duration: 1.1, ease: 'sine.in', clearProps: 'backgroundColor', immediateRender: false }, start);
+      timeline.add(animateNodes(own), start);
     }
   }
   const highlighted = root.querySelectorAll(`[data-hl="${step}"]`);
@@ -210,6 +222,7 @@ export class BoardAnimator implements Animator {
     const root = this.roots.get(sectionId);
     if (!root || job.cancelled || job.timeline) return;
     this.pending.delete(sectionId);
+    spotlight(root, job.step);
     const timeline = buildTimeline(root, job.step);
     job.timeline = timeline;
     if (!this.seen.has(sectionId) && root.querySelector('[data-element]')) {
