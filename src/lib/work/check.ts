@@ -4,6 +4,7 @@
  */
 import type { LanguageId } from '../languages';
 import { checkStatement } from '../scene/math';
+import { judgeAlgebra } from './algebra';
 import type { LearnerRecord } from '../storage/types';
 
 export interface SeenLine {
@@ -28,19 +29,19 @@ type Lang = 'en' | 'ta' | 'te';
 const SAY: Record<Lang, { step(n: number, sum: string, right: string, wrote: string): string; compare(n: number): string; unclear: string; final(sum: string, right: string, wrote: string): string }> = {
   en: {
     step: (n, sum, right, wrote) => `Line ${n}: ${sum} = ${right}, not ${wrote}.`,
-    compare: (n) => `Line ${n}: that comparison is not true.`,
+    compare: (n) => `Line ${n}: that step is not true.`,
     unclear: 'I could not read this line clearly. Correct the words, or take the picture again.',
     final: (sum, right, wrote) => `The answer to ${sum} is ${right}, but your last number is ${wrote}. Check each number you copied.`,
   },
   ta: {
     step: (n, sum, right, wrote) => `வரி ${n}: ${sum} = ${right}. நீங்கள் எழுதியது ${wrote}.`,
-    compare: (n) => `வரி ${n}: இந்த ஒப்பீடு சரியல்ல.`,
+    compare: (n) => `வரி ${n}: இந்தப் படி சரியல்ல.`,
     unclear: 'இந்த வரியைத் தெளிவாகப் படிக்க முடியவில்லை. சொற்களைத் திருத்தவும் அல்லது மீண்டும் படம் எடுக்கவும்.',
     final: (sum, right, wrote) => `${sum} இன் விடை ${right}. உங்கள் கடைசி எண் ${wrote}. நகலெடுத்த எண்களைச் சரிபார்க்கவும்.`,
   },
   te: {
     step: (n, sum, right, wrote) => `${n}వ వరుస: ${sum} = ${right}. మీరు రాసింది ${wrote}.`,
-    compare: (n) => `${n}వ వరుస: ఈ పోలిక సరికాదు.`,
+    compare: (n) => `${n}వ వరుస: ఈ దశ సరికాదు.`,
     unclear: 'ఈ వరుసను స్పష్టంగా చదవలేకపోయాను. పదాలను సరిచేయండి లేదా మళ్ళీ ఫోటో తీయండి.',
     final: (sum, right, wrote) => `${sum} సమాధానం ${right}. మీ చివరి సంఖ్య ${wrote}. మీరు రాసుకున్న సంఖ్యలను సరిచూడండి.`,
   },
@@ -49,7 +50,9 @@ const SAY: Record<Lang, { step(n: number, sum: string, right: string, wrote: str
 export function tidyLine(text: string): string {
   return text.normalize('NFC')
     .replace(/^\s*(ans(wer)?|sol(ution)?)\b\s*[:.\-=]*\s*/i, '')
-    .replace(/[✕✖*]/g, '×').replace(/(?<=[\d)]\s*)[xX](?=\s*[\d(])/g, '×')
+    .replace(/[✕✖*]/g, '×')
+    // "3 x 4" and "3 x (4 + 5)" are multiplication; "3x(x + 1)" is algebra and keeps its x.
+    .replace(/(?<=[\d)]\s*)[xX](?=\s*\d)|(?<=[\d)]\s+)[xX](?=\s*\()/g, '×')
     .replace(/[−–—]/g, '-')
     .replace(/(\d),(?=\d{3}\b)/g, '$1')
     .replace(/\s*([+×÷=<>])\s*/g, ' $1 ')
@@ -160,7 +163,19 @@ export function checkWork(seen: SeenLine[], options: { question?: string; langua
     return next !== undefined && /^([+×÷-]\s*)?\d+(?:\.\d+)?$/.test(next);
   };
 
+  /** The last expression of a chain of algebra. */
+  let expression = '';
+
   for (const [index, line] of lines.entries()) {
+    const algebra = line.confidence >= 0.5 || line.confirmed ? judgeAlgebra(options.question ?? '', line.text, expression) : null;
+    if (algebra) {
+      line.verdict = algebra;
+      if (algebra === 'wrong') line.why = say.compare(index + 1);
+      expression = line.text.split('=').at(-1)!.trim();
+      above = '';
+      column = '';
+      continue;
+    }
     const text = tidyLine(line.text);
     if (!text) { if (!RULE.test(line.text.trim())) { line.verdict = 'unclear'; line.why = say.unclear; above = ''; column = ''; } continue; }
     if (RULE.test(line.text.trim())) continue;

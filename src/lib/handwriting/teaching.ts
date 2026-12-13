@@ -27,7 +27,7 @@ const EXPLAIN: Record<Lang, Record<MistakeCategory, (c: Ctx) => string>> = {
     copying: (c) => `The question has ${c.expectedNumbers}, but this line has different numbers.`,
     place_value: (c) => `${c.sum} comes to ${c.right}. Your ${c.wrote} has a different number of digits, so a digit is in the wrong place.`,
     final_answer: (c) => `Your steps add up, but the last number is ${c.wrote}. The answer to ${c.sum} is ${c.right}.`,
-    comparison: (c) => `The comparison on line ${c.line} is not true.`,
+    comparison: (c) => `Line ${c.line} is not true. Check that step again.`,
     rubric: (c) => `This answer does not match the answer key. ${c.wrote}`,
   },
   ta: {
@@ -37,7 +37,7 @@ const EXPLAIN: Record<Lang, Record<MistakeCategory, (c: Ctx) => string>> = {
     copying: (c) => `கேள்வியில் ${c.expectedNumbers} உள்ளன. இந்த வரியில் வேறு எண்கள் உள்ளன.`,
     place_value: (c) => `${c.sum} = ${c.right}. உங்கள் ${c.wrote} இல் இலக்கங்களின் எண்ணிக்கை வேறு. ஓர் இலக்கம் தவறான இடத்தில் உள்ளது.`,
     final_answer: (c) => `உங்கள் படிகள் சரி, ஆனால் கடைசி எண் ${c.wrote}. ${c.sum} இன் விடை ${c.right}.`,
-    comparison: (c) => `வரி ${c.line} இல் உள்ள ஒப்பீடு சரியல்ல.`,
+    comparison: (c) => `வரி ${c.line} சரியல்ல. அந்தப் படியை மீண்டும் பாருங்கள்.`,
     rubric: (c) => `இந்த விடை விடைக் குறிப்புடன் பொருந்தவில்லை. ${c.wrote}`,
   },
   te: {
@@ -47,7 +47,7 @@ const EXPLAIN: Record<Lang, Record<MistakeCategory, (c: Ctx) => string>> = {
     copying: (c) => `ప్రశ్నలో ${c.expectedNumbers} ఉన్నాయి. ఈ వరుసలో వేరే సంఖ్యలు ఉన్నాయి.`,
     place_value: (c) => `${c.sum} = ${c.right}. మీ ${c.wrote} లో అంకెల సంఖ్య వేరు. ఒక అంకె తప్పు స్థానంలో ఉంది.`,
     final_answer: (c) => `మీ దశలు సరైనవే, కానీ చివరి సంఖ్య ${c.wrote}. ${c.sum} సమాధానం ${c.right}.`,
-    comparison: (c) => `${c.line}వ వరుసలో పోలిక సరికాదు.`,
+    comparison: (c) => `${c.line}వ వరుస సరికాదు. ఆ దశను మళ్ళీ చూడండి.`,
     rubric: (c) => `ఈ సమాధానం సమాధాన కీతో సరిపోలలేదు. ${c.wrote}`,
   },
 };
@@ -57,17 +57,17 @@ const CONCEPT: Record<Lang, Record<MistakeCategory, string>> = {
   en: {
     calculation: 'Working out a sum one small step at a time', carry_borrow: 'Carrying and borrowing between places', operation_sign: 'Reading the sign before you calculate',
     copying: 'Copying the question exactly', place_value: 'Place value: ones, tens and hundreds', final_answer: 'Checking the final answer against the question',
-    comparison: 'Comparing numbers', rubric: 'Matching an answer to what the question asks',
+    comparison: 'Checking that both sides are equal', rubric: 'Matching an answer to what the question asks',
   },
   ta: {
     calculation: 'ஒரு கணக்கைச் சிறு படிகளாகச் செய்தல்', carry_borrow: 'இடங்களுக்கு இடையே கைமாற்றம் மற்றும் கடன் வாங்குதல்', operation_sign: 'கணக்கிடும் முன் குறியைப் படித்தல்',
     copying: 'கேள்வியை அப்படியே எழுதுதல்', place_value: 'இட மதிப்பு: ஒன்றுகள், பத்துகள், நூறுகள்', final_answer: 'இறுதி விடையைக் கேள்வியுடன் சரிபார்த்தல்',
-    comparison: 'எண்களை ஒப்பிடுதல்', rubric: 'கேள்வி கேட்பதற்கு ஏற்ற விடை எழுதுதல்',
+    comparison: 'இரு பக்கமும் சமமா எனப் பார்த்தல்', rubric: 'கேள்வி கேட்பதற்கு ஏற்ற விடை எழுதுதல்',
   },
   te: {
     calculation: 'లెక్కను చిన్న దశలుగా చేయడం', carry_borrow: 'స్థానాల మధ్య చేతి సంఖ్య మరియు అప్పు తీసుకోవడం', operation_sign: 'లెక్క చేసే ముందు గుర్తు చదవడం',
     copying: 'ప్రశ్నను అలాగే రాయడం', place_value: 'స్థాన విలువ: ఒకట్లు, పదులు, వందలు', final_answer: 'చివరి సమాధానాన్ని ప్రశ్నతో సరిచూడటం',
-    comparison: 'సంఖ్యలను పోల్చడం', rubric: 'ప్రశ్న అడిగినదానికి తగిన సమాధానం రాయడం',
+    comparison: 'రెండు వైపులా సమానమో చూడటం', rubric: 'ప్రశ్న అడిగినదానికి తగిన సమాధానం రాయడం',
   },
 };
 export const concept = (lang: Lang, category: MistakeCategory) => CONCEPT[lang][category];

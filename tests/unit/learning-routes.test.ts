@@ -106,7 +106,7 @@ describe('making and marking a test', () => {
     expect((await askPaper()).status).toBe(503);
     expect(sent).toEqual([]);
   });
-  it('returns a checked paper, asking Groq once, never on a paid tier and without the nickname', async () => {
+  it('returns a checked paper, its answers solved a second time, never on a paid tier and without the nickname', async () => {
     await permit(['tests']);
     reply = [1, 2, 3, 4, 5].map((i) => question(i)).join('\n');
     const response = await askPaper();
@@ -114,8 +114,8 @@ describe('making and marking a test', () => {
     const { paper } = await response.json() as { paper: { questions: unknown[]; source: string; subject: string } };
     expect(paper).toMatchObject({ source: 'ai', subject: 'evs' });
     expect(paper.questions).toHaveLength(5);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].body).toMatchObject({ model: 'openai/gpt-oss-120b', service_tier: 'on_demand' });
+    expect(sent).toHaveLength(2);
+    for (const call of sent) expect(call.body).toMatchObject({ model: 'openai/gpt-oss-120b', service_tier: 'on_demand' });
   });
   it('says so, rather than showing a short test, when too few questions survive', async () => {
     await permit(['tests']);

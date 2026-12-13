@@ -334,6 +334,22 @@ describe('check questions', () => {
 });
 
 describe('failures', () => {
+  it('can go back to the lesson one step before the doubt', async () => {
+    script.Lesson = { events: reply('Lesson', lesson()) };
+    script.Why = { events: reply('Why', lesson()) };
+    const d = make();
+    d.startLesson('Lesson');
+    await run(d, () => d.getState().tracks[0]?.cursor === 2);
+    d.ask('Why');
+    await run(d, () => d.getState().stack.length === 2 && d.getState().phase === 'teaching');
+    d.leaveDoubt({ stepBack: true });
+    expect(d.getState().tracks[0].cursor).toBe(1);
+    await run(d, () => d.getState().phase === 'teaching');
+    expect(d.getState().tracks[0].cursor).toBe(1);
+    await run(d, () => d.getState().phase === 'finished');
+    expect(d.getState().tracks[0].cursor).toBe(3);
+  });
+
   it('keeps the lesson when a doubt fails, and lets the child go back', async () => {
     script.Broken = { events: [{ type: 'error', code: 'ai_unavailable', message: 'down', retryable: true }] };
     const d = make();

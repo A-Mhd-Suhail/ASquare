@@ -46,7 +46,9 @@ function Writing({ chars, trace, label, color }: { chars: string[]; trace: boole
               <path data-anim={trace ? 'trace' : 'draw'} d={d} fill="none" stroke={color} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
             </g>
           ))}
-          {trace && <circle data-tip r={7} fill={CHALK.white} style={{ opacity: 0 }} />}
+          {/* Letters with no stroke paths, such as அ or అ, are written as they are. */}
+          {!STROKES[char] && <text data-anim="write" x={50} y={100} fontSize={86} textAnchor="middle" fill={color}>{char}</text>}
+          {trace && STROKES[char] && <circle data-tip r={7} fill={CHALK.white} style={{ opacity: 0 }} />}
         </g>
       ))}
     </Svg>
@@ -55,7 +57,8 @@ function Writing({ chars, trace, label, color }: { chars: string[]; trace: boole
 
 export function Letter({ v }: VisualProps<'letter'>) {
   const upper = v.letter.toUpperCase();
-  const chars = v.case === 'both' ? [upper, upper.toLowerCase()] : [v.case === 'upper' ? upper : upper.toLowerCase()];
+  // Only English letters have a capital and a small form.
+  const chars = !/[A-Z]/.test(upper) ? [upper] : v.case === 'both' ? [upper, upper.toLowerCase()] : [v.case === 'upper' ? upper : upper.toLowerCase()];
   return <Writing chars={chars} trace={v.trace} color={CHALK.yellow} label={`Letter ${upper}`} />;
 }
 
