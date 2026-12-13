@@ -13,27 +13,30 @@ export async function derive(pin: string, salt: Uint8Array<ArrayBuffer>): Promis
   return Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export const hasPin = () => { try { return Boolean(localStorage.getItem(KEY)); } catch { return false; } };
+/** Each student has their own parent PIN. The one PIN a device used to have is accepted until then. */
+const pinKey = (student?: string) => (student ? `${KEY}:${student}` : KEY);
+const unlockedKey = (student?: string) => (student ? `${UNLOCKED}:${student}` : UNLOCKED);
+const saved = (student?: string) => localStorage.getItem(pinKey(student)) ?? localStorage.getItem(KEY);
 
-export async function setPin(pin: string) {
+export const hasPin = (student?: string) => { try { return Boolean(saved(student)); } catch { return false; } };
+
+export async function setPin(pin: string, student?: string) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  localStorage.setItem(KEY, JSON.stringify({ salt: Array.from(salt), hash: await derive(pin, salt) }));
-  markUnlocked();
+  localStorage.setItem(pinKey(student), JSON.stringify({ salt: Array.from(salt), hash: await derive(pin, salt) }));
+  markUnlocked(student);
 }
 
-export async function checkPin(pin: string): Promise<boolean> {
-  const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { salt: number[]; hash: string } | null;
-  const ok = !saved || (await derive(pin, new Uint8Array(saved.salt))) === saved.hash;
-  if (ok) markUnlocked();
+export async function checkPin(pin: string, student?: string): Promise<boolean> {
+  const found = JSON.parse(saved(student) ?? 'null') as { salt: number[]; hash: string } | null;
+  const ok = !found || (await derive(pin, new Uint8Array(found.salt))) === found.hash;
+  if (ok) {
+    if (student && found && !localStorage.getItem(pinKey(student))) localStorage.setItem(pinKey(student), JSON.stringify(found));
+    markUnlocked(student);
+  }
   return ok;
 }
 
-export const markUnlocked = () => sessionStorage.setItem(UNLOCKED, String(Date.now() + MINUTES * 60_000));
-export const isUnlocked = () => { try { return Number(sessionStorage.getItem(UNLOCKED) ?? 0) > Date.now(); } catch { return false; } };
-export const lock = () => sessionStorage.removeItem(UNLOCKED);
-
-/** Forgetting the PIN removes everything stored on this device, so it cannot be used to peek. */
-export function resetDevice() {
-  for (const key of Object.keys(localStorage)) if (key.startsWith('avt:')) localStorage.removeItem(key);
-  sessionStorage.clear();
-}
+export const markUnlocked = (student?: string) => sessionStorage.setItem(unlockedKey(student), String(Date.now() + MINUTES * 60_000));
+export const isUnlocked = (student?: string) => { try { return Number(sessionStorage.getItem(unlockedKey(student)) ?? 0) > Date.now(); } catch { return false; } };
+export const lock = () => { for (const key of Object.keys(sessionStorage)) if (key.startsWith(UNLOCKED)) sessionStorage.removeItem(key); };
+export const forgetPin = (student: string) => { localStorage.removeItem(pinKey(student)); localStorage.removeItem(KEY); };

@@ -1,6 +1,7 @@
 /** The recruiter's Talent Hub, the parent's switch and graphs, and the subject strip. The AI is the MOCK test double. */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { withLearners } from './helpers';
 
 const tag = Date.now().toString(36).slice(-6);
 const fits = () => document.documentElement.scrollWidth <= window.innerWidth;
@@ -94,10 +95,12 @@ test('a student is seen by a recruiter only after the parent and the site owner 
   await expect(child.getByTestId('interest')).toContainText(`Acme ${tag}`);
 
   // The graphs: time counted while the student was logged in.
-  await page.getByRole('tab', { name: 'View student' }).click();
+  await page.getByRole('tab', { name: 'Progress' }).click();
   await expect(page.getByTestId('usage-charts')).toContainText('Time learning');
   await expect(page.getByTestId('chart')).toHaveCount(5);
   expect(await page.evaluate(fits)).toBe(true);
+  // The chosen tab fades into its new colours: measure them once it has.
+  await page.waitForTimeout(400);
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
   await page.screenshot({ path: 'test-results/sweep/phone-parent-graphs.png', fullPage: true });
 });
@@ -190,7 +193,10 @@ test('the parent graphs draw from lessons and tests already done', async ({ page
       { key: 'c', title: 'Nouns', subject: 'english', explored: 1, completed: 1, checksAsked: 0, checksCorrect: 0, lastAt: now.toISOString() },
     ]));
   });
+  // Nobody is logged in, so the parent says which child is theirs.
   await page.goto('/parent?tab=report');
+  await page.getByLabel('Child’s username').fill('Mala');
+  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('PIN', { exact: true }).fill('2468');
   await page.getByLabel('PIN again').fill('2468');
   await page.getByRole('button', { name: 'Create PIN' }).click();
@@ -200,3 +206,44 @@ test('the parent graphs draw from lessons and tests already done', async ({ page
   await page.waitForTimeout(1200);
   await page.getByTestId('usage-charts').screenshot({ path: 'test-results/sweep/desktop-parent-graphs.png' });
 });
+
+test('the person running the site clears old students from the Admin page', async ({ page }) => {
+  await withLearners(page, [{ grade: 'c5', nickname: 'Rose' }, { grade: 'c6', nickname: 'Mary' }]);
+  await page.goto('/admin?tab=students');
+  // Not open to a child who finds the page.
+  await expect(page.getByText('Sign in under Usage and limits first.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Usage and limits' }).click();
+  await page.getByLabel('Administrator passcode').fill('e2e-admin-passcode');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByTestId('usage-stats')).toBeVisible();
+  await page.getByRole('tab', { name: 'Students' }).click();
+  await expect(page.getByTestId('admin-student')).toHaveCount(2);
+  await page.getByTestId('admin-student').filter({ hasText: 'Mary' }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(page.getByTestId('admin-student')).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id} ${v.nodes[0].target}`)).toEqual([]);
+});
+
+for (const [size, width] of [['phone', 390], ['desktop', 1280]] as const) {
+  test(`the parent dashboard is colourful and accessible (${size})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await withLearners(page, [{ grade: 'c5', nickname: 'Mala', id: 'dash-student-0001' }]);
+    await page.addInitScript(() => {
+      const now = new Date().toISOString();
+      localStorage.setItem('avt:v1:p:dash-student-0001:progress', JSON.stringify([
+        { key: 'a', title: 'Fractions', subject: 'maths', explored: 1, completed: 4, checksAsked: 10, checksCorrect: 8, lastAt: now },
+        { key: 'b', title: 'Plants', subject: 'evs', explored: 1, completed: 2, checksAsked: 3, checksCorrect: 1, lastAt: now },
+      ]));
+    });
+    await page.goto('/parent');
+    await page.getByLabel('PIN', { exact: true }).fill('2468');
+    await page.getByLabel('PIN again').fill('2468');
+    await page.getByRole('button', { name: 'Create PIN' }).click();
+    await expect(page.getByTestId('topics')).toContainText('Fractions');
+    await expect(page.getByRole('tab')).toHaveText(['Progress', 'My child', 'Permission', 'Recruiters']);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `test-results/sweep/${size}-parent-dashboard.png`, fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id} ${v.nodes[0].target}`)).toEqual([]);
+  });
+}

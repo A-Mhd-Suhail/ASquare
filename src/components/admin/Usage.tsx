@@ -132,7 +132,7 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
           <thead><tr className="text-soft"><th className="py-1 font-normal">Service</th><th className="font-normal">First reply, typical</th><th className="font-normal">Complete, typical</th><th className="font-normal">Complete, slowest 5%</th><th className="font-normal">Calls measured</th></tr></thead>
           <tbody>{SERVICES.map(([kind, name]) => { const t = report.latency[kind]; return <tr key={kind} className="border-t border-line"><td className="py-1">{name}</td><td>{ms(t?.firstTypical)}</td><td>{ms(t?.typical)}</td><td>{ms(t?.slow)}</td><td>{t?.count ?? 0}</td></tr>; })}</tbody>
         </table>
-        <p className="mt-2 text-sm text-soft">Measured by this server, from successful calls. How soon drawings and sound start on a child’s device is shown under Sound and voice.</p>
+        <p className="mt-2 text-sm text-soft">Measured by this server, from successful calls. How soon drawings and sound start on a child’s device is shown in the Parent area, under Sound and voice.</p>
       </section>
 
       <section className="panel overflow-x-auto">

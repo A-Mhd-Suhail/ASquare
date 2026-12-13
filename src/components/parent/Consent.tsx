@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
-import { asClass, GRADES } from '@/lib/grades';
 import { useLearner } from '@/lib/client/learner';
 import { readSettings, writeSettings } from '@/lib/client/settings';
 import { authHeaders } from '@/lib/client/supabase';
@@ -130,15 +129,13 @@ function Permission({ child, back }: { child: Profile; back: boolean }) {
 
 const never = () => () => undefined;
 
-export function Consent({ chosen, onChoose, back }: { chosen: string | null; onChoose(id: string): void; back: boolean }) {
-  const { profiles, profile, refresh } = useLearner();
+export function Consent({ child, back }: { child: Profile; back: boolean }) {
+  const { refresh } = useLearner();
   const mounted = useSyncExternalStore(never, () => true, () => false);
   const [days, setDays] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
   if (!mounted) return null;
-  // One child at a time: another child's ticks and reports are never on screen with them.
-  const child = profiles.find((p) => p.id === chosen) ?? profile;
-  const reports = readReports().filter((r) => r.profileId === child?.id);
+  const reports = readReports().filter((r) => r.profileId === child.id);
   const history = days ?? readSettings().historyDays;
   return (
     <div className="space-y-6" data-version={version}>
@@ -147,13 +144,7 @@ export function Consent({ chosen, onChoose, back }: { chosen: string | null; onC
         <p>Built-in lessons work without any permission. An AI teacher or cloud voice is used for a child only after you agree here.</p>
         <p className="text-sm text-soft">This records your statement. It does not check your identity or age, so it is not the “verifiable parental consent” that Indian data protection rules will require from May 2027.</p>
       </section>
-      {profiles.length === 0 && <p className="panel">Add a learner first, under Children.</p>}
-      {profiles.length > 1 && (
-        <div role="group" aria-label="Child" className="flex flex-wrap gap-2">
-          {profiles.map((p) => <button key={p.id} type="button" aria-pressed={p.id === child?.id} className="btn btn-quiet aria-pressed:!bg-marigold-soft" onClick={() => onChoose(p.id)}><span aria-hidden="true">{p.avatar} </span>{p.nickname}, {GRADES[asClass(p.grade)].label}</button>)}
-        </div>
-      )}
-      {child && <Permission key={child.id} child={child} back={back} />}
+      <Permission key={child.id} child={child} back={back} />
 
       <section className="panel space-y-3">
         <h2 className="text-xl font-bold">How long lessons are kept</h2>
@@ -181,7 +172,7 @@ export function Consent({ chosen, onChoose, back }: { chosen: string | null; onC
             <ul className="space-y-3">
               {reports.map((r) => (
                 <li key={r.id} className="rounded-xl bg-paper p-3">
-                  <p className="font-bold">{child?.nickname}: {r.title}</p>
+                  <p className="font-bold">{child.nickname}: {r.title}</p>
                   <p className="text-sm text-soft">{new Date(r.at).toLocaleString('en-IN')}. Asked: {r.question}</p>
                   <p className="mt-1">{r.answer}</p>
                   <button type="button" className="link mt-1 text-sm" onClick={() => { removeReport(r.id); setVersion(version + 1); }}>Remove</button>

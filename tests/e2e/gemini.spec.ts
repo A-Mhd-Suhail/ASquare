@@ -118,10 +118,7 @@ test('rate limiting backs off, then asks the child to wait', async ({ page, requ
 
 test('the parent area checks the connection, shows the terms warning and that Claude is off', async ({ page, request }) => {
   await permitted(page, [{ grade: 'c3' }]);
-  await page.goto('/parent?tab=usage');
-  await page.getByLabel('PIN', { exact: true }).fill('2468');
-  await page.getByLabel('PIN again').fill('2468');
-  await page.getByRole('button', { name: 'Create PIN' }).click();
+  await page.goto('/admin?tab=usage');
   await page.getByLabel('Administrator passcode').fill('e2e-admin-passcode');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByTestId('usage-stats')).toContainText('AI service calls since the daily reset');

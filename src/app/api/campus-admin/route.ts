@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { clientKey, cookieValue, sameOrigin, sessionCookie } from '@/lib/server/auth';
+import { ADMIN_COOKIE, clientKey, cookieValue, sameOrigin, sessionCookie, verifyToken } from '@/lib/server/auth';
 import { ClubError } from '@/lib/server/club';
 import { campusSecret, club } from '@/lib/server/club-site';
 import { json, runtime, withStorage } from '@/lib/server/runtime';
@@ -20,6 +20,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('logout') }),
   z.object({ action: z.literal('hide'), username: z.string().max(40), id: z.string().max(64), hidden: z.boolean() }),
   z.object({ action: z.literal('suspend'), username: z.string().max(40), suspended: z.boolean() }),
+  z.object({ action: z.literal('remove'), username: z.string().max(40) }),
   z.object({ action: z.literal('scout'), id: z.string().regex(/^scout-[a-f0-9]{32}$/), approved: z.boolean(), code: z.string().max(200).default('') }),
 ]);
 
@@ -70,6 +71,11 @@ async function handlePOST(request: Request) {
         attempts.succeeded(key);
       }
       await site.approveScout(body.id, body.approved);
+    } else if (body.action === 'remove') {
+      // Deleting cannot be undone, so the simple moderation password is not enough here either.
+      const { config } = runtime();
+      if (!verifyToken(config, 'admin', cookieValue(request, ADMIN_COOKIE))) return json({ error: 'To delete a profile, first sign in under Usage and limits with the administrator passcode.' }, 401);
+      await site.removeMember(body.username);
     } else if (body.action === 'hide') await site.hidePost(body.username, body.id, body.hidden);
     else await site.suspend(body.username, body.suspended);
   } catch (error) {

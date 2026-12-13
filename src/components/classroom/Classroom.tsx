@@ -293,7 +293,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
                 {inDoubt && <button type="button" className="btn btn-sun" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
                 {needsSetup && (active.error.code === 'consent_required'
                   ? <PermissionLink student={profile.id} />
-                  : <Link href="/parent?tab=setup" className="btn btn-quiet">Open setup</Link>)}
+                  : <Link href="/admin?tab=setup" className="btn btn-quiet">Open setup</Link>)}
               </div>
             )}
 

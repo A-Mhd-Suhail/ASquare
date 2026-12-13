@@ -38,12 +38,13 @@ test('a parent gives permission, and a child asks typed and spoken doubts one af
     await page.getByLabel('PIN', { exact: true }).fill('2468');
     await page.getByLabel('PIN again').fill('2468');
     await page.getByRole('button', { name: 'Create PIN' }).click();
-    await page.getByRole('tab', { name: 'Setup and status' }).click();
+    await expect(page.getByRole('button', { name: 'Lock and leave' })).toBeVisible();
+    await page.goto('/admin?tab=setup');
     await expect(page.getByTestId('groq-steps')).toContainText('The AI teacher is switched on');
     await expect(page.getByTestId('groq-steps')).toContainText('Free plan only: Done');
     await page.getByLabel('Family access code').fill(FAMILY_CODE);
     await page.getByRole('button', { name: 'Unlock' }).click();
-    await page.getByRole('tab', { name: 'Permission and privacy' }).click();
+    await page.goto('/parent?tab=privacy');
     const panel = page.getByRole('region', { name: 'Permission for Meena' });
     await panel.getByLabel(/AI teacher: Groq/).check();
     await panel.getByLabel(/Voice questions: Groq/).check();
@@ -132,9 +133,9 @@ test('the permission screen shows what is saved: ticks stay after saving, reload
   await expect(box(/AI teacher: Groq/)).toBeChecked();
   await expect(box(/Uploaded books: Groq/)).not.toBeChecked();
   await expect(panel.getByTestId('permission-overall')).toHaveAttribute('data-state', 'some');
-  await page.getByRole('tab', { name: 'Children' }).click();
+  await page.getByRole('tab', { name: 'My child' }).click();
   await expect(page.getByTestId('child-permission').getByTestId('permission-overall')).toHaveText('Partly granted');
-  await page.getByRole('tab', { name: 'Permission and privacy' }).click();
+  await page.getByRole('tab', { name: 'Permission' }).click();
 
   // A save that fails shows an error, and no green tick.
   await box(/Uploaded books: Groq/).check();

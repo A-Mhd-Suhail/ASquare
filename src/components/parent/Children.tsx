@@ -42,8 +42,8 @@ function PermissionLine({ child, onOpen }: { child: Profile; onOpen(): void }) {
   );
 }
 
-export function Children({ onView, onPermissions }: { onView(id: string): void; onPermissions(id: string): void }) {
-  const { profiles, save, remove, store } = useLearner();
+export function Children({ child, onView, onPermissions }: { child: Profile; onView(): void; onPermissions(): void }) {
+  const { save, remove, store } = useLearner();
   const [pending, setPending] = useState<Pending>(null);
   const [problem, setProblem] = useState('');
   const [done, setDone] = useState('');
@@ -63,15 +63,8 @@ export function Children({ onView, onPermissions }: { onView(id: string): void; 
     <div className="space-y-6">
       {problem && <p role="alert" className="panel border-danger">{problem}</p>}
       {done && <p role="status" className="panel !border-leaf">{done}</p>}
-      {profiles.length > 0 && (
-        <nav aria-label="Quick actions" className="fill-row [--min:14rem]">
-          <button type="button" className="parent-tile" onClick={() => onView(profiles[0].id)}><span aria-hidden="true">📈</span><span><strong>See progress</strong>Lessons, tests and marks</span></button>
-          <button type="button" className="parent-tile" onClick={() => onPermissions(profiles[0].id)}><span aria-hidden="true">✅</span><span><strong>Give permission</strong>Let the AI teacher answer</span></button>
-          <Link href="/onboarding" className="parent-tile"><span aria-hidden="true">➕</span><span><strong>Add a child</strong>Name, class and password</span></Link>
-        </nav>
-      )}
       <ul className="space-y-3">
-        {profiles.map((p) => (
+        {[child].map((p) => (
           <li key={p.id} className="panel space-y-3" data-testid="child">
             <div className="flex flex-wrap items-center gap-4">
               <span aria-hidden="true" className="text-4xl">{p.avatar}</span>
@@ -84,10 +77,10 @@ export function Children({ onView, onPermissions }: { onView(id: string): void; 
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={p.voiceInput} onChange={(e) => void guard(() => save({ ...p, voiceInput: e.target.checked }))} /> Voice</label>
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={Boolean(p.camera)} onChange={(e) => void guard(() => save({ ...p, camera: e.target.checked }))} /> Camera</label>
             </div>
-            <PermissionLine child={p} onOpen={() => onPermissions(p.id)} />
+            <PermissionLine child={p} onOpen={onPermissions} />
             <CampusSwitches child={p} />
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn btn-primary" onClick={() => onView(p.id)}>View student</button>
+              <button type="button" className="btn btn-primary" onClick={onView}>See progress</button>
               <Link href={`/onboarding?edit=${p.id}`} className="btn btn-quiet">Edit</Link>
               <button type="button" className="btn btn-quiet" onClick={() => setPending({ id: p.id, action: 'pin' })}>Reset student password</button>
               <button type="button" className="btn btn-quiet" onClick={() => setPending({ id: p.id, action: 'history' })}>Delete lesson history</button>
@@ -109,7 +102,6 @@ export function Children({ onView, onPermissions }: { onView(id: string): void; 
           </li>
         ))}
       </ul>
-      <Link href="/onboarding" className="btn btn-sun">Add a learner</Link>
     </div>
   );
 }

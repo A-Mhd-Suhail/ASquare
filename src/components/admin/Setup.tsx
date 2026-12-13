@@ -162,10 +162,10 @@ export function Setup({ status, refresh }: { status: ServerStatus; refresh: () =
           </Row>
           <Row name="Cloud accounts" ok={status.cloud.configured}>{status.cloud.configured ? 'Supabase is configured.' : 'Learning data stays in this browser. Add the Supabase settings to sync across devices.'}</Row>
           <Row name="Server voice recognition" ok={status.voice.serverStt}>
-            <Speech setup={status.voice.stt} on="Used where the device cannot listen by itself." off="Off. Voice questions work only if this device can recognise speech by itself, which is set up under Sound and voice. Set STT_PROVIDER to add a service." />
+            <Speech setup={status.voice.stt} on="Used where the device cannot listen by itself." off="Off. Voice questions work only if this device can recognise speech by itself, which is set up in the Parent area, under Sound and voice. Set STT_PROVIDER to add a service." />
           </Row>
           <Row name="Server speech" ok={status.voice.serverTts}>
-            <Speech setup={status.voice.tts} on={status.voice.ttsLanguages ? `Can be selected under Sound and voice. Speaks ${LANGUAGE_NAMES(status.voice.ttsLanguages)} only; device voices speak other languages.` : 'Can be selected under Sound and voice.'} off="Off. Voices installed on this device are used. This is the planned setup." />
+            <Speech setup={status.voice.tts} on={status.voice.ttsLanguages ? `Can be selected in the Parent area, under Sound and voice. Speaks ${LANGUAGE_NAMES(status.voice.ttsLanguages)} only; device voices speak other languages.` : 'Can be selected in the Parent area, under Sound and voice.'} off="Off. Voices installed on this device are used. This is the planned setup." />
           </Row>
           <Row name="Browser maker speech" ok={status.voice.browserCloud}>
             {status.voice.browserCloud ? 'Approved. A browser may send a child’s voice or the teacher’s words to its maker’s service.' : 'Off. Only recognition and voices that stay on the device are used. BROWSER_CLOUD_SPEECH_APPROVED=true changes this.'}

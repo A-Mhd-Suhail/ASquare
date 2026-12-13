@@ -54,10 +54,7 @@ test('nothing reaches Groq until a parent unlocks it and agrees, and nothing aft
     await withLearners(page, [{ grade: 'c3', nickname: 'Meena' }], { speech: false });
     await page.addInitScript(() => localStorage.setItem('avt:v1:settings', JSON.stringify({ narrator: 'server', listen: 'server' })));
 
-    await page.goto('/parent?tab=setup');
-    await page.getByLabel('PIN', { exact: true }).fill('2468');
-    await page.getByLabel('PIN again').fill('2468');
-    await page.getByRole('button', { name: 'Create PIN' }).click();
+    await page.goto('/admin?tab=setup');
     await expect(page.getByTestId('groq-approval')).toContainText('review of use by children is recorded');
     await expect(page.getByTestId('gemini-terms')).toHaveCount(0);
     await page.getByLabel('Family access code').fill(FAMILY_CODE);
@@ -75,6 +72,9 @@ test('nothing reaches Groq until a parent unlocks it and agrees, and nothing aft
     expect(await sent(request)).toEqual([]);
 
     await page.getByRole('link', { name: 'Click here to give permission' }).click();
+    await page.getByLabel('PIN', { exact: true }).fill('2468');
+    await page.getByLabel('PIN again').fill('2468');
+    await page.getByRole('button', { name: 'Create PIN' }).click();
     const panel = page.getByRole('region', { name: 'Permission for Meena' });
     await expect(panel).toContainText('AI teacher: Groq');
     await expect(panel).toContainText('Groq processes it in the United States');
@@ -310,7 +310,7 @@ test('the key is never sent to the browser', async ({ page }) => {
   await allow(page, learner.id);
   await page.goto('/classroom?q=Why%20does%20ice%20melt%3F');
   await expect(sections(page)).toHaveCount(1, { timeout: 30_000 });
-  await page.goto('/parent?tab=setup');
+  await page.goto('/admin?tab=setup');
   await page.waitForLoadState('networkidle');
   expect(bodies.length).toBeGreaterThan(5);
   expect(bodies.join('')).not.toContain(CANARY.groq);
