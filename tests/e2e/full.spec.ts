@@ -85,9 +85,10 @@ test('the front door: no list of students, a demo without a password, and one us
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('a');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: `Hello, ${username}` })).toBeVisible();
-  await page.goto('/club');
+  // Logged in on the Campus page, so Campus opens with the same username and password.
   await expect(page.getByRole('navigation', { name: 'Nebula Campus' })).toBeVisible();
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: `Hello, ${username}` })).toBeVisible();
 });
 
 test('a finished course lesson is ticked in its course', async ({ page }) => {

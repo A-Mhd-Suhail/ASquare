@@ -85,6 +85,8 @@ export async function withLearners(page: Page, learners: (Partial<Learner> & { g
   }, JSON.stringify(profiles));
   // One learner (the first, unless named) has already typed their PIN in this tab. Logging in is tested on its own.
   await page.addInitScript((id) => { if (!sessionStorage.getItem('avt:v1:student')) sessionStorage.setItem('avt:v1:student', id); }, options.as ?? profiles[0].id);
+  // Logging in also makes that student the tab's learner.
+  if (options.as) await page.addInitScript((id) => { if (!sessionStorage.getItem('avt:v1:active-profile')) sessionStorage.setItem('avt:v1:active-profile', id); }, options.as);
   if (options.speech ?? true) await page.addInitScript(speechDoubles);
   return profiles;
 }
