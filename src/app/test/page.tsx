@@ -132,6 +132,11 @@ function Tests() {
         </ul>
       </section>
 
+      <section aria-labelledby="live" className="panel flex flex-wrap items-center gap-4 !border-marigold-deep">
+        <div className="min-w-0 flex-1 basis-56"><h2 id="live" className="font-display text-xl font-bold">Live Test</h2><p className="text-soft">One question at a time, checked as soon as you answer. It never runs out.</p></div>
+        <Link href="/test/live" className="btn btn-sun">Start Live Test</Link>
+      </section>
+
       <section aria-labelledby="written-work" className="panel flex flex-wrap items-center gap-4">
         <div className="min-w-0 flex-1 basis-56"><h2 id="written-work" className="font-display text-xl font-bold">Check My Written Work</h2><p className="text-soft">Solve a sum on paper, show it to the camera, and find the step that went wrong.</p></div>
         <Link href="/test/written" className="btn btn-sun">Check My Written Work</Link>

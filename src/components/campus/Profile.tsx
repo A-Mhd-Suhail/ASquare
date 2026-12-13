@@ -23,6 +23,7 @@ export function Profile({ view, name, asked, run, reload }: { view: ClubView; na
         <div className="px-4 pb-5 text-center sm:px-6">
           <span className="campus-lift"><Face avatar={view.me.avatar} size="big" /></span>
           <h1 className="mt-2 text-2xl font-bold">{view.me.username}</h1>
+          {view.me.listed && <p className="campus-small" data-testid="listed-note">Your parent has let recruiters see your certificates, projects and score.</p>}
           <div className="campus-scorebox">
             <p className="campus-score"><span className="tnum" data-testid="nebula-score">{view.me.score}</span> Nebula Score</p>
             <div className="campus-meter" aria-hidden="true"><span style={{ width: `${Math.round(level.part * 100)}%` }} /></div>
@@ -53,6 +54,7 @@ export function Profile({ view, name, asked, run, reload }: { view: ClubView; na
         ? <Certificates view={view} name={name} asked={asked} reload={reload} />
         : (
           <>
+            <h2 className="sr-only">{tab === 'projects' ? 'Your projects' : 'Your posts'}</h2>
             <ul className="space-y-4">{mine.map((item) => <Post key={item.id} item={item} run={run} />)}</ul>
             {!mine.length && <p className="campus-small text-center">{tab === 'projects' ? 'No projects yet. Upload one from Home.' : 'No posts yet.'}</p>}
           </>

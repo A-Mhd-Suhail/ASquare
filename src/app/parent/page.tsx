@@ -6,6 +6,7 @@ import { Account } from '@/components/parent/Account';
 import { Children } from '@/components/parent/Children';
 import { Consent } from '@/components/parent/Consent';
 import { GroqSteps } from '@/components/parent/GroqSteps';
+import { Recruiters } from '@/components/parent/Recruiters';
 import { Setup } from '@/components/parent/Setup';
 import { StudentReport } from '@/components/parent/StudentReport';
 import { Usage } from '@/components/parent/Usage';
@@ -16,7 +17,7 @@ import { lock } from '@/lib/client/pin';
 import { useLearner } from '@/lib/client/learner';
 import { useServerStatus } from '@/lib/client/status';
 
-const TABS = [['children', 'Children'], ['report', 'View student'], ['privacy', 'Permission and privacy'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['voice', 'Sound and voice'], ['account', 'Account and data']] as const;
+const TABS = [['children', 'Children'], ['report', 'View student'], ['recruiters', 'Recruiters'], ['privacy', 'Permission and privacy'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['voice', 'Sound and voice'], ['account', 'Account and data']] as const;
 type Tab = (typeof TABS)[number][0];
 
 function Area() {
@@ -43,6 +44,7 @@ function Area() {
       <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
         {tab === 'children' && <Children onView={(id) => { setStudent(id); setTab('report'); }} onPermissions={(id) => { setStudent(id); setTab('privacy'); }} />}
         {tab === 'report' && <StudentReport chosen={student} onChoose={setStudent} />}
+        {tab === 'recruiters' && <Recruiters />}
         {tab === 'privacy' && (
           <div className="space-y-6">
             {status && status.ai.requested === 'groq' && !status.ai.configured && <GroqSteps status={status} refresh={refresh} />}
@@ -61,7 +63,7 @@ function Area() {
 export default function ParentPage() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader plain title="Parent area" />
       <main id="main" className="page"><ParentGate><Suspense fallback={null}><Area /></Suspense></ParentGate></main>
     </>
   );

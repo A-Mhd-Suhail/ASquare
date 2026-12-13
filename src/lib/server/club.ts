@@ -1,12 +1,13 @@
 /** Accounts, posts, projects and certificates of Nebula Campus, kept in the server's database (or in files while developing). */
-import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  AVATARS, EXAM_PASS, EXAM_QUESTIONS, MOST_SKILLS, PROJECT_LANGUAGES, PROJECT_LIMITS, SKILLS, TEXT_LIMITS, nebulaScore,
+  AVATARS, EXAM_PASS, EXAM_QUESTIONS, MOST_SKILLS, PROJECT_LANGUAGES, PROJECT_LIMITS, SKILLS, TEXT_LIMITS, levelOf, nebulaScore,
   type Certificate, type ClubView, type Earned, type Exam, type ExamResult, type FeedItem, type Friend, type Message, type NoteKind, type PostKind, type Project,
 } from '../club';
 import type { AdminOverview, AdminReport } from '../admin';
+import type { GuardianView, Interest, InterestKind, ScoutAccount, ScoutView, Talent } from '../talent';
 import { courseById, type CourseId } from '../courses';
 import { findTopic } from '../curriculum';
 import { redactPersonal, screenQuestion } from '../teaching/safety';
@@ -21,9 +22,12 @@ export interface Member {
   friends: string[]; incoming: string[]; outgoing: string[]; blocked: string[];
   streak: number; lessons: number; posts: StoredPost[]; certificates: Certificate[]; examsTaken: string[];
   notes: StoredNote[]; seenAt: string; canChat: boolean; suspended?: boolean;
+  /** A parent switched this on: recruiters may see certificates, projects and score. */
+  listed?: boolean; interests?: Interest[];
 }
+export interface Scout { id: string; email: string; company: string; person: string; salt: string; hash: string; at: string; approved: boolean }
 interface StoredMessage { id: string; by: string; text: string; at: string }
-type Slot = { member: Member | null; chat?: StoredMessage[]; reportedBy?: string[] };
+type Slot = { member: Member | null; chat?: StoredMessage[]; reportedBy?: string[]; scout?: Scout };
 
 const KEPT_POSTS = 60;
 const KEPT_COMMENTS = 50;
@@ -112,11 +116,12 @@ const earnedBy = (m: Member): Earned => ({
 const full = (m: Member): Member => ({
   ...m, skills: m.skills ?? [], friends: m.friends ?? [], incoming: m.incoming ?? [], outgoing: m.outgoing ?? [], blocked: m.blocked ?? [],
   streak: m.streak ?? 0, lessons: m.lessons ?? 0, posts: (m.posts ?? []).filter((p) => p.kind), certificates: m.certificates ?? [], examsTaken: m.examsTaken ?? [],
-  notes: m.notes ?? [], seenAt: m.seenAt ?? '', canChat: m.canChat ?? true,
+  notes: m.notes ?? [], seenAt: m.seenAt ?? '', canChat: m.canChat ?? true, listed: m.listed ?? false, interests: m.interests ?? [],
 });
 const without = (list: string[], key: string) => list.filter((k) => k !== key);
 const withOne = (list: string[], key: string) => [...without(list, key), key];
 const chatKey = (a: string, b: string) => `dm-${[a, b].sort().join('-')}`;
+const scoutKey = (email: string) => `scout-${createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 32)}`;
 const tidy = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 /** Words to be shown to another student, or the reason they may not be. */
@@ -430,7 +435,7 @@ export class Club {
     const requests = (await people(me.incoming)).map((m) => ({ username: m.username, avatar: m.avatar }));
     const earned = earnedBy(me);
     return {
-      me: { username: me.username, avatar: me.avatar, skills: me.skills, score: nebulaScore(earned), earned, certificates: me.certificates, canChat: me.canChat },
+      me: { username: me.username, avatar: me.avatar, skills: me.skills, score: nebulaScore(earned), earned, certificates: me.certificates, canChat: me.canChat, listed: Boolean(me.listed) },
       friends, requests, sent: me.outgoing, blocked: me.blocked, feed,
       notes: me.notes.map(({ read, ...n }) => ({ ...n, unread: !read && n.at > me.seenAt })),
     };
@@ -445,6 +450,104 @@ export class Club {
       await this.store.remove(chatKey(mine, other));
     }
     await this.store.remove(mine);
+  }
+
+  /* ------------------------------------------------------------ Parents and recruiters */
+
+  /** The parent proves whose profile it is with the student's own password. */
+  private async owner(username: string, password: string) {
+    const member = /^[A-Za-z][A-Za-z0-9_]{2,19}$/.test(username) ? await this.read(keyOf(username)) : null;
+    if (!member || !same(hashOf(password, member.salt), member.hash)) throw new ClubError('That username and password do not match a Campus profile.', 401);
+    return member;
+  }
+
+  async guardian(username: string, password: string): Promise<GuardianView> {
+    const member = await this.owner(username, password);
+    return { listed: Boolean(member.listed), interests: member.interests ?? [] };
+  }
+
+  /** Switching off also throws away what recruiters had sent. */
+  async list(username: string, password: string, listed: boolean): Promise<GuardianView> {
+    const member = await this.owner(username, password);
+    await this.mine(member, (m) => { m.listed = listed; if (!listed) m.interests = []; });
+    return this.guardian(username, password);
+  }
+
+  private readScout(key: string) { return this.store.transact(key, (slot) => slot.scout ?? null, false); }
+
+  private scoutToken(scout: Scout, now = Date.now()) {
+    const body = `${scoutKey(scout.email)}.${Math.floor(now / 1000) + SESSION_SECONDS}`;
+    return { token: `${body}.${createHmac('sha256', this.secret).update(`scout|${body}|${scout.hash}`).digest('base64url')}`, maxAge: SESSION_SECONDS };
+  }
+
+  async applyScout(input: { company: string; person: string; email: string; password: string }) {
+    const company = input.company.trim(); const person = input.person.trim(); const email = input.email.trim().toLowerCase();
+    if (company.length < 2 || person.length < 2) throw new ClubError('Give your company and your name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ClubError('Give your work email address.');
+    if (input.password.length < 8) throw new ClubError('Use a password of 8 letters or more.');
+    const salt = randomBytes(16).toString('base64url');
+    const scout: Scout = { id: scoutKey(email), email, company, person, salt, hash: hashOf(input.password, salt), at: new Date().toISOString(), approved: false };
+    const made = await this.store.transact(scoutKey(email), (slot) => { if (slot.scout) return false; slot.scout = scout; return true; }, true);
+    if (!made) throw new ClubError('That email already has an account. Log in instead.', 409);
+    return this.scoutToken(scout);
+  }
+
+  async scoutLogIn(email: string, password: string) {
+    const scout = await this.readScout(scoutKey(email));
+    if (!scout || !same(hashOf(password, scout.salt), scout.hash)) throw new ClubError('That email and password do not match.', 401);
+    return this.scoutToken(scout);
+  }
+
+  async whoScout(token: string | undefined, now = Date.now()): Promise<Scout> {
+    const [key, expires, sig] = (token ?? '').split('.');
+    const fail = new ClubError('Log in to the Talent Hub.', 401);
+    if (!key || !sig || !/^scout-[a-f0-9]{32}$/.test(key) || Number(expires) * 1000 < now) throw fail;
+    const scout = await this.readScout(key);
+    if (!scout || !same(sig, createHmac('sha256', this.secret).update(`scout|${key}.${expires}|${scout.hash}`).digest('base64url'))) throw fail;
+    return scout;
+  }
+
+  private approvedOnly(scout: Scout) {
+    if (!scout.approved) throw new ClubError('Your account is waiting for approval.', 403);
+  }
+
+  /** Only what shows a student's work. Never posts, friends, chats, class or anything about who they are. */
+  async talent(scout: Scout): Promise<ScoutView> {
+    const me = { company: scout.company, person: scout.person, email: scout.email, approved: scout.approved };
+    if (!scout.approved) return { me, students: [] };
+    const keys = (await this.store.keys()).filter((k) => !k.includes('-'));
+    const members = await Promise.all(keys.map((k) => this.read(k)));
+    const students: Talent[] = members.filter((m): m is Member => m !== null && Boolean(m.listed) && !m.suspended).map((m) => {
+      const score = nebulaScore(earnedBy(m));
+      return {
+        username: m.username, avatar: m.avatar, score, level: levelOf(score).name, skills: m.skills, streak: m.streak, lessons: m.lessons, certificates: m.certificates,
+        projects: m.posts.filter((p) => p.kind === 'project' && p.project && shown(p)).map((p) => p.project!),
+        interested: (m.interests ?? []).some((i) => i.email === scout.email),
+      };
+    }).sort((a, b) => b.score - a.score).slice(0, 200);
+    return { me, students };
+  }
+
+  /** Goes to the parent area only. One from each recruiter: a newer one replaces the older. */
+  async interest(scout: Scout, username: string, kind: InterestKind, message: string) {
+    this.approvedOnly(scout);
+    const said = accepted(message, 400);
+    const gone = new ClubError('That student is not listed.', 404);
+    await this.change(keyOf(username), (m) => {
+      if (!m.listed || m.suspended) throw gone;
+      const sent: Interest = { id: randomUUID(), kind, company: scout.company, person: scout.person, email: scout.email, message: said, at: new Date().toISOString() };
+      m.interests = [sent, ...(m.interests ?? []).filter((i) => i.email !== scout.email)].slice(0, 30);
+    }, gone);
+  }
+
+  async scouts(): Promise<ScoutAccount[]> {
+    const all = await Promise.all((await this.store.keys()).filter((k) => k.startsWith('scout-')).map((k) => this.readScout(k)));
+    return all.filter((s): s is Scout => s !== null).map(({ id, company, person, email, at, approved }) => ({ id, company, person, email, at, approved })).sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  async approveScout(id: string, approved: boolean) {
+    const found = await this.store.transact(id, (slot) => { if (!slot.scout) return false; slot.scout.approved = approved; return true; }, true);
+    if (!found) throw new ClubError('No such recruiter.', 404);
   }
 
   /* ------------------------------------------------------------ Looking after the place */
@@ -471,7 +574,7 @@ export class Club {
         for (const c of p.comments) if (c.reports.length) reports.push({ kind: 'comment', username: c.by, id: `${m.username}/${p.id}/${c.id}`, text: c.text, reports: c.reports.length, hidden: c.reports.length >= HIDE_AT });
       }
     }
-    return { members: members.sort((a, b) => b.score - a.score), reports, chats };
+    return { members: members.sort((a, b) => b.score - a.score), reports, chats, scouts: await this.scouts() };
   }
 
   async hidePost(username: string, id: string, hidden: boolean) {

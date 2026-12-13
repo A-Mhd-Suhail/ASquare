@@ -51,7 +51,7 @@ export interface Person { username: string; avatar: string }
 export type NoteKind = 'request' | 'accepted' | 'like' | 'comment' | 'message';
 export interface Note { id: string; kind: NoteKind; by: string; avatar: string; at: string; unread: boolean }
 export interface ClubView {
-  me: { username: string; avatar: string; skills: string[]; score: number; earned: Earned; certificates: Certificate[]; canChat: boolean };
+  me: { username: string; avatar: string; skills: string[]; score: number; earned: Earned; certificates: Certificate[]; canChat: boolean; listed: boolean };
   friends: Friend[];
   requests: Person[];
   sent: string[];

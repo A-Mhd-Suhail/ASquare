@@ -10,6 +10,7 @@ import { asClass, GRADES } from '@/lib/grades';
 import { asLanguage, LANGUAGES } from '@/lib/languages';
 import { studentSummary, type TopicResult } from '@/lib/tests/report';
 import type { Profile } from '@/lib/storage/types';
+import { UsageCharts } from './UsageCharts';
 
 function Section({ title, children, testId }: { title: string; children: React.ReactNode; testId?: string }) {
   return <section className="panel space-y-3" data-testid={testId}><h3 className="text-xl font-bold">{title}</h3>{children}</section>;
@@ -44,6 +45,8 @@ export function StudentDashboard({ profile }: { profile: Profile }) {
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map(([label, value, id]) => <div key={id} className="panel"><dt className="text-soft">{label}</dt><dd className="font-display text-2xl font-bold sm:text-3xl" data-testid={`stat-${id}`}>{value}</dd></div>)}
       </dl>
+
+      <UsageCharts student={profile.id} progress={data.progress} sessions={data.sessions} tests={data.tests} />
 
       <Section title="Overall study report" testId="overall-report">
         <div className="grid gap-4 sm:grid-cols-2">

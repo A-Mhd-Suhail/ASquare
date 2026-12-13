@@ -14,6 +14,13 @@ import { Face, Icon, send, type Run } from './shared';
 const TABS = [['home', 'Home', 'home'], ['network', 'Network', 'people'], ['chat', 'Chat', 'chat'], ['alerts', 'Alerts', 'bell'], ['profile', 'Profile', 'user']] as const;
 type Tab = (typeof TABS)[number][0];
 
+/** The head of each section that is not the feed or the profile. */
+const BANNERS: Partial<Record<Tab, [title: string, line: string, mark: string]>> = {
+  network: ['My network', 'Find friends by their username and grow your circle.', '🤝'],
+  chat: ['Chat', 'Private messages with people you are connected to.', '💬'],
+  alerts: ['Alerts', 'Requests, likes and replies, newest first.', '🔔'],
+};
+
 export function Campus({ view, name, asked, reload }: { view: ClubView; name: string; asked?: CourseId; reload(): void }) {
   const [tab, setTab] = useState<Tab>(asked ? 'profile' : 'home');
   const [friend, setFriend] = useState<string | null>(null);
@@ -48,7 +55,7 @@ export function Campus({ view, name, asked, reload }: { view: ClubView; name: st
   const shown = view.friends.find((f) => f.username === looking);
 
   return (
-    <div className="campus campus-home">
+    <div className="campus campus-home" data-tab={tab}>
       <nav className="campus-bar" aria-label="Nebula Campus">
         {TABS.filter(([id]) => id !== 'chat' || view.me.canChat).map(([id, label, icon]) => (
           <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
@@ -68,6 +75,10 @@ export function Campus({ view, name, asked, reload }: { view: ClubView; name: st
       </aside>
 
       <div key={`${tab}${looking ?? ''}`} className="campus-main campus-enter min-w-0 space-y-4">
+        {tab === 'home' && !shown && <h1 className="sr-only">Campus home</h1>}
+        {BANNERS[tab] && !shown && (
+          <header className="campus-banner"><h1>{BANNERS[tab]![0]}</h1><p>{BANNERS[tab]![1]}</p><span aria-hidden="true">{BANNERS[tab]![2]}</span></header>
+        )}
         {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
         {shown ? (
           <div className="space-y-4">
