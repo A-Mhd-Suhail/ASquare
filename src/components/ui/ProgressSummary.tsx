@@ -16,8 +16,8 @@ export function ProgressSummary({ profile, progress }: { profile: Profile; progr
   const done = new Set(progress.filter((p) => p.completed > 0).map((p) => p.key));
   return (
     <div className="space-y-6">
-      <dl className="grid gap-3 sm:grid-cols-3" data-testid="stats">
-        {stats.map(([label, value]) => <div key={label} className="stat"><dt className="text-soft">{label}</dt><dd className="font-display text-4xl font-bold tnum">{value}</dd></div>)}
+      <dl className="grid grid-cols-3 gap-2 sm:gap-3" data-testid="stats">
+        {stats.map(([label, value]) => <div key={label} className="stat max-sm:!p-2.5"><dt className="text-sm leading-tight text-soft sm:text-base">{label}</dt><dd className="font-display text-2xl font-bold tnum sm:text-4xl">{value}</dd></div>)}
       </dl>
       <section className="panel">
         <h2 className="text-xl font-bold">Curriculum progress</h2>

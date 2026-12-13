@@ -53,7 +53,7 @@ export function Children({ onView, onPermissions }: { onView(id: string): void; 
           <li key={p.id} className="panel space-y-3" data-testid="child">
             <div className="flex flex-wrap items-center gap-4">
               <span aria-hidden="true" className="text-4xl">{p.avatar}</span>
-              <div className="min-w-0 flex-1"><h2 className="text-lg font-bold">{p.nickname}</h2><p className="text-sm text-soft">Voice questions {p.voiceInput ? 'allowed' : 'off'}. Camera {p.camera ? 'allowed' : 'off'}.</p></div>
+              <div className="min-w-0 flex-1 basis-44"><h2 className="text-lg font-bold">{p.nickname}</h2><p className="text-sm text-soft">Voice questions {p.voiceInput ? 'allowed' : 'off'}. Camera {p.camera ? 'allowed' : 'off'}.</p></div>
               <label className="flex items-center gap-2">Class
                 <select className="field w-auto" value={p.grade} onChange={(e) => void guard(() => { const grade = e.target.value as GradeId; return save({ ...p, grade, subjects: CURRICULUM[grade].subjects.map((s) => s.id) }); })}>
                   {CLASS_IDS.map((g) => <option key={g} value={g}>{GRADES[g].label}</option>)}

@@ -133,7 +133,7 @@ function Tests() {
       </section>
 
       <section aria-labelledby="written-work" className="panel flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1"><h2 id="written-work" className="font-display text-xl font-bold">Check My Written Work</h2><p className="text-soft">Solve a sum on paper, show it to the camera, and find the step that went wrong.</p></div>
+        <div className="min-w-0 flex-1 basis-56"><h2 id="written-work" className="font-display text-xl font-bold">Check My Written Work</h2><p className="text-soft">Solve a sum on paper, show it to the camera, and find the step that went wrong.</p></div>
         <Link href="/test/written" className="btn btn-sun">Check My Written Work</Link>
       </section>
 

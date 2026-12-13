@@ -54,7 +54,7 @@ function Explorer() {
                   <div className="min-w-0 flex-1">
                     <h3 className="text-lg font-bold">{topic.title}</h3>
                     <details className="text-soft">
-                      <summary className="cursor-pointer">What you will learn</summary>
+                      <summary className="min-h-10 cursor-pointer py-2">What you will learn</summary>
                       <p className="mt-1">You will learn to {topic.goals.join('; ')}.</p>
                     </details>
                     {!builtin && <span className="tag mt-1">Needs the AI teacher</span>}

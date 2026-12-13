@@ -18,7 +18,7 @@ export function Logo({ light = false }: { light?: boolean }) {
         <path d="M9.5 22.5V9.5l13 13v-13" fill="none" stroke="#f5f8f2" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx="25" cy="7.5" r="2.1" fill="#f3c13a" />
       </svg>
-      <span>Nebula</span>
+      <span className="max-[22rem]:sr-only">Nebula</span>
     </Link>
   );
 }
@@ -49,7 +49,7 @@ export function SiteHeader() {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:gap-x-4 sm:px-6">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 sm:gap-x-4 sm:px-6 sm:py-2.5">
           <Logo />
           {/* One landmark for the whole bar: the child's four places first, the grown-up links quietly at its right end. */}
           <nav aria-label="Main" className="ml-2 hidden flex-1 items-center gap-1 md:flex">
@@ -62,22 +62,22 @@ export function SiteHeader() {
           </nav>
           <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:gap-3 md:max-lg:ml-auto">
             {ready && profile && (
-              <div className="flex items-center gap-2">
-                <CharacterFigure id={teacher.id} className="hidden h-9 w-auto 2xl:block" />
+              <div className="flex items-center gap-1 sm:gap-2">
+                <span className="hidden 2xl:block"><CharacterFigure id={teacher.id} className="h-9 w-auto" /></span>
                 <label className="flex items-center gap-1.5">
                   <span aria-hidden="true" className="hidden text-2xl xl:inline">{profile.avatar}</span>
                   <span className="sr-only">Who is learning</span>
-                  <select className="field w-auto max-w-[8.75rem] !min-h-11 !py-1 !pl-3 !pr-8 text-sm sm:max-w-none sm:text-base" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
+                  <select className="field w-auto max-w-[8.75rem] max-[22rem]:max-w-[7rem] !min-h-11 !py-1 !pl-3 !pr-8 text-sm sm:max-w-none sm:text-base" value={profile.id} onChange={(e) => select(e.target.value)} data-testid="profile-switcher">
                     {profiles.map((p) => <option key={p.id} value={p.id}>{p.nickname}, {GRADES[p.grade].label}</option>)}
                   </select>
                 </label>
-                {signedIn && <button type="button" className="grownup-link !text-base" onClick={signOut}>Log out</button>}
+                {signedIn && <button type="button" className="grownup-link !px-1 !text-sm sm:!px-2 sm:!text-base" onClick={signOut}>Log out</button>}
               </div>
             )}
           </div>
         </div>
         {/* On phones and small tablets the child's four places move to the thumb bar below. */}
-        <div className="flex items-center gap-1 border-t border-line px-2 pb-1 pt-0.5 lg:hidden">
+        <div className="flex items-center gap-1 border-t border-line px-2 lg:hidden">
           {/* On a phone the bottom bar is "Learning"; this row is the bar that holds About, Parent area and Settings. */}
           <nav aria-label="Main" className="flex flex-wrap items-center gap-0.5 max-md:flex md:hidden">
             {GROWNUP_LINKS.map((link) => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className="grownup-link !text-[0.8125rem]">{link.label}</Link>)}

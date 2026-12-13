@@ -165,9 +165,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   return (
     <div className="flex h-dvh flex-col gap-2 p-2 sm:px-3" data-testid="classroom" data-phase={phase}>
       {/* A slim, quiet frame: the board is the screen, the lesson needs nothing else around it. */}
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap sm:gap-3">
+      <header className="flex items-center gap-x-1 sm:gap-3">
         <Link href="/dashboard" className="btn btn-tool !px-3" aria-label="Back to my learning">{icon(ICON.back)}</Link>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:sr-only">
           <h1 className="truncate text-lg sm:text-xl" data-testid="lesson-title">{state.tracks[0]?.title ?? 'Classroom'}</h1>
           <p className="hidden items-center gap-2 overflow-hidden whitespace-nowrap text-sm text-soft lg:flex lg:flex-wrap">
             <span><span aria-hidden="true">{profile.avatar} </span>{profile.nickname}, {GRADES[profile.grade].label}</span>
@@ -175,7 +175,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             {status.mock && <span className="tag !bg-red-100 !text-danger" data-testid="mock-banner">TEST MODE: mock AI, not a real teacher</span>}
           </p>
         </div>
-        <div className="flex basis-full items-center justify-between gap-1 sm:basis-auto sm:justify-end sm:gap-2">
+        <div className="flex flex-1 items-center justify-end gap-1 sm:flex-none sm:gap-2">
         <select
           className="field !min-h-11 !w-auto shrink-0 !py-1 !pl-3 !pr-8 text-sm sm:text-base" aria-label="Language" data-testid="lesson-language" value={asLanguage(profile.language)} disabled={mic.listening}
           onChange={(e) => { room.retrySound(); void save({ ...profile, language: asLanguage(e.target.value) }).catch(() => setLoadProblem('The language could not be saved.')); }}
@@ -213,9 +213,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             )}
             empty={(
               <div className="max-w-md">
-                <p className="font-display text-3xl font-bold sm:text-4xl">{loadProblem ?? t.greeting(profile.nickname)}</p>
-                <div className="mt-5 flex flex-col items-stretch gap-3">
-                  {suggestions(profile.grade).map((s) => <button key={s} type="button" className="btn btn-sun btn-big" onClick={() => startLesson(s)}>{s}</button>)}
+                <p className="font-display text-xl font-bold sm:text-4xl">{loadProblem ?? t.greeting(profile.nickname)}</p>
+                <div className="mt-3 flex flex-col items-stretch gap-2 sm:mt-5 sm:gap-3">
+                  {suggestions(profile.grade).map((s) => <button key={s} type="button" className="btn btn-sun btn-big max-sm:!min-h-11 max-sm:!py-2 max-sm:!text-base" onClick={() => startLesson(s)}>{s}</button>)}
                   <Link href="/books" className="btn btn-quiet">Teach me from my book or a page</Link>
                 </div>
               </div>

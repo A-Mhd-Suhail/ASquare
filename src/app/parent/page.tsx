@@ -37,7 +37,7 @@ function Area() {
         <button type="button" className="btn btn-quiet" onClick={() => { lock(); router.push('/dashboard'); }}>Lock and leave</button>
       </div>
       {/* Every section stays in view: they wrap onto more rows rather than scrolling out of sight. */}
-      <div role="tablist" aria-label="Parent area sections" className="seg w-full border-b border-line pb-4">
+      <div role="tablist" aria-label="Parent area sections" className="seg w-full border-b border-line pb-4 max-sm:!grid max-sm:grid-cols-2 max-sm:[&>*]:!px-2 max-sm:[&>*]:text-center max-sm:[&>*]:text-sm max-sm:[&>*]:leading-tight max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">
         {TABS.map(([id, label]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="tab-panel" onClick={() => setTab(id)}>{label}</button>)}
       </div>
       <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
