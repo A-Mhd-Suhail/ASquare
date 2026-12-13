@@ -169,7 +169,7 @@ export function Graph({ v, element }: VisualProps<'graph'>) {
           return (
             <g key={i} data-anim="pop" data-hl={on ? element.highlight!.step : undefined}>
               <circle cx={at.x} cy={at.y} r={on ? 8 : 5} fill={CHALK.yellow} />
-              <Label x={at.x + (flip ? -8 : 8)} y={at.y - 12} size={13} anchor={flip ? 'end' : 'start'} color={CHALK.yellow}>{chalkText(p.label ?? `(${tidy(p.x)}, ${tidy(p.y)})`)}</Label>
+              <g className="board-point-label"><Label x={at.x + (flip ? -8 : 8)} y={at.y - 12} size={13} anchor={flip ? 'end' : 'start'} color={CHALK.yellow}>{chalkText(p.label ?? `(${tidy(p.x)}, ${tidy(p.y)})`)}</Label></g>
             </g>
           );
         })}

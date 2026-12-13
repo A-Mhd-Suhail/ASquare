@@ -1,5 +1,6 @@
 'use client';
 
+import { Thinking } from '@/components/ui/Thinking';
 import { useEffect, useRef, useState } from 'react';
 import { useTeacher } from '@/lib/client/learner';
 import { CHARACTERS } from '@/lib/characters/registry';
@@ -187,7 +188,12 @@ export function TestRunner({ paper, profile, store, retryOf, draft, onDone, onLe
                   <p role="alert" className="font-bold text-danger">{problem}</p>
                   <button type="button" className="btn btn-sun" data-testid="finish-retry" onClick={() => void finish()}>Try again</button>
                 </>
-              ) : <p role="status" className="font-display text-xl font-bold">Checking your answers…</p>}
+              ) : (
+                <div className="grid justify-items-center gap-3">
+                  <p className="font-display text-xl font-bold">Checking your answers…</p>
+                  <Thinking active kind="marking" />
+                </div>
+              )}
             </section>
           )}
         </div>

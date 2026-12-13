@@ -1,5 +1,6 @@
 'use client';
 
+import { Thinking } from '@/components/ui/Thinking';
 import Link from 'next/link';
 import { PermissionLink } from '@/components/ui/PermissionLink';
 import { useSearchParams } from 'next/navigation';
@@ -107,13 +108,13 @@ function Tests() {
       {failed && <p role="alert" className="notice" data-tone="bad">Saved results could not be loaded. <button type="button" className="link" onClick={() => void reload()}>Try again</button></p>}
       {problem && <p role="alert" className="notice" data-tone="bad" data-testid="test-problem">{problem.text} {problem.parent && <PermissionLink student={profile.id} />}</p>}
       {making && (
-        <section role="status" className="panel flex flex-wrap items-center gap-5" data-testid="test-making">
+        <section className="panel flex flex-wrap items-center justify-center gap-5" data-testid="test-making">
           <CharacterFigure id={teacher} state="thinking" className="h-24 w-auto shrink-0" label="" />
           <div className="min-w-0 flex-1 space-y-3">
             <p className="font-display text-xl font-bold">{teacherName} is writing your test…</p>
             <p className="text-soft">This can take up to a minute. Questions are written fresh for you, then checked.</p>
-            <div aria-hidden="true" className="space-y-2"><div className="shimmer h-3 w-4/5 rounded-full" /><div className="shimmer h-3 w-3/5 rounded-full" /><div className="shimmer h-3 w-2/3 rounded-full" /></div>
           </div>
+          <Thinking active kind="test" language={language} />
         </section>
       )}
 

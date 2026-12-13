@@ -1,5 +1,6 @@
 'use client';
 
+import { Thinking } from '@/components/ui/Thinking';
 import { PermissionLink } from '@/components/ui/PermissionLink';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -290,7 +291,8 @@ export function LiveTest({ profile }: { profile: Profile }) {
             <QuestionBoard question={question} evaluation={evaluation} confirmed={confirmed} mistakeHere={teacher.t.mistakeHere} shouldBe={teacher.t.shouldBe} onNew={newSum} />
           </div>
         )}
-        <section className="live-camera" aria-label="Your paper">
+        <section className="live-camera relative" aria-label="Your paper">
+          <Thinking active={checking} kind="paper" language={profile.language} className="thinking-center" />
           {!profile.camera ? (
             <p className="notice" data-testid="camera-not-allowed">The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then Children, and tick <strong>Camera</strong>. You can still type your steps.</p>
           ) : (
