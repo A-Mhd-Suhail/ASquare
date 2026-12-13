@@ -77,7 +77,7 @@ test('nothing reaches Gemini until a parent unlocks it and gives permission, and
     await expect(page.getByTestId('sound-problem')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Report this answer' }).click();
-    await expect(page.getByTestId('ai-notice')).toContainText('Saved for a grown-up to read.');
+    await expect(page.getByTestId('ai-notice')).toContainText('Reported to the Nebula team.');
 
     // The parent sees the report and takes permission back.
     await page.goto('/parent?tab=privacy');

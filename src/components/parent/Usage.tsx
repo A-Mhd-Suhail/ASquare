@@ -1,5 +1,6 @@
 'use client';
 
+import { ReportsInbox } from './ReportsInbox';
 import { useCallback, useEffect, useState } from 'react';
 import type { ServerStatus } from '@/lib/client/status';
 import type { Limits, Pricing } from '@/lib/server/config';
@@ -141,6 +142,8 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
           <tbody>{report.history.map((d) => <tr key={d.date} className="border-t border-line"><td className="py-1">{d.date}</td><td>{d.aiRequests}</td><td>{d.builtinRequests}</td><td>{d.inputTokens}</td><td>{d.outputTokens}</td><td>{d.errors}</td><td>{usd(d.costs?.ai ?? 0)}</td><td>{usd(d.costs?.stt ?? 0)}</td><td>{usd(d.costs?.tts ?? 0)}</td><td>{usd(d.costUsd)}</td></tr>)}</tbody>
         </table>
       </section>
+
+      <ReportsInbox />
     </div>
   );
 }

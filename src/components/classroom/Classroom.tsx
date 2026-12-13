@@ -16,6 +16,7 @@ import { asCharacter, CHARACTERS } from '@/lib/characters/registry';
 import { useClassroom } from './useClassroom';
 import { useListening } from './useListening';
 import { addReport } from '@/lib/storage/reports';
+import { sendReport } from '@/lib/client/report';
 import { SiteHeader, TeacherGate } from '@/components/ui/SiteHeader';
 import { StudentLogin } from '@/components/ui/StudentLogin';
 import { TestOffer } from './TestOffer';
@@ -57,7 +58,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   const [text, setText] = useState('');
   const [notes, setNotes] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [reported, setReported] = useState<string | null>(null);
+  const [reported, setReported] = useState<{ id: string; sent: boolean } | null>(null);
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const begun = useRef(false);
   const input = useRef<HTMLInputElement>(null);
@@ -330,9 +331,14 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         </form>
         <p className="flex flex-wrap items-center gap-x-3 text-[11px] leading-tight text-soft sm:text-sm sm:leading-snug" data-testid="ai-notice">
           <span>{t.aiNotice}</span>
-          {latest && latest.steps.length > 0 && (reported === latest.id
-            ? <span role="status">{t.reported}</span>
-            : <button type="button" className="link" onClick={() => { if (addReport({ profileId: profile.id, title: latest.title, question: latest.request, answer: latest.steps.map((s) => s.say).join(' ') })) setReported(latest.id); }}>{t.report}</button>)}
+          {latest && latest.steps.length > 0 && (reported?.id === latest.id
+            ? <span role="status">{reported.sent ? t.reportSent : t.reported}</span>
+            : <button type="button" className="link" onClick={async () => {
+              const report = { title: latest.title, question: latest.request, answer: latest.steps.map((s) => s.say).join(' ') };
+              const saved = addReport({ profileId: profile.id, ...report });
+              const sent = await sendReport(report);
+              if (saved || sent) setReported({ id: latest.id, sent });
+            }}>{t.report}</button>)}
         </p>
       </section>
     </div>
