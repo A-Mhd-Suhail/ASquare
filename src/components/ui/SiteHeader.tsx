@@ -60,7 +60,7 @@ function AccountMenu() {
   if (!profile) return null;
   return (
     <details ref={menu} className="bar-me">
-      <summary aria-label={`Account of ${profile.nickname}`} data-testid="profile-switcher">
+      <summary title="Your account" data-testid="profile-switcher">
         <span className="bar-face" aria-hidden="true">{profile.avatar}</span>
         <span className="bar-who"><strong>{profile.nickname}<span className="sr-only">, </span></strong><small>{GRADES[profile.grade].label}</small></span>
         <Glyph d="m7 10 5 5 5-5" />

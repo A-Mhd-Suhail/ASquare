@@ -19,7 +19,7 @@ import { useClassroom } from './useClassroom';
 import { useListening } from './useListening';
 import { addReport } from '@/lib/storage/reports';
 import { sendReport } from '@/lib/client/report';
-import { SiteHeader, TeacherGate } from '@/components/ui/SiteHeader';
+import { TeacherGate } from '@/components/ui/SiteHeader';
 import { StudentLogin } from '@/components/ui/StudentLogin';
 import { TestOffer } from './TestOffer';
 import { DoubtMoment, Verdict } from '@/components/ui/Moments';
@@ -378,14 +378,7 @@ export function Classroom({ start }: { start: Start }) {
   const { ready, store, profile, signedIn } = useLearner();
   const { status, failed, refresh } = useServerStatus();
   if (!ready || !store || (!status && !failed)) return <main id="main" className="grid h-dvh place-items-center"><p role="status">Opening the classroom…</p></main>;
-  if (!profile) {
-    return (
-      <main id="main" className="page grid min-h-dvh place-items-center">
-        <div className="panel max-w-md text-center"><h1 className="text-2xl font-bold">Log in first</h1><p className="mt-2 text-soft">Your lessons open after you log in.</p><Link href="/dashboard" className="btn btn-sun mt-5">Log in</Link></div>
-      </main>
-    );
-  }
-  if (signedIn !== profile.id) return <><SiteHeader /><main id="main" className="page"><StudentLogin /></main></>;
+  if (!profile || signedIn !== profile.id) return <StudentLogin />;
   if (!status) {
     return (
       <main id="main" className="page grid min-h-dvh place-items-center">

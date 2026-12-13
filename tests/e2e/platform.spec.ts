@@ -197,6 +197,14 @@ test.describe('accessibility (automated checks only)', () => {
       expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 4).join(', ')}`)).toEqual([]);
     });
   }
+  test('no detectable violations on the front door', async ({ page }) => {
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('student-login')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(1000);
+    const result = await new AxeBuilder({ page }).analyze();
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 4).join(', ')}`)).toEqual([]);
+  });
   test('no detectable violations in a running lesson and the parent area', async ({ page }) => {
     await withLearners(page, [{ grade: 'c2' }]);
     await open(page, 'What is 2 + 3?');

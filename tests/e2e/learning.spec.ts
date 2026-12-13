@@ -65,6 +65,7 @@ test('a new student makes one profile and comes back with the same PIN', async (
     const fresh = await context.newPage();
     await fresh.goto(address);
     await expect(fresh.getByTestId('student-login'), address).toBeVisible();
+    await expect(fresh.locator('main'), address).toHaveCount(1);
     await fresh.close();
   }
 
@@ -73,7 +74,7 @@ test('a new student makes one profile and comes back with the same PIN', async (
   await page.goto('/onboarding');
   await page.getByText('I am this child’s parent or guardian').click();
   await page.getByLabel('Username', { exact: true }).fill(' meena ');
-  await page.getByText('Class 1', { exact: true }).click();
+  await page.getByRole('main').getByText('Class 1', { exact: true }).click();
   await page.getByRole('button', { name: 'Start learning' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('already set up');
   await page.getByRole('button', { name: 'Log in as Meena' }).click();

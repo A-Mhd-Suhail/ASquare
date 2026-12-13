@@ -87,11 +87,11 @@ export function StudentLogin() {
 
   return (
     <div className="door" data-testid="student-login">
-      <aside className="door-board" aria-hidden="true">
+      <aside className="door-board">
         <span className="door-logo"><Logo light /></span>
         <p className="door-line">Ask why.<br />Your teacher draws the answer.</p>
-        <p className="door-chalk"><span>½ + ¼ = ¾</span><span>E = mc²</span><span>for (i = 0; i &lt; n; i++)</span></p>
-        <div className="door-cast">
+        <p className="door-chalk" aria-hidden="true"><span>½ + ¼ = ¾</span><span>E = mc²</span><span>for (i = 0; i &lt; n; i++)</span></p>
+        <div className="door-cast" aria-hidden="true">
           {(['momo', 'pip', 'astra'] as const).map((id) => <CharacterFigure key={id} id={id} state={id === 'pip' ? 'happy' : 'idle'} className="h-full w-auto" />)}
         </div>
       </aside>
@@ -108,7 +108,7 @@ export function StudentLogin() {
               <label htmlFor="door-password">Password</label>
               <div className="relative">
                 <input id="door-password" type={shown ? 'text' : 'password'} value={password} maxLength={200} autoComplete="current-password" onChange={(e) => setPassword(e.target.value)} />
-                <button type="button" className="door-peek" aria-pressed={shown} aria-label="Show password" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
+                <button type="button" className="door-peek" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
               </div>
             </div>
             {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
