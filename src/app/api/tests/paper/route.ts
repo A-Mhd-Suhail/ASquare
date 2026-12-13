@@ -65,9 +65,9 @@ async function handlePOST(request: Request) {
   });
   if (!result.ok) return json({ error: result.message, code: result.code }, result.status);
   let questions = parsePaper(result.text, ask);
-  // Upper-school sums are long enough for a key to be wrong, so it is solved a second time. If that cannot
+  // A key can be wrong in any class, so it is solved a second time. If that cannot
   // be done (the free allowance is used up), the paper is given as it is.
-  if (upper && questions.length >= LEAST) {
+  if (questions.length >= LEAST) {
     const second = await runTask(request, { purposes: ['tests'], studentRef, sessionRef, system: VERIFY_SYSTEM, prompt: verifyPrompt(questions), maxTokens: 4_000, effort: 'medium' });
     if (second.ok) questions = agreedQuestions(questions, second.text, grade);
   }

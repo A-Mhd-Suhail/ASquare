@@ -10,6 +10,9 @@ const PAINTED = new WeakMap<SectionIndex, Set<string>>();
 
 /** How many lines each working holds, so a long derivation cannot run off the board for ever. */
 const WRITTEN = new WeakMap<SectionIndex, Map<string, number>>();
+/** How many things each picture of objects holds, so that a number written on it can be held to it. */
+const COUNTS = new WeakMap<SectionIndex, Map<string, number>>();
+const counts = (section: SectionIndex) => COUNTS.get(section) ?? COUNTS.set(section, new Map()).get(section)!;
 const MAX_LINES = 14;
 
 /** Balancing starts from an unbalanced equation and passes through more: words that say so, never a claim that it is balanced. */
@@ -92,6 +95,7 @@ export function validateStep(input: unknown, section: SectionIndex): StepResult 
       if (section.has(action.id)) { dropped.push(`duplicate element ${action.id}`); continue; }
       section.set(action.id, action.visual.kind);
       if (action.visual.kind === 'working') WRITTEN.set(section, (WRITTEN.get(section) ?? new Map()).set(action.id, action.visual.lines.length));
+      if (action.visual.kind === 'objects') counts(section).set(action.id, action.visual.count);
       if (action.visual.kind === 'objects' && action.visual.paint) PAINTED.set(section, (PAINTED.get(section) ?? new Set()).add(action.id));
       actions.push(action);
       continue;
@@ -124,6 +128,25 @@ export function validateStep(input: unknown, section: SectionIndex): StepResult 
       const count = (WRITTEN.get(section)?.get(action.target) ?? 0) + action.lines.length;
       if (count > MAX_LINES) { dropped.push('the working is full'); continue; }
       WRITTEN.set(section, (WRITTEN.get(section) ?? new Map()).set(action.target, count));
+    }
+    if (action.do === 'add' || action.do === 'remove') {
+      counts(section).set(action.target, Math.max(0, (counts(section).get(action.target) ?? 0) + (action.do === 'add' ? action.count : -action.count)));
+    }
+    // "20" written under two apples teaches the wrong thing: the picture is made to match the number.
+    const held = action.do === 'label' && kind === 'objects' ? counts(section).get(action.target) : undefined;
+    if (action.do === 'label' && held !== undefined && /^\s*\d+\s*$/.test(action.text) && Number(action.text) !== held) {
+      const wanted = Number(action.text);
+      if (wanted > 30 || Math.abs(wanted - held) > 20 || PAINTED.get(section)?.has(action.target)) {
+        const id = `${action.target}-n${wanted}`.slice(0, 32);
+        if (wanted <= 100000 && !section.has(id)) {
+          section.set(id, 'number');
+          actions.push({ do: 'show', id, visual: { kind: 'number', value: wanted, trace: false } });
+        }
+        dropped.push(`label ${wanted} on ${held} things replaced by the number`);
+        continue;
+      }
+      actions.push({ do: wanted > held ? 'add' : 'remove', target: action.target, count: Math.abs(wanted - held) });
+      counts(section).set(action.target, wanted);
     }
     actions.push(action);
   }

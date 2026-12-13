@@ -608,7 +608,8 @@ export class Director {
   }
 
   /** Gives up on the current doubt and returns to what was interrupted. */
-  leaveDoubt() {
+  /** `stepBack` also takes the lesson underneath back one step, to hear again what led to the doubt. */
+  leaveDoubt({ stepBack = false }: { stepBack?: boolean } = {}) {
     const track = this.active();
     if (!track || this.state.stack.length < 2) return;
     this.cancelTransition();
@@ -620,7 +621,17 @@ export class Director {
       this.streams.delete(track.id);
       this.patchTrack(track.id, { finished: true, stream: track.stream === 'loading' ? 'complete' : track.stream });
     }
+    if (stepBack) this.rewind(this.state.stack.filter((id) => id !== track.id).at(-1));
     this.returnFrom(track.id);
+  }
+
+  /** Moves a suspended section back one step, so that it plays again from there. */
+  private rewind(trackId: string | undefined) {
+    const track = trackId ? this.track(trackId) : undefined;
+    if (!track || track.cursor < 0) return;
+    this.cancelRun(track.id);
+    // A question not yet answered is asked again when its step is reached.
+    this.patchTrack(track.id, { cursor: Math.max(0, track.cursor - 1), waiting: false, check: track.check?.resolved ? track.check : undefined });
   }
 
   retry() {

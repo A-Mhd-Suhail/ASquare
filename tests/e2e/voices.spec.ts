@@ -36,7 +36,7 @@ test('three voices are offered, previewed, chosen, kept after a reload, and used
   await expect(panel.getByTestId('voice-note-male_a')).toHaveCount(0);
 
   // Each preview is spoken in its own voice and tone, before anything is chosen.
-  for (const [id, voice, pitch] of [['female_a', 'Isha Test', 1.05], ['female_b', 'Veena Test', 1.25], ['male_a', 'Rishi Test', 0.8]] as const) {
+  for (const [id, voice, pitch] of [['female_a', 'Isha Test', 1], ['female_b', 'Veena Test', 1.05], ['male_a', 'Rishi Test', 0.95]] as const) {
     await panel.getByRole('button', { name: `Preview ${panel.page().url() && ({ female_a: 'Female Voice A', female_b: 'Female Voice B', male_a: 'Male Voice A' })[id]}` }).click();
     await expect.poll(() => page.evaluate(() => window.__voiceLog.at(-1)?.voice)).toBe(voice);
     expect((await page.evaluate(() => window.__voiceLog.at(-1)))!.pitch).toBe(pitch);
@@ -52,9 +52,9 @@ test('three voices are offered, previewed, chosen, kept after a reload, and used
   await page.getByTestId('dashboard-voice').locator('summary').click();
   await expect(page.getByTestId('voice-female_b')).toHaveAttribute('data-selected', 'true');
   await open(page, 'Teach me addition');
-  await expect.poll(() => page.evaluate(() => window.__voiceLog.filter((l) => l.pitch === 1.25).length), { timeout: 30_000 }).toBeGreaterThan(1);
+  await expect.poll(() => page.evaluate(() => window.__voiceLog.filter((l) => l.pitch === 1.05).length), { timeout: 30_000 }).toBeGreaterThan(1);
   const lesson = await page.evaluate(() => window.__voiceLog);
-  expect(lesson.every((l) => l.voice === 'Veena Test' && l.pitch === 1.25 && l.rate > 1)).toBe(true);
+  expect(lesson.every((l) => l.voice === 'Veena Test' && l.pitch === 1.05 && l.rate > 1)).toBe(true);
 
   // Changing the voice in the classroom pauses the lesson, and the next sentences use the new voice.
   await page.getByTestId('voice-button').click();
@@ -64,7 +64,7 @@ test('three voices are offered, previewed, chosen, kept after a reload, and used
   const before = await page.evaluate(() => window.__voiceLog.length);
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByTestId('continue').click();
-  await expect.poll(() => page.evaluate((n) => window.__voiceLog.slice(n).some((l) => l.voice === 'Rishi Test' && l.pitch === 0.8), before), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => page.evaluate((n) => window.__voiceLog.slice(n).some((l) => l.voice === 'Rishi Test' && l.pitch === 0.95), before), { timeout: 30_000 }).toBe(true);
   // The rest of the sentence that was paused may finish in the old voice; every later sentence is in the new one.
   expect(await page.evaluate((n) => window.__voiceLog.slice(n).filter((l) => l.voice === 'Veena Test').length, before)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => window.__voiceLog.at(-1)!.voice)).toBe('Rishi Test');
@@ -81,7 +81,7 @@ test('with only one voice on the device the choices say so instead of pretending
   await expect(page.getByTestId('voice-note-male_a')).toContainText('no man’s voice');
   await page.getByTestId('voice-male_a').getByRole('radio').click();
   await open(page, 'Teach me addition');
-  await expect.poll(() => page.evaluate(() => window.__voiceLog.filter((l) => l.pitch === 0.8).length), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__voiceLog.filter((l) => l.pitch === 0.82).length), { timeout: 30_000 }).toBeGreaterThan(0);
 });
 
 test('Pre-KG, LKG and UKG can be chosen and are taught at their own level', async ({ page }) => {

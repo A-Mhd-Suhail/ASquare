@@ -111,7 +111,8 @@ export function evaluateWork(input: EvaluateInput): Evaluation {
     bbox: bboxOf(l), status: unfinished[i] ? 'incomplete' : status(checked.lines[i].verdict),
   }));
   const mistakes: MistakeT[] = [];
-  const questionNumbers = question ? operandsOf(question) : null;
+  // Algebra is rearranged, not copied number for number, so only plain sums are compared with the question.
+  const questionNumbers = question && !/[a-z]/i.test(question) ? operandsOf(question) : null;
   let copyChecked = false;
 
   raw.forEach((line, i) => {

@@ -204,10 +204,10 @@ export function browserNarrator(rate: number, onFailure: (reason: string, langua
       // A remote voice sends the words to the browser maker, so it needs approval.
       let voice = pickVoice(voices, language, { localOnly: !options.allowRemote, name: options.voiceName });
       // The student's own choice of voice, matched to what this device has.
-      let pitch = 1.05;
+      let pitch = 1;
       let pace = 1;
       const chosen = options.teacherVoice ? resolveTeacherVoices(voices, language, { localOnly: !options.allowRemote }).find((r) => r.choice.id === options.teacherVoice) : undefined;
-      if (chosen?.voice) { voice = chosen.voice; pitch = chosen.choice.pitch; pace = chosen.choice.rate; }
+      if (chosen?.voice) { voice = chosen.voice; pitch = chosen.pitch; pace = chosen.rate; }
       // Another language's voice is never used in its place: the words are shown instead. Only
       // a browser that lists no voices at all is left to find an English one by itself.
       if (!voice && !(options.allowRemote && !voices.length && language === 'en-IN')) {

@@ -136,7 +136,8 @@ export const VisualSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('table'), title: text(40).optional(), headers: z.array(text(24)).min(1).max(6), rows: z.array(z.array(z.string().trim().max(32)).min(1).max(6)).min(1).max(10) })
     .refine((t) => t.rows.every((row) => row.length === t.headers.length), 'every row needs one cell for each heading'),
   z.object({ kind: z.literal('stage'), title: text(40).optional(), objects: stageObjects, focus: z.array(elementId).max(8).default([]) }),
-  z.object({ kind: z.literal('letter'), letter: z.string().regex(/^[A-Za-z]$/), case: z.enum(['upper', 'lower', 'both']).default('both'), trace: z.boolean().default(true) }),
+  // One English letter, or one Tamil, Telugu or Devanagari letter with its vowel signs.
+  z.object({ kind: z.literal('letter'), letter: z.string().regex(/^(?:[A-Za-z]|(?=.{1,4}$)[\u0904-\u0939\u0B85-\u0BB9\u0C05-\u0C39][\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F]*)$/), case: z.enum(['upper', 'lower', 'both']).default('both'), trace: z.boolean().default(true) }),
   z.object({ kind: z.literal('word_picture'), word: text(16), icon }),
   z.object({ kind: z.literal('number'), value: int(0, 100000), word: text(40).optional(), trace: z.boolean().default(false) }),
   z.object({ kind: z.literal('objects'), object: icon, count: int(0, 30), label: text(30).optional(), paint: z.array(z.enum(PAINT_NAMES)).max(30).optional() })

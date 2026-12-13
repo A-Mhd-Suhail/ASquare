@@ -314,6 +314,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? t.soundOn : t.soundOff} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
           <button type="button" className="btn btn-tool !min-h-11 !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
           {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet !min-h-11" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
+          {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet !min-h-11" data-testid="step-before" onClick={() => director.leaveDoubt({ stepBack: true })}>{t.stepBefore}</button>}
           {profile.voiceInput && (
             <label className="flex min-h-11 items-center gap-2 text-sm max-sm:text-[11px] max-sm:leading-tight sm:ml-auto sm:basis-auto sm:whitespace-nowrap" title="Works best with headphones">
               <input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={mic.handsFree} onChange={(e) => mic.setHandsFree(e.target.checked)} />
