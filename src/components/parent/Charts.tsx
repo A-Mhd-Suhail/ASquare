@@ -1,0 +1,110 @@
+'use client';
+
+/** The parent's graphs. Plain SVG; every chart has the same numbers as words or a table beside it. */
+import { useState } from 'react';
+
+export interface Point { label: string; value: number; tip: string }
+/** Fixed order, checked for colour-blind readers against white. */
+const COLOURS = ['#2a78d6', '#1baf7a', '#eda100', '#008300', '#4a3aa7'];
+const OTHER = '#8a8f8c';
+
+function Card({ title, note, points, unit, empty, children }: { title: string; note?: string; points: Point[]; unit: string; empty: string; children: React.ReactNode }) {
+  return (
+    <figure className="chart-card" data-testid="chart">
+      <figcaption><strong>{title}</strong>{note && <span>{note}</span>}</figcaption>
+      {points.some((p) => p.value > 0) ? (
+        <>
+          {children}
+          <details className="chart-table"><summary>See the numbers</summary>
+            <table><thead><tr><th scope="col">{title}</th><th scope="col">{unit}</th></tr></thead>
+              <tbody>{points.map((p, i) => <tr key={i}><th scope="row">{p.label}</th><td>{p.value}</td></tr>)}</tbody></table>
+          </details>
+        </>
+      ) : <p className="chart-empty">{empty}</p>}
+    </figure>
+  );
+}
+
+/** What is under the finger or the pointer, said in words above the plot. */
+function useTip() {
+  const [tip, setTip] = useState('');
+  const on = (text: string) => ({ onPointerEnter: () => setTip(text), onPointerDown: () => setTip(text), onPointerLeave: () => setTip('') });
+  return { tip, on };
+}
+
+const W = 320; const H = 140; const BASE = 118;
+/** Every label if there is room, else the first, the middle and the last. */
+const named = (i: number, n: number) => n <= 7 || i === 0 || i === n - 1 || i === Math.floor((n - 1) / 2);
+
+export function Bars({ title, note, points, unit, empty }: { title: string; note?: string; points: Point[]; unit: string; empty: string }) {
+  const { tip, on } = useTip();
+  const most = Math.max(...points.map((p) => p.value), 1);
+  const step = W / points.length;
+  return (
+    <Card title={title} note={note} points={points} unit={unit} empty={empty}>
+      <p className="chart-tip" aria-hidden="true">{tip || `Most: ${most} ${unit.toLowerCase()}`}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}. ${points.filter((p) => p.value > 0).map((p) => p.tip).join('. ')}`}>
+        <line x1="0" y1={BASE} x2={W} y2={BASE} className="chart-axis" />
+        {points.map((p, i) => {
+          const h = p.value ? Math.max(3, (p.value / most) * (BASE - 8)) : 0;
+          const x = i * step + 1; const w = step - 2; const r = Math.min(4, h, w / 2);
+          return (
+            <g key={i} {...on(p.tip)}>
+              <rect x={i * step} y="0" width={step} height={BASE} fill="transparent" />
+              {h > 0 && <path className="chart-bar" style={{ animationDelay: `${i * 30}ms` }} fill={COLOURS[0]} d={`M${x} ${BASE}V${BASE - h + r}q0 ${-r} ${r} ${-r}H${x + w - r}q${r} 0 ${r} ${r}V${BASE}Z`} />}
+              {named(i, points.length) && <text x={i * step + step / 2} y={H - 6} textAnchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'} dx={i === 0 ? -step / 2 + 1 : i === points.length - 1 ? step / 2 - 1 : 0}>{p.label}</text>}
+            </g>
+          );
+        })}
+      </svg>
+    </Card>
+  );
+}
+
+export function Line({ title, note, points, unit, empty }: { title: string; note?: string; points: Point[]; unit: string; empty: string }) {
+  const { tip, on } = useTip();
+  const x = (i: number) => (points.length === 1 ? W / 2 : 30 + (i * (W - 40)) / (points.length - 1));
+  const y = (v: number) => BASE - (Math.min(100, v) / 100) * (BASE - 10);
+  const last = points.at(-1);
+  return (
+    <Card title={title} note={note} points={points} unit={unit} empty={empty}>
+      <p className="chart-tip" aria-hidden="true">{tip || (last ? `Latest: ${last.value}%` : '')}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}. ${points.map((p) => p.tip).join('. ')}`}>
+        {[0, 50, 100].map((v) => <g key={v}><line x1="28" y1={y(v)} x2={W} y2={y(v)} className="chart-axis" /><text x="22" y={y(v) + 3} textAnchor="end">{v}</text></g>)}
+        <polyline className="chart-line" pathLength={1} fill="none" stroke={COLOURS[0]} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')} />
+        {points.map((p, i) => (
+          <g key={i} {...on(p.tip)}>
+            <circle cx={x(i)} cy={y(p.value)} r="12" fill="transparent" />
+            <circle cx={x(i)} cy={y(p.value)} r="4.5" fill={COLOURS[0]} stroke="#fff" strokeWidth="2" />
+          </g>
+        ))}
+        {points.map((p, i) => named(i, points.length) && <text key={i} x={x(i)} y={H - 6} textAnchor={i === points.length - 1 && i > 0 ? 'end' : 'middle'}>{p.label}</text>)}
+      </svg>
+    </Card>
+  );
+}
+
+export function Pie({ title, note, points, unit, empty }: { title: string; note?: string; points: Point[]; unit: string; empty: string }) {
+  const { tip, on } = useTip();
+  const sorted = points.filter((p) => p.value > 0).sort((a, b) => b.value - a.value);
+  // Never a sixth colour: the rest are counted together.
+  const rest = sorted.slice(5).reduce((n, p) => n + p.value, 0);
+  const slices = [...sorted.slice(0, 5), ...(rest ? [{ label: 'Other', value: rest, tip: `Other: ${rest}` }] : [])];
+  const total = slices.reduce((n, p) => n + p.value, 0);
+  const starts = slices.map((_, i) => slices.slice(0, i).reduce((n, p) => n + p.value, 0));
+  return (
+    <Card title={title} note={note} points={points.filter((p) => p.value > 0)} unit={unit} empty={empty}>
+      <div className="chart-pie">
+        <svg viewBox="0 0 42 42" role="img" aria-label={`${title}. ${slices.map((p) => p.tip).join('. ')}`}>
+          {slices.map((p, i) => (
+            <circle key={p.label} className="chart-slice" cx="21" cy="21" r="15.9155" fill="none" strokeWidth="8" stroke={p.label === 'Other' ? OTHER : COLOURS[i]} pathLength={100}
+              strokeDasharray={`${Math.max(0.1, (p.value / total) * 100 - (slices.length > 1 ? 0.8 : 0))} 100`} strokeDashoffset={-(starts[i] / total) * 100} transform="rotate(-90 21 21)" {...on(p.tip)} />
+          ))}
+          <text x="21" y="23" textAnchor="middle" className="chart-total">{total}</text>
+        </svg>
+        <ul>{slices.map((p, i) => <li key={p.label}><i style={{ background: p.label === 'Other' ? OTHER : COLOURS[i] }} />{p.label} <strong>{p.value}</strong></li>)}</ul>
+      </div>
+      <p className="chart-tip" aria-hidden="true">{tip}</p>
+    </Card>
+  );
+}

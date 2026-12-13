@@ -220,7 +220,7 @@ function Onboarding() {
 export default function OnboardingPage() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader plain title="Create account" />
       <main id="main" className="page"><Suspense fallback={null}><Onboarding /></Suspense></main>
     </>
   );

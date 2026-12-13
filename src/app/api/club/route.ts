@@ -17,6 +17,8 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('join'), username: z.string(), password, avatar: z.string().max(8), parentOk: z.literal(true), chat: z.boolean().default(true) }),
   z.object({ action: z.literal('login'), username: name, password }),
   z.object({ action: z.literal('logout') }),
+  z.object({ action: z.literal('guardian'), username: name, password }),
+  z.object({ action: z.literal('list'), username: name, password, listed: z.boolean(), guardian: z.literal(true) }),
   z.object({ action: z.literal('sync'), streak: z.number(), lessons: z.number() }),
   z.object({ action: z.literal('skills'), skills: z.array(z.string().max(40)).max(30) }),
   z.object({ action: z.literal('seen') }),
@@ -88,6 +90,15 @@ async function handlePOST(request: Request) {
       const made = await site.logIn(body.username, body.password);
       attempts.succeeded(`club|${key}`);
       return signedIn(made);
+    }
+    // The parent area, which has no Campus session: the student's password says whose profile it is.
+    if (body.action === 'guardian' || body.action === 'list') {
+      const key = `login|${body.username.toLowerCase()}`;
+      const stop = limited(key);
+      if (stop) return stop;
+      const view = body.action === 'list' ? await site.list(body.username, body.password, body.listed) : await site.guardian(body.username, body.password);
+      attempts.succeeded(`club|${key}`);
+      return json(view);
     }
     const me = await site.who(cookieValue(request, COOKIE));
     // What happens by itself on every visit is not counted with the things a student does.

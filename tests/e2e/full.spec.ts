@@ -104,7 +104,7 @@ test('a finished course lesson is ticked in its course', async ({ page }) => {
   await expect(page.getByTestId('course-progress')).toContainText('1 of 20');
 });
 
-const SCREENS = ['/', '/about', '/privacy', '/dashboard', '/curriculum', '/test', '/test/written', '/test/written/upload', '/test/written/live', '/books', '/progress', '/play', '/courses', '/club', '/settings', '/teacher', '/parent', '/admin', '/delete-account', '/phone-camera', '/classroom?q=Teach%20me%20fractions', '/no-such-page'];
+const SCREENS = ['/', '/about', '/privacy', '/dashboard', '/curriculum', '/test', '/test/written', '/test/live', '/test/written/upload', '/test/written/live', '/books', '/progress', '/play', '/courses', '/club', '/settings', '/teacher', '/parent', '/admin', '/talent', '/delete-account', '/phone-camera', '/classroom?q=Teach%20me%20fractions', '/no-such-page'];
 
 for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['desktop', { width: 1280, height: 800 }]] as const) {
   test(`every screen opens cleanly on a ${size}`, async ({ page }, info) => {

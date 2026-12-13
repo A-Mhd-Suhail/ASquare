@@ -74,15 +74,35 @@ function AccountMenu() {
   );
 }
 
-export function SiteHeader() {
+/**
+ * The student's bar shows only to a logged-in student on a student's page. Grown-up pages, sign-up and
+ * pages with their own tabs (Campus) get a plain bar: where you are, and the way back.
+ */
+export function SiteHeader({ plain, title }: { plain?: boolean; title?: string }) {
   const path = usePathname();
   const { profile, ready, signedIn } = useLearner();
-  const here = ready && profile && signedIn === profile.id;
+  const here = Boolean(ready && profile && signedIn === profile.id);
+  const tabs = here && !plain;
   // The thumb bar sits at the bottom of a phone screen: keep it clear of the page.
   useEffect(() => {
+    if (!tabs) return;
     document.body.classList.add('has-bottom-nav');
     return () => document.body.classList.remove('has-bottom-nav');
-  }, []);
+  }, [tabs]);
+  if (!tabs) {
+    return (
+      <header className="bar" data-plain>
+        <div className="bar-row">
+          <Logo />
+          {title && <p className="bar-title">{title}</p>}
+          <div className="bar-end">
+            <Link href={here ? '/dashboard' : '/'} className="bar-back"><Glyph d="M19 12H5m6-6-6 6 6 6" /><span>{here ? 'Back to learning' : 'Home'}</span></Link>
+            {here && <AccountMenu />}
+          </div>
+        </div>
+      </header>
+    );
+  }
   return (
     <>
       <header className="bar">
@@ -95,14 +115,7 @@ export function SiteHeader() {
               </Link>
             ))}
           </nav>
-          <div className="bar-end">
-            {here ? <AccountMenu /> : (
-              <nav aria-label="For grown-ups" className="bar-grown">
-                <Link href="/parent">Parent area</Link>
-                <Link href="/dashboard" className="bar-login">Log in</Link>
-              </nav>
-            )}
-          </div>
+          <div className="bar-end"><AccountMenu /></div>
         </div>
       </header>
       {/* The thumb bar: My learning, Test, Lessons and Progress stay one tap away on a phone. */}
@@ -134,13 +147,14 @@ export function TeacherGate({ children }: { children: React.ReactNode }) {
 /** A page that needs to know which child is learning. "bare" pages draw their own full screen. */
 export function LearnerPage({ children, bare = false }: { children: React.ReactNode; bare?: boolean }) {
   const { ready, profile, problem, signedIn } = useLearner();
+  const path = usePathname();
   if (bare && ready && profile && signedIn === profile.id) return <main id="main">{children}</main>;
   if (!bare && ready && profile && signedIn === profile.id && !profile.teacher) return <TeacherGate>{children}</TeacherGate>;
   // Nobody is logged in: the front door, on its own.
   if (ready && (!profile || signedIn !== profile.id)) return <StudentLogin />;
   return (
     <>
-      <SiteHeader />
+      <SiteHeader {...(path === '/club' ? { plain: true, title: 'Campus' } : {})} />
       <main id="main" className="page">
         {problem && <p role="alert" className="panel mb-6 border-danger">{problem}</p>}
         {!ready ? <p role="status" className="text-soft">Loading your lessons…</p> : children}

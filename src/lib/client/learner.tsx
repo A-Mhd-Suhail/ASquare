@@ -6,6 +6,7 @@ import { SupabaseStore } from '../storage/supabase';
 import type { LearnerStore, Profile } from '../storage/types';
 import { authHeaders, supabaseBrowser } from './supabase';
 import { campusSignOut } from './campus-account';
+import { trackActivity } from './activity';
 import { readSettings } from './settings';
 import { asClass } from '../grades';
 import { asLanguage } from '../languages';
@@ -117,6 +118,9 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
 
   const profile = profiles.find((p) => p.id === activeId) ?? profiles[0] ?? null;
 
+  // How long each student learns, for the parent's graphs.
+  useEffect(() => (signedIn ? trackActivity(signedIn) : undefined), [signedIn]);
+
   // Pin this tab to the child it is showing, even if another tab switches.
   useEffect(() => {
     if (!ready || !profile) return;
@@ -145,6 +149,7 @@ export function LearnerProvider({ children }: { children: ReactNode }) {
       if (!books.ok) throw new Error(`Uploaded books could not be removed (${books.status}).`);
       await store!.deleteProfile(id);
       removeReport(undefined, localStorage, id);
+      try { localStorage.removeItem(`avt:v1:usage:${id}`); } catch { /* private mode */ }
       await refresh();
     },
   }), [store, profiles, profile, ready, problem, email, select, refresh, signedIn, signIn, signOut]);

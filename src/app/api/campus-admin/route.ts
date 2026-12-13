@@ -20,8 +20,11 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('logout') }),
   z.object({ action: z.literal('hide'), username: z.string().max(40), id: z.string().max(64), hidden: z.boolean() }),
   z.object({ action: z.literal('suspend'), username: z.string().max(40), suspended: z.boolean() }),
+  z.object({ action: z.literal('scout'), id: z.string().regex(/^scout-[a-f0-9]{32}$/), approved: z.boolean(), code: z.string().max(200).default('') }),
 ]);
 
+/** Letting an adult see students' work needs its own secret: the simple moderation password is not enough. */
+const approvalCode = () => { const code = process.env.RECRUITER_APPROVAL_CODE?.trim() ?? ''; return code.length >= 8 ? code : ''; };
 const sign = (expires: string) => createHmac('sha256', campusSecret()).update(`campus-admin|${expires}|${password()}`).digest('base64url');
 const same = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 function signedIn(request: Request): boolean {
@@ -35,7 +38,7 @@ async function handleGET(request: Request) {
   const site = club();
   if (!site) return OFF();
   if (!signedIn(request)) return json({ error: 'Log in as admin.' }, 401);
-  return json(await site.overview());
+  return json({ ...await site.overview(), canApprove: Boolean(approvalCode()) });
 }
 
 async function handlePOST(request: Request) {
@@ -57,7 +60,17 @@ async function handlePOST(request: Request) {
   }
   if (!signedIn(request)) return json({ error: 'Log in as admin.' }, 401);
   try {
-    if (body.action === 'hide') await site.hidePost(body.username, body.id, body.hidden);
+    if (body.action === 'scout') {
+      if (body.approved) {
+        if (!approvalCode()) return json({ error: 'Set RECRUITER_APPROVAL_CODE (8 letters or more) on the server to approve recruiters.' }, 503);
+        const { config, attempts } = runtime();
+        const key = `scout-approve|${clientKey(config, request)}`;
+        if (!attempts.allow(key)) return json({ error: 'Too many tries. Wait a few minutes.' }, 429);
+        if (!same(body.code, approvalCode())) return json({ error: 'That approval code is not right.' }, 401);
+        attempts.succeeded(key);
+      }
+      await site.approveScout(body.id, body.approved);
+    } else if (body.action === 'hide') await site.hidePost(body.username, body.id, body.hidden);
     else await site.suspend(body.username, body.suspended);
   } catch (error) {
     if (!(error instanceof ClubError)) throw error;

@@ -5,6 +5,7 @@ import { CHARACTER_IDS, CHARACTERS } from '@/lib/characters/registry';
 import { Logo } from '@/components/ui/SiteHeader';
 import { CLASS_IDS, GRADES } from '@/lib/grades';
 import { SubjectIcon } from '@/components/ui/SubjectIcon';
+import { SubjectStrip } from '@/components/landing/SubjectStrip';
 import { SUBJECT_IDS } from '@/lib/curriculum/types';
 import { SUBJECT_TITLES } from '@/lib/curriculum';
 import { subjectTint, subjectWash } from '@/lib/subject-tint';
@@ -63,6 +64,7 @@ export default function Home() {
         <nav aria-label="Who is using Nebula" className="lp-wrap hm-doors">
           <Link href="/dashboard" className="hm-door" data-door="student"><span aria-hidden="true">🎒</span><span><strong>I am a student</strong>Log in and learn</span></Link>
           <Link href="/parent" className="hm-door" data-door="parent"><span aria-hidden="true">👨‍👩‍👧</span><span><strong>I am a parent</strong>Open the parent portal</span></Link>
+          <Link href="/talent" className="hm-door" data-door="talent"><span aria-hidden="true">🚀</span><span><strong>I am a recruiter</strong>Nebula Talent Hub</span></Link>
         </nav>
 
         <section aria-label="Ways to learn" className="hm-ways">
@@ -81,16 +83,16 @@ export default function Home() {
 
         <section aria-labelledby="subjects" className="lp-wrap hm-subjects">
           <h2 id="subjects">Browse by Subject</h2>
-          <ul className="hm-tiles">
+          <SubjectStrip>
             {SUBJECT_IDS.map((id) => (
               <li key={id}>
                 <Link href={`/curriculum?subject=${id}`} className="hm-tile">
-                  <span className="hm-icon" style={{ background: subjectWash(id), color: subjectTint(id) }}><SubjectIcon id={id} className="h-12 w-12" /></span>
+                  <span className="hm-icon" style={{ background: subjectWash(id), color: subjectTint(id) }}><SubjectIcon id={id} className="h-8 w-8" /></span>
                   {SUBJECT_TITLES[id]}
                 </Link>
               </li>
             ))}
-          </ul>
+          </SubjectStrip>
           <div className="hm-more"><Link href="/curriculum" className="btn btn-primary btn-big">See all lessons</Link></div>
         </section>
 
