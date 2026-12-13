@@ -126,7 +126,10 @@ export function evaluateWork(input: EvaluateInput): Evaluation {
       const same = written && written.length === questionNumbers.length && written.every((n, k) => n === questionNumbers[k]);
       // 40 + 30 for 47 + 38 is a way of splitting the numbers, not a slip in copying.
       const splits = written?.every((n, k) => { const q = questionNumbers[k]; return [10, 100, 1000].some((p) => n % p === 0 && q - n >= 0 && q - n < p); });
-      if (written && written.length === questionNumbers.length && !same && !splits) {
+      // Another way to the same value ("37 + 48", or a later line that reaches the right answer) is not a slip.
+      const target = valueOf(question);
+      const reaches = target !== null && (valueOf(tidyLine(text.split('=')[0])) === target || raw.slice(i).some((l) => tidyLine(l.text).split('=').at(-1)!.trim() === target));
+      if (written && written.length === questionNumbers.length && !same && !splits && !reaches) {
         step.status = 'wrong';
         mistakes.push(buildMistake(lang, step, 'copying', { category: 'copying' }, { sum: question, wrote: text, right: question, line: i + 1, expectedNumbers: questionNumbers.join(', ') }, step.confidence));
         return;
@@ -185,8 +188,12 @@ export function evaluateWithKey(input: { lines: RawLine[]; key: string[]; langua
     if (at >= 0) { used.add(at); step.status = 'correct'; }
   }
   // A written line is wrong only if it sits at the same place as a key answer it does not match.
+  // Place alone cannot judge working: a paper with more lines than the key, an equation, or a quantity
+  // that may be written in another unit ("0.5 kg" for "500 g") is left for a grown-up.
+  const working = (value: string) => /[=+×÷^√²³]|\d\s*[*/]|[*/]\s*\d/.test(value) || (/\d/.test(value) && /\p{L}/u.test(value));
   steps.forEach((step, i) => {
     if (step.status !== 'noted' || i >= key.length || used.has(i)) return;
+    if (steps.length > input.key.filter((k) => norm(k)).length || working(step.text) || working(input.key.filter((k) => norm(k))[i])) return;
     step.status = 'wrong';
     mistakes.push(buildMistake(lang, step, 'rubric', { category: 'rubric' }, { sum: step.text, wrote: `(${key[i]})`, right: key[i], line: i + 1 }, step.confidence));
   });

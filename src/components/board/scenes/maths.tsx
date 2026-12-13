@@ -36,15 +36,17 @@ export const takeaway: Draw = ({ params, shown }) => {
   const w = Math.max(240, columns * CELL + 4);
   const rows = Math.ceil(a / columns);
   const away = rows * 62 + 40;
-  const h = away + 74;
+  // Those going stand in the same columns, so a long row never runs off the board.
+  const awayRows = Math.max(1, Math.ceil(b / columns));
+  const h = away + awayRows * 46 + 62;
   return {
     w, h,
     parts: [
       <g key="a">{range(0, a).map((i) => <g key={i} data-anim="count"><g opacity={shown > 1 && i >= left ? 0.18 : 1}><Pic x={spot(i, columns).x} y={spot(i, columns).y} art={ICONS.mango} /></g></g>)}</g>,
       <g key="b">
         <Dashed d={`M8 ${away - 22} H${w - 8}`} color={CHALK.pink} />
-        {range(left, a).map((i) => { const x = 24 + (i - left) * CELL; return <Move key={i} dx={spot(i, columns).x - x} dy={spot(i, columns).y - away}><Pic x={x} y={away} art={ICONS.mango} /></Move>; })}
-        <Text x={w - 10} y={away} anchor="end" color={CHALK.pink}>{`${b} go`}</Text>
+        {range(left, a).map((i) => { const k = i - left; const x = 24 + (k % columns) * CELL; const y = away + Math.floor(k / columns) * 46; return <Move key={i} dx={spot(i, columns).x - x} dy={spot(i, columns).y - y}><Pic x={x} y={y} art={ICONS.mango} /></Move>; })}
+        <Text x={w - 10} y={away + awayRows * 46 - 14} anchor="end" color={CHALK.pink}>{`${b} go`}</Text>
       </g>,
       <g key="c">{range(0, left).map((i) => numbered(i, columns, i + 1))}</g>,
       <g key="d" data-anim="write"><text x={w / 2} y={h - 14} fontSize={28} fill={CHALK.yellow} textAnchor="middle">{`${a} - ${b} = ${left}`}</text></g>,

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PermissionLink } from '@/components/ui/PermissionLink';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useMemo, useState } from 'react';
 import { CharacterFigure } from '@/components/characters/CharacterFigure';
@@ -13,7 +14,7 @@ import { authHeaders } from '@/lib/client/supabase';
 import { useBooks, useStudentData } from '@/lib/client/useRecords';
 import { formatWhen } from '@/lib/client/useLearningData';
 import { SUBJECT_TITLES, type SubjectId } from '@/lib/curriculum';
-import { asClass, GRADES } from '@/lib/grades';
+import { asClass, GRADES, isUpperSchool } from '@/lib/grades';
 import { asLanguage, LANGUAGES } from '@/lib/languages';
 import { builtinMathsPaper } from '@/lib/tests/builtin';
 import { subjectStatus } from '@/lib/tests/completion';
@@ -46,15 +47,15 @@ function Tests() {
   async function start(wanted: Wanted, key: string) {
     if (making) return;
     setProblem(null);
-    // Maths papers are made and checked here: no AI and no permission needed.
-    if ('subject' in wanted && wanted.subject === 'maths') {
+    // Primary maths papers are made and checked here: no AI and no permission needed.
+    if ('subject' in wanted && wanted.subject === 'maths' && !isUpperSchool(grade)) {
       return setView({ kind: 'paper', paper: builtinMathsPaper(grade, language) });
     }
     setMaking(key);
     try {
       const response = await fetch('/api/tests/paper', {
         method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders()) },
-        body: JSON.stringify({ grade, language, studentRef: profile!.id, sessionRef: `test-${crypto.randomUUID()}`, ...('subject' in wanted ? { subject: wanted.subject } : { material: wanted.book }) }),
+        body: JSON.stringify({ grade, language, board: profile!.curriculum, studentRef: profile!.id, sessionRef: `test-${crypto.randomUUID()}`, ...('subject' in wanted ? { subject: wanted.subject } : { material: wanted.book }) }),
       });
       const body = (await response.json().catch(() => null)) as { paper?: Paper; error?: string; code?: string } | null;
       if (response.ok && body?.paper) setView({ kind: 'paper', paper: body.paper });
@@ -104,7 +105,7 @@ function Tests() {
         </section>
       )}
       {failed && <p role="alert" className="notice" data-tone="bad">Saved results could not be loaded. <button type="button" className="link" onClick={() => void reload()}>Try again</button></p>}
-      {problem && <p role="alert" className="notice" data-tone="bad" data-testid="test-problem">{problem.text} {problem.parent && <Link href="/parent?tab=privacy" className="link">Ask a grown-up to open Parent area</Link>}</p>}
+      {problem && <p role="alert" className="notice" data-tone="bad" data-testid="test-problem">{problem.text} {problem.parent && <PermissionLink student={profile.id} />}</p>}
       {making && (
         <section role="status" className="panel flex flex-wrap items-center gap-5" data-testid="test-making">
           <CharacterFigure id={teacher} state="thinking" className="h-24 w-auto shrink-0" label="" />
@@ -123,7 +124,7 @@ function Tests() {
             <li key={s.subject} className={`panel space-y-2 ${asked === s.subject || s.due ? '!border-marigold-deep' : ''}`} data-testid={`subject-${s.subject}`}>
               <h3 className="font-display text-lg font-bold">{SUBJECT_TITLES[s.subject]}</h3>
               <p className="text-soft">{s.due ? 'All lessons finished. Your subject test is ready!' : `${s.completed} of ${s.total} lessons finished`}</p>
-              {s.subject !== 'maths' && <p className="text-sm text-soft">Uses the AI teacher.</p>}
+              {(s.subject !== 'maths' || isUpperSchool(grade)) && <p className="text-sm text-soft">Uses the AI teacher.</p>}
               <button type="button" className={`btn ${asked === s.subject || s.due ? 'btn-sun' : 'btn-primary'}`} disabled={Boolean(making)} onClick={() => void start({ subject: s.subject }, s.subject)}>Start {SUBJECT_TITLES[s.subject]} test</button>
             </li>
           ))}

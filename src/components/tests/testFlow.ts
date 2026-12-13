@@ -1,5 +1,6 @@
 import { authHeaders } from '@/lib/client/supabase';
 import type { CharacterState } from '@/lib/characters/registry';
+import type { BoardId } from '@/lib/grades';
 import type { TestMoment } from '@/lib/tests/feedback';
 import { rightAnswer, type Answer, type Paper } from '@/lib/tests/types';
 
@@ -37,7 +38,7 @@ export function companionState(input: { phase: Phase; selected: boolean; quiet: 
 }
 
 /** Asks the marker about the answers the app could not mark itself. Those it cannot reach stay unmarked, with a reason. */
-export async function markPending(paper: Paper, studentRef: string, answers: Answer[]): Promise<Answer[]> {
+export async function markPending(paper: Paper, studentRef: string, answers: Answer[], board?: BoardId): Promise<Answer[]> {
   const open = answers.filter((a) => a.verdict === 'unmarked' && !a.feedback);
   if (!open.length) return answers;
   const questions = new Map(paper.questions.map((q) => [q.id, q]));
@@ -46,7 +47,7 @@ export async function markPending(paper: Paper, studentRef: string, answers: Ans
   const response = await fetch('/api/tests/mark', {
     method: 'POST', headers: { 'content-type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify({
-      grade: paper.grade, language: paper.language, studentRef, sessionRef: `test-${paper.id}`.slice(0, 64),
+      grade: paper.grade, language: paper.language, board, studentRef, sessionRef: `test-${paper.id}`.slice(0, 64),
       items: open.map((a) => ({ id: a.questionId, question: questions.get(a.questionId)!.prompt, expected: rightAnswer(questions.get(a.questionId)!), given: a.given.slice(0, 400) })),
     }),
   }).catch(() => null);

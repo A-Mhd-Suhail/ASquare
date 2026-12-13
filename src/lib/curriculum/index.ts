@@ -10,6 +10,15 @@ export const SUBJECT_TITLES: Record<SubjectId, string> = {
   english: 'English',
   maths: 'Mathematics',
   evs: 'World around us (EVS and science)',
+  science: 'Science',
+  social: 'Social science',
+  physics: 'Physics',
+  chemistry: 'Chemistry',
+  biology: 'Biology',
+  computer: 'Computer science',
+  accountancy: 'Accountancy',
+  business: 'Business studies',
+  economics: 'Economics',
 };
 
 export const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

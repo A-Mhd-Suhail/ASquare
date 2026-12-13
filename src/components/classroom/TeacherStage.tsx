@@ -142,11 +142,13 @@ export function TeacherStage({ id, mood, celebrate = false, words, board, step, 
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(aim); };
     // The board draws in the same frame as the step changes; aim once it has painted.
     const settle = setTimeout(soon, 120);
+    // Things that fall or fly into place are measured again once they have landed.
+    const landed = setTimeout(soon, 2400);
     soon();
     const box = board.current;
     box?.addEventListener('scroll', soon, { passive: true });
     window.addEventListener('resize', soon);
-    return () => { cancelAnimationFrame(frame); clearTimeout(settle); box?.removeEventListener('scroll', soon); window.removeEventListener('resize', soon); };
+    return () => { cancelAnimationFrame(frame); clearTimeout(settle); clearTimeout(landed); box?.removeEventListener('scroll', soon); window.removeEventListener('resize', soon); };
   }, [board, id, step, say, index, round, overlay]);
 
   // While the voice counts, the teacher follows it: each spoken number moves to its own target, forward only.

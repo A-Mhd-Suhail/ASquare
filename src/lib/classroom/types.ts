@@ -37,6 +37,10 @@ export interface Track {
   thread?: string;
   /** What the child asked of the teacher. */
   intent?: TeachingIntent;
+  /** Where the child was when they asked, so the answer is about that even if it is asked again later. */
+  asked?: { trackId: string; step: number; progress: number; when: 'speaking' | 'check' | 'returning' | 'finished' | 'waiting' | 'error' };
+  /** What they had just asked that this question adds to or replies to. */
+  before?: { question: string; clarify?: string };
   /** For a wrong answer to a check question: what the teacher is being asked to put right. */
   answer?: { question: string; chosen: string; correct: string; said: string };
   kind: 'lesson' | 'doubt';

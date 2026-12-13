@@ -1,3 +1,4 @@
+import type { GradeId } from '../grades';
 /**
  * What a child is asking of the teacher, worked out on this computer from their words.
  * "Say that again" and "I don't understand" are different requests and get different answers:
@@ -44,6 +45,25 @@ export function classifyIntent(message: string, inLesson = false): TeachingInten
 export const isFollowUp = (intent: TeachingIntent) => intent !== 'question';
 
 /** What each request means for the teacher. Shown to the model with what has already been tried. */
+/** What good teaching looks like for each class, sent with every question from that class. */
+export const CLASS_GUIDE: Record<GradeId, string> = {
+  prek: 'One thing at a time. Name it, show it big, say it again. Ask the child to point or count along. No written explanation and no new words beyond the thing itself.',
+  lkg: 'Very short sentences. Name, show and count real things the child knows from home. Repeat the key word three times in different sentences.',
+  ukg: 'Short sentences. Start from something at home or school, show it, count or compare it, then one easy "which one?" question.',
+  c1: 'Use real objects before any symbol: show the things, then write the number or word. One action per step. Explain every new word with a thing the child has seen.',
+  c2: 'Objects first, then the written form. Show each move of a method separately and say why it is done in one short sentence.',
+  c3: 'Give the idea, then a worked example with every step on the board, then let the child try a similar one. Define each new term in one plain sentence.',
+  c4: 'Explain how and why, not only what. Use the correct term and say what it means. Work one full example, point out the mistake children usually make, then check understanding.',
+  c5: 'Explain the reason behind the rule, use correct terms with their meanings, work one full example, then ask the child to use the idea in a new everyday situation.',
+  c6: 'Start from what they know from primary school, give the idea and its definition, work one example with every step written, name the common mistake, then one question to try.',
+  c7: 'Definition, reason, one fully written example, the common mistake, then a similar question. Never skip a sign or a step.',
+  c8: 'State the rule, show why it holds, work an example line by line, then check with a slightly different case.',
+  c9: 'Teach as for a board exam: exact definitions and laws, each derivation line with its reason, units on every quantity, one solved problem and one to try.',
+  c10: 'Board exam standard: exact statements, complete steps with reasons as marks are given for each, balanced equations, units, then a likely exam question.',
+  c11: 'Rigorous and concept first: state assumptions, define symbols, derive step by step, solve a numerical with units, point out where students confuse this with a related idea.',
+  c12: 'Board and entrance exam standard: precise definitions, full derivation or mechanism, a solved problem with units, the limits of the formula, then an exam-style question.',
+};
+
 export const INTENT_GUIDE: Record<TeachingIntent, string> = {
   question: 'A new question: choose the approach that suits the idea best.',
   repeat: 'The child wants the last sentence again.',

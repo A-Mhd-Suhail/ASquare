@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SUBJECT_IDS } from '../curriculum/types';
-import { asClass, GRADE_IDS } from '../grades';
+import { asClass, BOARD_IDS, GRADE_IDS } from '../grades';
 import { LANGUAGE_IDS } from '../languages';
 import { FocusSchema, StepSchema } from '../scene/schema';
 import { INTENTS } from './pedagogy';
@@ -10,8 +10,10 @@ export const TeachRequestSchema = z.object({
   grade: z.enum(GRADE_IDS).transform(asClass),
   language: z.enum(LANGUAGE_IDS).default('en'),
   mode: z.enum(['lesson', 'doubt']),
+  /** The school board whose books this child follows. */
+  board: z.enum(BOARD_IDS).optional(),
   message: z.string().trim().min(1).max(500),
-  topicId: z.string().max(80).optional(),
+  topicId: z.string().max(120).optional(),
   /** A page of an uploaded book to teach from. The server reads the text itself. */
   material: z.object({ id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/), page: z.number().int().min(1).max(2000) }).optional(),
   /** Subjects a grown-up approved. All school subjects when absent. */
@@ -24,7 +26,17 @@ export const TeachRequestSchema = z.object({
     currentNarration: z.string().max(600).optional(),
     board: z.string().max(2000).optional(),
     focus: FocusSchema.optional(),
+    /** Which step was on screen when the doubt was raised, and what the teacher was doing then. */
+    step: z.object({ number: z.number().int().min(1).max(99), of: z.number().int().min(1).max(99).optional() }).optional(),
+    when: z.enum(['speaking', 'check', 'returning', 'finished', 'waiting', 'error']).optional(),
+    /** The one sentence being spoken, when the step has several. */
+    sentence: z.string().max(300).optional(),
+    check: z.object({ question: z.string().max(160), choices: z.array(z.string().max(60)).max(4), chosen: z.string().max(60).optional(), answer: z.string().max(60).optional() }).optional(),
+    /** The lesson underneath, when the doubt is about the answer to an earlier doubt. */
+    main: z.object({ title: z.string().max(120), request: z.string().max(200), saying: z.string().max(300).optional(), board: z.string().max(600).optional() }).optional(),
   }).optional(),
+  /** What the child had just asked that this message adds to or replies to. */
+  before: z.object({ question: z.string().max(500), clarify: z.string().max(200).optional() }).optional(),
   history: z.array(z.object({ question: z.string().max(500), answer: z.string().max(600) })).max(6).default([]),
   /** What the child is asking of the teacher, and which ways of teaching this idea have already been used. */
   teaching: z.object({

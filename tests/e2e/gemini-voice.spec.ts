@@ -48,14 +48,14 @@ test('nothing reaches Gemini until a parent unlocks it and gives permission, and
     await page.goto('/classroom');
     await ask(page, 'Why does the moon change shape?');
     await expect(page.getByTestId('caption')).toContainText('give permission');
-    await expect(page.getByRole('link', { name: 'Ask a grown-up' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Click here to give permission' })).toBeVisible();
     await page.getByTestId('mic').click();
     await page.getByTestId('mic').click();
     await expect(page.getByTestId('mic-message')).toBeVisible({ timeout: 20_000 });
     expect(await sent(request)).toEqual([]);
 
     // The parent reads the notice and agrees.
-    await page.getByRole('link', { name: 'Ask a grown-up' }).click();
+    await page.getByRole('link', { name: 'Click here to give permission' }).click();
     const panel = page.getByRole('region', { name: 'Permission for Meena' });
     await expect(panel).toContainText('AI teacher: Google Gemini');
     await expect(panel).toContainText('A recording of the child’s voice');

@@ -7,7 +7,7 @@ import { useServerStatus, type ServerStatus } from '@/lib/client/status';
 import { useLearner } from '@/lib/client/learner';
 import { findTopic } from '@/lib/curriculum';
 import { matchChoice } from '@/lib/scene/math';
-import { GRADES, isEarlyYears, type GradeId } from '@/lib/grades';
+import { GRADES, isEarlyYears, isUpperSchool, type GradeId } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
 import { asTeacher, uiText } from '@/lib/ui-text';
 import type { LearnerStore, Profile } from '@/lib/storage/types';
@@ -20,11 +20,16 @@ import { sendReport } from '@/lib/client/report';
 import { SiteHeader, TeacherGate } from '@/components/ui/SiteHeader';
 import { StudentLogin } from '@/components/ui/StudentLogin';
 import { TestOffer } from './TestOffer';
+import { PermissionLink } from '@/components/ui/PermissionLink';
 import { TeacherVoice } from './TeacherVoice';
 
-export const suggestions = (grade: GradeId) => (isEarlyYears(grade)
-  ? ['Teach me A, B, C', 'Teach me numbers from 1 to 10', 'Teach me shapes']
-  : ['Teach me addition', 'Teach me fractions', 'Why do plants need sunlight?']);
+export const suggestions = (grade: GradeId) => {
+  if (isEarlyYears(grade)) return ['Teach me A, B, C', 'Teach me numbers from 1 to 10', 'Teach me shapes'];
+  if (!isUpperSchool(grade)) return ['Teach me addition', 'Teach me fractions', 'Why do plants need sunlight?'];
+  if (grade === 'c11' || grade === 'c12') return ['Explain projectile motion', 'What is a derivative?', 'How do chemical bonds form?'];
+  if (grade === 'c9' || grade === 'c10') return ['Explain Newton’s laws of motion', 'How do I solve a quadratic equation?', 'How does photosynthesis work?'];
+  return ['Explain integers on a number line', 'How do I solve a linear equation?', 'Why does the Moon have phases?'];
+};
 
 /** Shown when the device cannot speak the language of the answer. */
 const NO_VOICE: Record<string, string> = {
@@ -268,7 +273,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
               <div role="alert" className="mt-2 flex flex-wrap items-center gap-2" data-testid="error">
                 {(active.error.retryable || allowable) && <button type="button" className="btn btn-primary" onClick={() => director.retry()}>{t.tryAgain}</button>}
                 {inDoubt && <button type="button" className="btn btn-sun" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
-                {needsSetup && <Link href={`/parent?tab=${active.error.code === 'consent_required' ? 'privacy' : 'setup'}`} className="btn btn-quiet">{active.error.code === 'consent_required' ? 'Ask a grown-up' : 'Open setup'}</Link>}
+                {needsSetup && (active.error.code === 'consent_required'
+                  ? <PermissionLink student={profile.id} />
+                  : <Link href="/parent?tab=setup" className="btn btn-quiet">Open setup</Link>)}
               </div>
             )}
 

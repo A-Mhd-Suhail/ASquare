@@ -1,4 +1,4 @@
-/** What the app offers: English, Tamil and Telugu, Pre-KG to Class 5, with answers heard in the chosen language. */
+/** What the app offers: English, Tamil and Telugu, Pre-KG to Class 12, with answers heard in the chosen language. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AIProvider } from '@/lib/ai/types';
 import { Director } from '@/lib/classroom/director';
@@ -31,9 +31,9 @@ describe('three languages', () => {
   });
 });
 
-describe('Pre-KG to Class 5', () => {
-  it('offers eight classes, keeps each as itself, and treats anything else as Class 1', () => {
-    expect(CLASS_IDS).toEqual(['prek', 'lkg', 'ukg', 'c1', 'c2', 'c3', 'c4', 'c5']);
+describe('Pre-KG to Class 12', () => {
+  it('offers fifteen classes, keeps each as itself, and treats anything else as Class 1', () => {
+    expect(CLASS_IDS).toEqual(['prek', 'lkg', 'ukg', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12']);
     expect([asClass('prek'), asClass('ukg'), asClass('c4'), asClass('nonsense')]).toEqual(['prek', 'ukg', 'c4', 'c1']);
     expect(request({ grade: 'lkg' }).grade).toBe('lkg');
   });

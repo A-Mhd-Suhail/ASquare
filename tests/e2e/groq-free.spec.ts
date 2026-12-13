@@ -91,7 +91,7 @@ test('a doubt asked before permission can be sent again once it is given, withou
   await expect(page.locator('[data-section="s1"][data-cursor="1"]')).toBeAttached({ timeout: 40_000 });
   await ask(page, 'Why does ice melt?');
   await expect(page.getByTestId('caption')).toContainText('give permission');
-  await expect(page.getByRole('link', { name: 'Ask a grown-up' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Click here to give permission' })).toBeVisible();
   expect(await sent(request)).toEqual([]);
 
   await giveConsent(page.request, FREE_URL, learner.id, ['teaching'], FAMILY_CODE);

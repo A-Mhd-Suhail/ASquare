@@ -49,7 +49,7 @@ export interface WatcherOptions {
   /** Unread writing is looked at after this long even if the picture never becomes still. */
   maxWaitMs?: number;
 }
-export const WATCH_DEFAULTS: WatcherOptions = { settleMs: 1600, minChange: 6, stillCells: 3, maxWaitMs: 7000 };
+export const WATCH_DEFAULTS: WatcherOptions = { settleMs: 1100, minChange: 6, stillCells: 3, maxWaitMs: 5000 };
 
 export interface WatchResult { phase: WritePhase; /** True once, when a changed page is ready to be analysed. */ analyse: boolean }
 

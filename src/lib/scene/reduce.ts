@@ -1,5 +1,5 @@
 import type { IconName } from './icons';
-import type { StageObject, Step, Visual } from './schema';
+import type { StageObject, Step, Visual, WorkingLine } from './schema';
 
 /** One element on a board section, as it looks after some number of steps. */
 export interface BoardElement {
@@ -13,6 +13,8 @@ export interface BoardElement {
   labels: { text: string; step: number }[];
   /** Highlight applied by the most recent step that touched it. */
   highlight: { part?: string; step: number } | null;
+  /** For a working: lines added after it was first shown. */
+  writes?: { lines: WorkingLine[]; step: number }[];
   /** For a stage: how it looked after each step that gave it, oldest first. */
   frames?: { step: number; objects: StageObject[]; focus: string[] }[];
 }
@@ -46,6 +48,8 @@ export function boardAt(steps: Step[], cursor: number): BoardElement[] {
         element.removals.push({ count: action.count, step: index });
       } else if (action.do === 'jump') {
         element.jumps.push({ from: action.from, to: action.to, step: index });
+      } else if (action.do === 'write' && element.visual.kind === 'working') {
+        (element.writes ??= []).push({ lines: action.lines, step: index });
       } else if (action.do === 'label') {
         element.labels.push({ text: action.text, step: index });
       } else if (action.do === 'highlight') {
@@ -63,6 +67,11 @@ export function describeBoard(steps: Step[], cursor: number): string {
       const now = element.frames?.at(-1);
       // A stage is described by what is on it now, so a doubt about "that" can be answered.
       if (now) return `${element.id}: stage with ${now.objects.map((o) => `${o.id} (${o.type}${o.label ? ` "${o.label}"` : ''})`).join(', ')}`.slice(0, 400);
+      // The latest lines of a working are what a doubt is most likely about.
+      if (element.visual.kind === 'working') {
+        const lines = [element.visual.lines, ...(element.writes ?? []).map((w) => w.lines)].flat();
+        return `${element.id}: working, lines ${lines.map((l, i) => `${i + 1}) ${l.math}`).slice(-6).join('; ')}`.slice(0, 400);
+      }
       const { kind, ...rest } = element.visual;
       const extra = element.additions.length ? ` +${element.additions.map((a) => a.count).join('+')}` : '';
       return `${element.id}: ${kind} ${JSON.stringify(rest).slice(0, 120)}${extra}`;

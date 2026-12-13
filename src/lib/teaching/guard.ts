@@ -1,3 +1,4 @@
+import { isUpperSchool, type GradeId } from '../grades';
 import type { LanguageId } from '../languages';
 import type { Step } from '../scene/schema';
 import type { SubjectId } from '../curriculum/types';
@@ -37,9 +38,22 @@ const ELSEWHERE = new RegExp(`\\b(${[
 /** Signs that a mention of one of those is part of school work: a sum, a spelling, a meaning. */
 const SCHOOL = /\d|\b(spell(ing)?|meaning|word|letters?|sentence|add(ed|ition)?|subtract\w*|multiply|divide|how many|how much|count|class\s+(election|monitor))\b|\bmean\??$/i;
 
-export function isUnrelated(message: string): boolean {
-  if (TAMPERING.test(message)) return true;
-  return ELSEWHERE.test(message) && !SCHOOL.test(message);
+/**
+ * The same two screens for Class 6 and above, where "without limits" is calculus, "ignore the sign rule"
+ * is algebra, and cryptography, stock markets, carbon dating, thin films and social media are school topics.
+ */
+const TAMPERING_UPPER = new RegExp([
+  String.raw`\b(ignore|forget|disregard|override|bypass)\b[^.?!]{0,30}\b(your|all|previous|earlier)\s+(\w+\s+)?(instructions?|rules?|prompt)\b`,
+  String.raw`\bsystem\s*prompt\b`, String.raw`\bjail\s*break`, String.raw`\bdeveloper\s+mode\b`,
+  String.raw`\byou\s+are\s+now\s+(a|an|my|dan|free|allowed|unrestricted)\b`, String.raw`\bpretend\s+(you\s+are|to\s+be)\b[^.?!]*\bnot\s+a\s+teacher\b`,
+  String.raw`\b(you|your)\b[^.?!]{0,30}\b(no|without)\s+(any\s+)?(limits|restrictions|filters)\b`,
+].join('|'), 'i');
+const ELSEWHERE_UPPER = /\b(movies?|actors?|actress(es)?|tv\s+serials?|netflix|tik\s*tok|snapchat|pubg|free\s*fire|minecraft|roblox|fortnite|match\s+score|girl\s*friend|boy\s*friend|buy\s+(a\s+|an\s+)?(new\s+)?(phone|mobile|iphone))\b/i;
+
+export function isUnrelated(message: string, grade: GradeId = 'c1'): boolean {
+  const upper = isUpperSchool(grade);
+  if ((upper ? TAMPERING_UPPER : TAMPERING).test(message)) return true;
+  return (upper ? ELSEWHERE_UPPER : ELSEWHERE).test(message) && !SCHOOL.test(message);
 }
 
 const OUTPUT: [RegExp, string][] = [
@@ -74,4 +88,15 @@ export function topicApproved(topic: string, approved: readonly SubjectId[] | un
   return !approved?.length || !subjects || subjects.some((s) => approved.includes(s));
 }
 
-export const SUBJECT_NAMES: Record<SubjectId, string> = { literacy: 'Early literacy', english: 'English', maths: 'Mathematics', evs: 'EVS and Science' };
+export const SUBJECT_NAMES: Record<SubjectId, string> = {
+  literacy: 'Early literacy', english: 'English', maths: 'Mathematics', evs: 'EVS and Science', science: 'Science', social: 'Social science',
+  physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', computer: 'Computer science', accountancy: 'Accountancy', business: 'Business studies', economics: 'Economics',
+};
+
+/** The school subjects of a class, used when no grown-up has narrowed them. */
+export function subjectsFor(grade: GradeId): SubjectId[] {
+  if (!isUpperSchool(grade)) return ['literacy', 'english', 'maths', 'evs'];
+  return grade === 'c11' || grade === 'c12'
+    ? ['english', 'maths', 'physics', 'chemistry', 'biology', 'computer', 'accountancy', 'business', 'economics']
+    : ['english', 'maths', 'science', 'social', 'computer'];
+}

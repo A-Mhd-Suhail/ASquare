@@ -1,6 +1,6 @@
-import { replyLanguage } from './language';
+import { boardLine, replyLanguage } from './language';
 import { factsLesson, readFacts, verifyLesson } from '../scene/facts';
-import { isEarlyYears } from '../grades';
+import { isEarlyYears, isUpperSchool } from '../grades';
 import { createHash } from 'node:crypto';
 import { AIError, type AIProvider } from '../ai/types';
 import { validateStep, type SectionIndex } from '../scene/validate';
@@ -10,10 +10,11 @@ import { STORAGE_DOWN, StorageUnavailable } from '../server/documents';
 import { quotaResumeAt, type UsageLedger } from '../server/ledger';
 import type { AppConfig } from '../server/config';
 import { findTopic } from '../curriculum';
-import { isUnrelated, offTopicReply, outputProblem, stepProblem, topicApproved } from './guard';
+import { isUnrelated, offTopicReply, outputProblem, stepProblem, subjectsFor, topicApproved } from './guard';
 import { isVagueDoubt, localClarify, understand } from './intent';
 import { isFollowUp } from './pedagogy';
 import { JsonObjectStream } from './json-stream';
+import { asksSomething } from './reading';
 import { buildUserPrompt, systemPrompt } from './prompt';
 import type { ErrorCode, TeachEvent, TeachRequest } from './protocol';
 import type { ReplyCache, Settled } from './replies';
@@ -59,8 +60,9 @@ const LONGEST_WAIT_MS = 8_000;
 const fail = (code: ErrorCode, message: string, retryable: boolean): TeachEvent => ({ type: 'error', code, message, retryable });
 
 const QUOTA_MESSAGE = 'Your AI teacher is paused for now because today’s free usage limit has been reached. Your lesson is saved. Lessons on letters, numbers, sums, shapes and fractions still work, and the teacher will be back when the free limit resets.';
+const QUOTA_MESSAGE_UPPER = 'Your AI teacher is paused for now because today’s free usage limit has been reached. Your lesson is saved, and the teacher will be back when the free limit resets.';
 const BUSY_MESSAGE = 'Lots of questions right now! Wait a minute and ask again.';
-const quotaError = () => fail('quota_exhausted', QUOTA_MESSAGE, false);
+const quotaError = (upper = false) => fail('quota_exhausted', upper ? QUOTA_MESSAGE_UPPER : QUOTA_MESSAGE, false);
 const REDRAWN_NOTICE: Record<string, string> = {
   en: 'A drawing could not be shown, so the words are on the board instead.',
   ta: 'ஒரு படத்தைக் காட்ட முடியவில்லை, அதனால் சொற்கள் பலகையில் உள்ளன.',
@@ -71,10 +73,10 @@ const busyError = () => fail('rate_limited', BUSY_MESSAGE, true);
 const SERVICE_NAMES: Record<string, string> = { gemini: 'Google Gemini', groq: 'Groq', anthropic: 'Claude' };
 
 /** What a child is told. Technical detail goes to the server log and the parent area. */
-function studentError(error: AIError, service?: string): TeachEvent {
+function studentError(error: AIError, service?: string, upper = false): TeachEvent {
   const name = (service && SERVICE_NAMES[service]) || 'The AI teacher';
   switch (error.kind) {
-    case 'quota_exhausted': return quotaError();
+    case 'quota_exhausted': return quotaError(upper);
     case 'rate_limited': return busyError();
     case 'timeout': return fail('ai_timeout', 'The AI teacher took too long to answer. Please try again.', true);
     case 'refusal': return fail('ai_unavailable', 'The teacher cannot answer that one. Try asking about your lesson in another way.', false);
@@ -97,8 +99,10 @@ function sleepFor(ms: number, signal: AbortSignal): Promise<void> {
 function replyKey(request: TeachRequest, identity: string): string {
   const tidy = (value = '') => value.toLowerCase().replace(/\s+/g, ' ').replace(/[?!.\s]+$/, '').trim();
   return createHash('sha256').update(JSON.stringify([
-    identity, request.studentRef, request.grade, request.language, request.mode, tidy(request.message), request.topicId ?? '',
-    request.lesson?.title ?? '', request.lesson?.currentNarration ?? '', request.subjects ?? [], request.material ?? '',
+    identity, request.studentRef, request.grade, request.board ?? '', request.language, request.mode, tidy(request.message), request.topicId ?? '',
+    // All that was on screen and the question before: a half question means something else when these change.
+    request.lesson ?? '', request.before ?? '', request.history.map((h) => tidy(h.question)).filter((q) => q !== tidy(request.message)).at(-1) ?? '',
+    request.subjects ?? [], request.material ?? '',
     // Asking again after "I don't understand" must not be served the explanation that did not work.
     request.teaching ? [request.teaching.intent, request.teaching.attempt, request.teaching.tried.map((t) => `${t.name}|${t.method ?? ''}`)] : '',
   ])).digest('hex');
@@ -113,14 +117,15 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     ({ type: 'done', timing: { totalMs: Date.now() - started, ...extra }, usage });
   const note = (work: Promise<unknown>) => work.catch((e) => console.error('Could not record usage:', e));
 
-  const screened = screenQuestion(request.message);
+  const upper = isUpperSchool(request.grade);
+  const screened = screenQuestion(request.message, request.grade);
   if (screened.action !== 'allow') {
     yield { type: 'meta', source: 'safety', title: screened.action === 'support' ? 'You can get help' : 'Let us learn' };
     yield { type: 'step', step: { say: screened.reply, actions: [{ do: 'show', id: 'safety', visual: { kind: 'note', text: screened.action === 'support' ? 'Tell a trusted grown-up. Childline: 1098' : 'Ask me about your lessons', style: 'heading' } }] } };
     yield done();
     return;
   }
-  if (isUnrelated(screened.message)) {
+  if (isUnrelated(screened.message, request.grade)) {
     yield* offTopic(request.language);
     yield done();
     return;
@@ -128,7 +133,8 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   const safeRequest: TeachRequest = redactContext({ ...request, message: screened.message });
   // What the child stated about a group of things (how many, which colours) is drawn and said from those facts alone.
   // The AI is not asked: it could add a fifth apple or paint one red. Nothing unstated is ever filled in.
-  if (request.language === 'en') {
+  // A half doubt ("that one how") states nothing new: it goes to the teacher, not to the drawing of the facts again.
+  if (request.language === 'en' && !upper && !(request.mode === 'doubt' && asksSomething(safeRequest.message))) {
     const facts = readFacts([request.lesson?.request ?? '', ...request.history.map((h) => h.question), safeRequest.message].filter(Boolean));
     if (facts) {
       if (!facts.ok) {
@@ -171,7 +177,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   }
   // A Tamil or Telugu child who only says they do not understand, with no lesson open, is asked which lesson, in their language.
   if ((request.language === 'ta' || request.language === 'te') && !request.lesson && !request.material && !request.teaching && isVagueDoubt(safeRequest.message)) {
-    const ask = localClarify(request.language, isEarlyYears(request.grade));
+    const ask = localClarify(request.language, isEarlyYears(request.grade), upper);
     yield { type: 'clarify', question: ask.question, options: ask.options };
     yield done();
     return;
@@ -196,7 +202,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     const why = deps.config.ai.blocked.length && !deps.config.ai.missing.length
       ? 'The AI teacher is switched off until a grown-up approves it. The Parent area shows what is still needed.'
       : 'This question needs the AI teacher, which is not set up yet. A grown-up can finish the setup in the Parent area.';
-    yield* instead(fail('ai_not_configured', `${why} Letters, counting, sums, shapes and fractions work without it.`, false));
+    yield* instead(fail('ai_not_configured', upper ? why : `${why} Letters, counting, sums, shapes and fractions work without it.`, false));
     return;
   }
   if (!(await deps.authorise())) {
@@ -247,7 +253,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   try {
     const paused = await deps.ledger.pause(identity);
     if (paused) {
-      const error = paused.reason === 'quota' ? quotaError() : busyError();
+      const error = paused.reason === 'quota' ? quotaError(upper) : busyError();
       settled = { failed: error };
       yield* instead(error);
       return;
@@ -271,6 +277,8 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     }
 
     const sleep = deps.sleep ?? sleepFor;
+    // The drawings made from words alone are counting pictures, so the older classes keep the model's own.
+    const planner = upper ? 'model' : deps.config.animationPlanner;
     const section: SectionIndex = new Map();
     const shown: TeachEvent[] = [];
     let steps = 0;
@@ -306,13 +314,13 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           primaryCalls++;
         }
         const parser = new JsonObjectStream();
-        const prompt = buildUserPrompt(safeRequest, {
+        const prompt = [buildUserPrompt({ ...safeRequest, subjects: safeRequest.subjects?.length ? safeRequest.subjects : subjectsFor(request.grade) }, {
           topicTitle: topic?.title,
           outcomes: topic?.goals,
           retryNote: unreadable ? rejected[0] ?? 'no readable steps' : undefined,
-          localDrawing: deps.config.animationPlanner === 'local',
+          localDrawing: planner === 'local',
           book: deps.book,
-        });
+        }), boardLine(request.grade, request.board)].filter(Boolean).join('\n');
         rejected = [];
         const system = systemPrompt(provider.replyRules);
         let attemptInput = 0;
@@ -329,7 +337,10 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
         if (deps.consent && !(await deps.consent(provider.id, true))) throw new AIError('unavailable', 'Permission to use this provider was withdrawn.', { local: true });
         try {
           arm();
-          for await (const chunk of provider.stream({ system, prompt, maxTokens: MAX_OUTPUT_TOKENS, signal: AbortSignal.any([deps.signal, timeout.signal]) })) {
+          for await (const chunk of provider.stream({ system, prompt, maxTokens: MAX_OUTPUT_TOKENS,
+            // A doubt is a short answer to a muddled question, and an upper-school lesson has derivations and
+            // calculations: a wrong sentence there does the most harm, so both get more thought.
+            effort: request.mode === 'doubt' || upper ? 'medium' : undefined, signal: AbortSignal.any([deps.signal, timeout.signal]) })) {
             arm();
             if (chunk.type === 'usage') {
               attemptInput = chunk.inputTokens;
@@ -369,12 +380,12 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
                 continue;
               }
               if (steps >= MAX_STEPS[request.mode]) continue;
-              const result = stepFromReply(value, section, deps.config.animationPlanner);
+              const result = stepFromReply(value, section, planner);
               if (!result.ok) { rejected.push(result.reason); continue; }
               const problem = stepProblem(result.step);
               if (problem) { rejected.push(problem); continue; }
               if (result.replaced) redrawn++;
-              if (!titled) yield meta(topic?.title ?? safeRequest.message);
+              if (!titled) yield meta((request.mode === 'lesson' && topic?.title) || safeRequest.message);
               steps++;
               replied = true;
               firstStepMs ??= Date.now() - started;
@@ -458,7 +469,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           }
         }
         if (['auth', 'bad_request', 'model_unavailable', 'quota_exhausted'].includes(error.kind)) deps.onProblem?.(error.message);
-        reply = studentError(error, provider.id);
+        reply = studentError(error, provider.id, upper);
       } else {
         console.error('Teaching engine error:', error);
         reply = fail('internal', 'Something went wrong while preparing the answer. Please try again.', true);
@@ -490,16 +501,21 @@ function readStrategy(raw: unknown): Extract<TeachEvent, { type: 'meta' }>['stra
 function redactContext(request: TeachRequest): TeachRequest {
   const clean = redactPersonal;
   const optional = (value?: string) => (value === undefined ? undefined : clean(value));
+  const { lesson } = request;
   return {
     ...request,
     history: request.history.map((h) => ({ question: clean(h.question), answer: clean(h.answer) })),
-    lesson: request.lesson && {
-      ...request.lesson,
-      title: clean(request.lesson.title),
-      request: clean(request.lesson.request),
-      recentNarration: request.lesson.recentNarration.map(clean),
-      currentNarration: optional(request.lesson.currentNarration),
-      board: optional(request.lesson.board),
+    before: request.before && { question: clean(request.before.question), clarify: optional(request.before.clarify) },
+    lesson: lesson && {
+      ...lesson,
+      title: clean(lesson.title),
+      request: clean(lesson.request),
+      recentNarration: lesson.recentNarration.map(clean),
+      currentNarration: optional(lesson.currentNarration),
+      sentence: optional(lesson.sentence),
+      board: optional(lesson.board),
+      check: lesson.check && { ...lesson.check, question: clean(lesson.check.question), choices: lesson.check.choices.map(clean), chosen: optional(lesson.check.chosen), answer: optional(lesson.check.answer) },
+      main: lesson.main && { title: clean(lesson.main.title), request: clean(lesson.main.request), saying: optional(lesson.main.saying), board: optional(lesson.main.board) },
     },
   };
 }

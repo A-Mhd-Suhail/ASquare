@@ -51,7 +51,7 @@ export class GroqProvider implements AIProvider {
 
   private url(path: string) { return `${this.options.baseURL.replace(/\/$/, '')}${path}`; }
 
-  async *stream({ system, prompt, maxTokens, signal }: AIRequest): AsyncIterable<AIChunk> {
+  async *stream({ system, prompt, maxTokens, signal, effort }: AIRequest): AsyncIterable<AIChunk> {
     // Closes the connection if the reader stops before the end, not only when the child interrupts.
     const done = new AbortController();
     try {
@@ -70,7 +70,7 @@ export class GroqProvider implements AIProvider {
             // Only these models take the settings. Their private reasoning is not wanted back.
             // "There are no tools" must be said: otherwise Groq often takes a reply written as
             // JSON lines for a tool call and returns nothing (seen live, 1 December 2026).
-            ...(this.model.startsWith('openai/gpt-oss') ? { reasoning_effort: this.options.reasoningEffort, include_reasoning: false, tool_choice: 'none' } : {}),
+            ...(this.model.startsWith('openai/gpt-oss') ? { reasoning_effort: effort ?? this.options.reasoningEffort, include_reasoning: false, tool_choice: 'none' } : {}),
             messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
           }),
         });

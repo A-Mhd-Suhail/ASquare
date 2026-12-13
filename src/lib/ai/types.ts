@@ -3,6 +3,8 @@ export interface AIRequest {
   prompt: string;
   maxTokens: number;
   signal: AbortSignal;
+  /** More thought for work where a wrong answer matters. The provider's own setting when absent. */
+  effort?: 'medium';
 }
 
 export type AIChunk =

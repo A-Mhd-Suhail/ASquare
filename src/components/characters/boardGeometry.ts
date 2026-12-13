@@ -17,7 +17,8 @@ export interface StepTargets {
 /** The things drawn or highlighted in the active step; or the counted items and ticks when the voice counts. */
 export function stepTargets(section: HTMLElement, say: string): StepTargets {
   const cursor = section.dataset.cursor;
-  let list = [...section.querySelectorAll(`[data-born="${cursor}"]`)];
+  // A highlight circle or something flying away is motion, not a thing being taught.
+  let list = [...section.querySelectorAll(`[data-born="${cursor}"]`)].filter((el) => !el.hasAttribute('data-ghost'));
   if (!list.length) list = [...section.querySelectorAll(`[data-hl="${cursor}"]`)];
   // A diagram's own part (root, stem, leaf...) is what is being taught, not the whole diagram around it.
   const parts = list.filter((el) => el.hasAttribute('data-part'));
@@ -62,7 +63,7 @@ export function obstacleBoxes(view: Element, targets: Element[], origin: DOMRect
     if (!holdsTarget(svg)) { add(svg); continue; }
     svg.querySelectorAll('text, [data-anchor-kind], [data-part]').forEach(add);
   }
-  view.querySelectorAll('.board-heading, [data-kind="note"], [data-anim="write"], [data-kind="equation"], .board-equation').forEach((el) => { if (!el.closest('svg')) add(el); });
+  view.querySelectorAll('.board-heading, [data-kind="note"], [data-anim="write"], [data-kind="equation"], .board-equation, .board-working-math, .board-working-why, .board-working-title, .board-table th, .board-table td').forEach((el) => { if (!el.closest('svg')) add(el); });
   extra.forEach(add);
   return out;
 }

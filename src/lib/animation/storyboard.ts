@@ -6,9 +6,10 @@
  */
 import { findTopic } from '../curriculum';
 import type { SubjectId, Topic } from '../curriculum/types';
-import { CLASS_IDS, isGradeId, type GradeId } from '../grades';
+import { CLASS_IDS, isGradeId, isUpperSchool, type GradeId } from '../grades';
 import type { Step, VisualKind } from '../scene/schema';
 import { wordsToDigits } from '../scene/math';
+import { ICONS, iconFor, type IconName } from '../scene/icons';
 import { STYLES, styleById } from './catalog';
 import type { Area, Card, Params, Style } from './types';
 
@@ -31,7 +32,11 @@ export function languageOf(text: string): BoardLanguage {
   return /[஀-௿]/.test(text) ? 'ta' : /[ఀ-౿]/.test(text) ? 'te' : 'en';
 }
 
-const AREAS: Record<SubjectId, Area[]> = { literacy: ['english'], english: ['english'], maths: ['maths'], evs: ['science', 'evs'] };
+// The ready-made pictures are drawn for the early classes: the subjects of Class 6 and above have none.
+const AREAS: Record<SubjectId, Area[]> = {
+  literacy: ['english'], english: ['english'], maths: ['maths'], evs: ['science', 'evs'],
+  science: [], social: [], physics: [], chemistry: [], biology: [], computer: [], accountancy: [], business: [], economics: [],
+};
 
 export interface Question {
   request: string;
@@ -72,6 +77,8 @@ export function selectStyle({ request, title, topicId, grade }: Question): Selec
   const topic = topicId ? findTopic(topicId) : undefined;
   const prefix = topicId?.split('.')[0];
   const level: GradeId = grade ?? (isGradeId(prefix) ? prefix : 'c1');
+  // Class 6 and above are never shown a ready-made primary picture: the AI teacher draws its own.
+  if (isUpperSchool(level)) return { grade: level, type: questionType(request), topic };
   // The child's own words first, then the curriculum topic, then the teacher's title.
   const texts = [request, topic ? `${topic.title}. ${topic.prompt}` : '', title && title !== request ? title : ''];
   for (const text of texts) {
@@ -114,6 +121,12 @@ export interface Story extends Question {
   source?: 'builtin' | 'ai' | 'safety';
 }
 
+const ANIMALS = new Set<IconName>(['cat', 'dog', 'cow', 'goat', 'hen', 'duck', 'parrot', 'peacock', 'fish', 'frog', 'butterfly', 'bee', 'ant', 'snake', 'elephant', 'lion', 'tiger', 'monkey', 'horse', 'rabbit', 'camel', 'deer', 'owl', 'turtle', 'spider', 'earthworm', 'whale', 'iguana', 'zebra', 'fox', 'wolf', 'bear', 'panda', 'pig', 'sheep', 'mouse', 'squirrel', 'bat', 'giraffe', 'kangaroo', 'eagle', 'swan', 'penguin', 'rooster', 'chick', 'dolphin', 'shark', 'octopus', 'crab', 'crocodile', 'snail', 'caterpillar', 'grasshopper', 'ladybug']);
+const animalIn = (word: string): IconName | undefined => {
+  const name = iconFor(word === 'mice' ? 'mouse' : word === 'foxes' ? 'fox' : word);
+  return name && ANIMALS.has(name) ? name : undefined;
+};
+
 /** A message about a child's safety is never decorated. */
 const SAFETY = /\b1098\b|childline|not your fault|trusted (grown|adult)/i;
 /** Styles redrawn when the teacher moves on to different numbers. */
@@ -125,7 +138,10 @@ export function storyboard({ steps, cursor, source, ...question }: Story): Card[
   if (seen.some((step) => SAFETY.test(step.say) || step.actions.some((a) => a.do === 'show' && a.id === 'safety'))) return [];
   // When the teacher built its own picture for this question, no prepared one is laid over it.
   if (steps.some((step) => step.actions.some((a) => a.do === 'show' && a.visual.kind === 'stage'))) return [];
+  const ownFlow = steps.some((step) => step.actions.some((a) => a.do === 'show' && a.visual.kind === 'flow'));
+  const spokenAnimals = [...new Set((steps.map((step) => step.say).join(' ').toLowerCase().match(/[a-z]+/g) ?? []).map(animalIn).filter((a) => a !== undefined))];
   const selected = selectStyle(question);
+  if (isUpperSchool(selected.grade)) return [];
   const cards: Card[] = [];
   const drawn = new Set<VisualKind>();
   const covered = (style: Style) => Boolean(style.covers?.some((kind) => drawn.has(kind)));
@@ -143,8 +159,17 @@ export function storyboard({ steps, cursor, source, ...question }: Story): Card[
     for (let n = 0; n <= Math.max(a, b, a + b); n++) shown.add(n);
     return [...lessonNumbers].every((n) => shown.has(n));
   };
+  // A ready-made picture of fixed things must not stand under words about other things: a lesson
+  // about a rabbit and a fox is never shown a chain of frogs and snakes.
+  const sameThings = (style: Style) => {
+    const art = style.beats.flatMap((beat) => [beat.art, ...(beat.items?.map((item) => item.art) ?? [])]).filter(Boolean);
+    if (style.area === 'maths' || !art.length) return true;
+    if (ownFlow) return false;
+    const pictured = style.beats.map((beat) => `${beat.label ?? ''} ${beat.items?.map((item) => item.name).join(' ') ?? ''}`).join(' ').toLowerCase();
+    return spokenAnimals.every((animal) => art.includes(ICONS[animal]) || pictured.includes(animal) || style.beats.some((beat) => beat.cue?.test(animal)));
+  };
   const add = (style: Style, params: Params, step: number) => {
-    if (!agrees(style, params)) return undefined;
+    if (!agrees(style, params) || !sameThings(style)) return undefined;
     const key = `${style.id}:${params.numbers?.join(',') ?? params.word ?? ''}`;
     if (cards.length >= MAX_CARDS || covered(style) || cards.some((c) => c.key === key)) return undefined;
     const card: Card = { key, styleId: style.id, params, bornAt: step, shown: [] };

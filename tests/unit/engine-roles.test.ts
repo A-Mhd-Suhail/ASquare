@@ -71,7 +71,7 @@ describe('drawing instructions', () => {
   it('keeps an explanation whose drawing is invalid, draws it locally and says so', async () => {
     const ai = fake(broken);
     const events = await ask(world(ai.provider).deps, 'Why does ice melt?');
-    expect(steps(events)).toEqual([expect.objectContaining({ say: 'Ice melts when warm.', actions: [expect.objectContaining({ visual: expect.objectContaining({ kind: 'note' }) })] })]);
+    expect(steps(events)).toEqual([expect.objectContaining({ say: 'Ice melts when warm.', actions: [expect.objectContaining({ visual: expect.objectContaining({ kind: 'icon_row' }) }), expect.objectContaining({ visual: expect.objectContaining({ kind: 'note' }) })] })]);
     expect(events.some((e) => e.type === 'notice')).toBe(true);
     expect(ai.seen.prompts).toHaveLength(1);
   });

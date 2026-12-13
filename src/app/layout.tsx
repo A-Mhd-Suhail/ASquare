@@ -12,7 +12,7 @@ import { THEME_KEY } from '@/lib/characters/registry';
 
 export const metadata: Metadata = {
   title: { default: 'Nebula, an AI teacher on a living chalkboard', template: '%s | Nebula' },
-  description: 'Nebula teaches on a live chalkboard, in English, Tamil and Telugu, and stops the moment a child asks why. Pre-KG to Class 5.',
+  description: 'Nebula teaches on a live chalkboard, in English, Tamil and Telugu, and stops the moment a child asks why. Pre-KG to Class 12.',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#14453b' };
 

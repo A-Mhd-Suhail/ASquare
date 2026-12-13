@@ -1,9 +1,9 @@
-import katex from 'katex';
 import { iconChar, iconNoun } from '@/lib/scene/icons';
+import { checkChemical } from '@/lib/scene/math';
 import type { BoardElement } from '@/lib/scene/reduce';
 import type { Visual } from '@/lib/scene/schema';
 import { CHALK, CYCLE } from './chalk';
-import { toLatex } from './latex';
+import { chalkText, renderMath } from './latex';
 import { STROKES } from './strokes';
 
 export type VisualProps<K extends Visual['kind']> = {
@@ -25,6 +25,11 @@ export function Label({ x, y, children, size = 15, color = CHALK.white, anchor =
 
 export function Emoji({ x, y, size, char }: { x: number; y: number; size: number; char: string }) {
   return <text x={x} y={y} fontSize={size} textAnchor="middle" dominantBaseline="central" aria-hidden="true">{char}</text>;
+}
+
+/** A bead of chalk that keeps travelling the way an arrow points. Unseen when motion is reduced. */
+export function TravelDot({ x1, y1, x2, y2, color = CHALK.yellow, delay = 0 }: { x1: number; y1: number; x2: number; y2: number; color?: string; delay?: number }) {
+  return <circle className="board-travel" cx={x1} cy={y1} r={4.5} fill={color} style={{ '--tx': `${x2 - x1}px`, '--ty': `${y2 - y1}px`, animationDelay: `${delay}s` } as React.CSSProperties} />;
 }
 
 /** Characters written stroke by stroke on a four line notebook ruling. */
@@ -69,8 +74,8 @@ export function NumberCard({ v }: VisualProps<'number'>) {
 export function WordPicture({ v }: VisualProps<'word_picture'>) {
   return (
     <Svg w={190} h={170} label={`Picture of ${v.word}`} max={240}>
-      <g data-anim="pop"><Emoji x={95} y={62} size={88} char={iconChar(v.icon)} /></g>
-      <g data-anim="fade">
+      <g data-anim="pop"><g className="board-bob"><Emoji x={95} y={62} size={88} char={iconChar(v.icon)} /></g></g>
+      <g data-anim="write">
         <text x={95} y={145} fontSize={34} textAnchor="middle" fill={CHALK.white}>
           <tspan fill={CHALK.yellow} fontWeight={700}>{v.word.slice(0, 1)}</tspan>{v.word.slice(1)}
         </text>
@@ -104,14 +109,14 @@ function PaintedObjects({ v, element }: VisualProps<'objects'>) {
         const known = look !== 'unknown';
         return (
           <g key={i} data-look={look}>
-            <g data-anim="pop" data-anchor={`${element.id}:item:${i + 1}`} data-anchor-kind="item" data-n={i + 1}>
+            <g data-anim="drop" data-anchor={`${element.id}:item:${i + 1}`} data-anchor-kind="item" data-n={i + 1}>
               {known
                 ? <circle cx={x} cy={y} r={25} fill={PAINT_FILL[look]} stroke="#ffffff" strokeWidth={look === 'black' ? 2 : 1} strokeOpacity={0.7} />
                 : <circle cx={x} cy={y} r={25} fill="none" stroke="#d8d8d8" strokeWidth={2} strokeDasharray="5 5" />}
               <g style={{ filter: known ? 'grayscale(1)' : 'grayscale(1) brightness(2.4)' }} opacity={known ? 0.55 : 0.45}><Emoji x={x} y={y} size={26} char={iconChar(v.object)} /></g>
               <Label x={x} y={y + 38} size={15} color={known ? CHALK.white : CHALK.yellow}>{known ? look : '?'}</Label>
             </g>
-            {element.highlight && <g data-born={element.highlight.step}><circle data-anim="count" cx={x} cy={y} r={29} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
+            {element.highlight && <g data-born={element.highlight.step}><circle data-anim="draw" cx={x} cy={y} r={29} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
           </g>
         );
       })}
@@ -149,15 +154,17 @@ export function Objects({ v, element }: VisualProps<'objects'>) {
         return (
           <g key={i} data-born={item.born ?? undefined}>
             {/* Those who join walk in from the side. */}
-            <g data-anim={item.born === null ? 'pop' : 'move'} data-dx={item.born === null ? undefined : 150} data-dy={item.born === null ? undefined : 0}>
+            <g data-anim={item.born === null ? 'drop' : 'move'} data-dx={item.born === null ? undefined : 150} data-dy={item.born === null ? undefined : -40}>
               {item.color && <circle cx={x} cy={y} r={27} fill="none" stroke={CHALK.green} strokeWidth={2} strokeDasharray="4 4" />}
               <g opacity={item.removed === null ? 1 : 0.45} data-anchor={number !== null ? `${element.id}:item:${number}` : undefined} data-anchor-kind={number !== null ? 'item' : undefined} data-n={number ?? undefined}><Emoji x={x} y={y} size={38} char={item.char} /></g>
-              {number !== null && <Label x={x} y={y + 31} size={15} color={CHALK.yellow}>{number}</Label>}
+              {number !== null && <g data-after><Label x={x} y={y + 31} size={15} color={CHALK.yellow}>{number}</Label></g>}
             </g>
-            {counting && <g data-born={element.highlight!.step}><circle data-anim="count" cx={x} cy={y} r={27} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
+            {counting && <g data-born={element.highlight!.step}><circle data-anim="draw" cx={x} cy={y} r={27} fill="none" stroke={CHALK.yellow} strokeWidth={3} /></g>}
             {item.removed !== null && (
               <g data-born={item.removed}>
                 <path data-anim="draw" d={`M${x - 22} ${y - 22} L${x + 22} ${y + 22} M${x + 22} ${y - 22} L${x - 22} ${y + 22}`} stroke={CHALK.pink} strokeWidth={5} strokeLinecap="round" />
+                {/* One flies off; the crossed one stays behind, so what was taken can still be counted. */}
+                <g data-anim="out" data-dx={50} data-dy={-60} opacity={0} aria-hidden="true"><Emoji x={x} y={y} size={38} char={item.char} /></g>
               </g>
             )}
           </g>
@@ -170,12 +177,11 @@ export function Objects({ v, element }: VisualProps<'objects'>) {
 }
 
 export function Equation({ v }: VisualProps<'equation'>) {
-  // KaTeX escapes its input; trust is off so no links or HTML can be produced.
-  const html = katex.renderToString(toLatex(v.expression), { throwOnError: false, trust: false, strict: 'ignore', output: 'htmlAndMathml', maxExpand: 20 });
+  const html = renderMath(v.expression);
   return (
     <div className="flex items-center gap-3">
       <div data-anim="write" className="board-equation" style={{ color: v.isWrongExample ? CHALK.pink : CHALK.white }} dangerouslySetInnerHTML={{ __html: html }} />
-      {v.isWrongExample && <span data-anim="fade" className="text-lg" style={{ color: CHALK.pink }}>not correct</span>}
+      {v.isWrongExample && <span data-anim="fade" className="text-lg" style={{ color: CHALK.pink }}>{checkChemical(v.expression) === 'unbalanced' ? 'not balanced' : 'not correct'}</span>}
     </div>
   );
 }
@@ -196,17 +202,26 @@ export function NumberLine({ v, element }: VisualProps<'number_line'>) {
       {element.jumps.map((jump, i) => {
         const from = x(Math.min(v.max, Math.max(v.min, jump.from)));
         const to = x(Math.min(v.max, Math.max(v.min, jump.to)));
-        const lift = Math.max(14, 55 - Math.abs(to - from) * 0.1);
-        const steps = Math.round(Math.abs(jump.to - jump.from) / v.step);
-        // Small jumps are shown one hop at a time so they can be counted.
-        const hops = steps >= 1 && steps <= 10 ? steps : 1;
+        const distance = jump.to - jump.from;
+        const steps = Math.abs(distance) / v.step;
+        // Small jumps are shown one hop at a time so they can be counted, and only when each hop is a whole step.
+        const hops = Number.isInteger(steps) && steps >= 1 && steps <= 10 ? steps : 1;
         const width = (to - from) / hops;
+        const control = hops > 1 ? 30 : Math.max(14, 55 - Math.abs(to - from) * 0.1);
+        // The size of each hop is written above it; only for the newest jump, so sizes never pile up.
+        const inside = [jump.from, jump.to].every((value) => value >= v.min && value <= v.max);
+        const size = inside && distance && i === element.jumps.length - 1 ? `${distance > 0 ? '+' : '−'}${Math.abs(distance) / hops}` : '';
         return (
           <g key={i} data-born={jump.step}>
-            {Array.from({ length: hops }, (_, h) => (
-              <path key={h} data-anim="draw" d={`M${from + h * width} 76 Q${from + (h + 0.5) * width} ${hops > 1 ? 30 : lift} ${from + (h + 1) * width} 76`} fill="none" stroke={CYCLE[i % CYCLE.length]} strokeWidth={3} strokeLinecap="round" />
-            ))}
-            <g data-anim="pop"><circle cx={to} cy={85} r={8} fill={CHALK.yellow} /></g>
+            <g data-anim="hops">
+              {Array.from({ length: hops }, (_, h) => (
+                <path key={h} data-hop d={`M${from + h * width} 76 Q${from + (h + 0.5) * width} ${control} ${from + (h + 1) * width} 76`} fill="none" stroke={CYCLE[i % CYCLE.length]} strokeWidth={3} strokeLinecap="round" />
+              ))}
+              {size && Array.from({ length: hops }, (_, h) => (
+                <g key={h} data-hop-size><Label x={from + (h + 0.5) * width} y={(76 + control) / 2 - 10} size={hops > 1 && Math.abs(width) < 30 ? 11 : 14} color={CYCLE[i % CYCLE.length]}>{size}</Label></g>
+              ))}
+              <circle data-marker data-x={to} data-y={85} cx={to} cy={85} r={8} fill={CHALK.yellow} />
+            </g>
           </g>
         );
       })}
@@ -222,11 +237,13 @@ export function ArrayGrid({ v }: VisualProps<'array'>) {
     <Svg w={w} h={h} label={`${v.rows} rows of ${v.cols}`} max={w * 1.15}>
       {Array.from({ length: v.rows }, (_, r) => (
         <g key={r}>
-          <g data-anim="pop">
-            {Array.from({ length: v.cols }, (_, c) => (v.object === 'dot'
-              ? <circle key={c} cx={c * cell + cell / 2} cy={r * cell + cell / 2} r={cell * 0.28} fill={CYCLE[r % CYCLE.length]} />
-              : <Emoji key={c} x={c * cell + cell / 2} y={r * cell + cell / 2} size={cell * 0.66} char={iconChar(v.object)} />))}
-          </g>
+          {Array.from({ length: v.cols }, (_, c) => (
+            <g key={c} data-anim="drop">
+              {v.object === 'dot'
+                ? <circle cx={c * cell + cell / 2} cy={r * cell + cell / 2} r={cell * 0.28} fill={CYCLE[r % CYCLE.length]} />
+                : <Emoji x={c * cell + cell / 2} y={r * cell + cell / 2} size={cell * 0.66} char={iconChar(v.object)} />}
+            </g>
+          ))}
           <g data-anim="fade"><Label x={v.cols * cell + 22} y={r * cell + cell / 2} size={16} color={CHALK.yellow}>{(r + 1) * v.cols}</Label></g>
         </g>
       ))}
@@ -267,7 +284,7 @@ export function Sharing({ v }: VisualProps<'sharing'>) {
       {left > 0 && (
         <g data-anim="fade">
           <Label x={0} y={h - 20} anchor="start">Left over</Label>
-          {Array.from({ length: left }, (_, i) => <Emoji key={i} x={92 + i * 32} y={h - 20} size={22} char={iconChar(v.object)} />)}
+          {Array.from({ length: left }, (_, i) => <g key={i}><Emoji x={92 + i * 32} y={h - 20} size={22} char={iconChar(v.object)} /></g>)}
         </g>
       )}
     </Svg>
@@ -277,39 +294,37 @@ export function Sharing({ v }: VisualProps<'sharing'>) {
 export function Fraction({ v, element }: VisualProps<'fraction'>) {
   const wholes = Math.max(1, Math.ceil(v.numerator / v.denominator));
   const label = `${v.numerator} out of ${v.denominator} equal parts shaded`;
-  const extra = element.labels.map((l, i) => <div key={i} data-born={l.step}><div data-anim="fade" className="text-lg" style={{ color: CHALK.yellow }}>{l.text}</div></div>);
+  const extra = element.labels.map((l, i) => <div key={i} data-born={l.step}><div data-anim="fade" className="text-lg" style={{ color: CHALK.yellow }}>{chalkText(l.text)}</div></div>);
   const part = (whole: number, i: number) => whole * v.denominator + i < v.numerator;
+  const cuts = Array.from({ length: v.denominator }, (_, i) => i);
+  // The whole is cut into its equal parts first; then the parts are filled one by one.
   const picture = v.model === 'bar'
     ? Array.from({ length: wholes }, (_, w) => (
       <Svg key={w} w={304} h={64} label={label} max={340}>
-        {Array.from({ length: v.denominator }, (_, i) => (
-          <g key={i}>
-            {part(w, i) && <rect data-anim="pop" x={2 + (i * 300) / v.denominator} y={2} width={300 / v.denominator} height={60} fill={CHALK.orange} opacity={0.85} />}
-            <rect data-anim="draw" x={2 + (i * 300) / v.denominator} y={2} width={300 / v.denominator} height={60} fill="none" stroke={CHALK.white} strokeWidth={3} />
-          </g>
-        ))}
+        {cuts.map((i) => part(w, i) && <rect key={i} data-anim="fill" data-axis="x" data-origin={`${2 + (i * 300) / v.denominator} 32`} x={2 + (i * 300) / v.denominator} y={2} width={300 / v.denominator} height={60} fill={CHALK.orange} opacity={0.85} />)}
+        {cuts.map((i) => <rect key={i} data-anim="draw" x={2 + (i * 300) / v.denominator} y={2} width={300 / v.denominator} height={60} fill="none" stroke={CHALK.white} strokeWidth={3} />)}
       </Svg>
     ))
-    : Array.from({ length: wholes }, (_, w) => (
-      <Svg key={w} w={150} h={150} label={label} max={180}>
-        {v.denominator === 1 ? (
-          <>
-            {part(w, 0) && <circle data-anim="pop" cx={75} cy={75} r={70} fill={CHALK.orange} opacity={0.85} />}
-            <circle data-anim="draw" cx={75} cy={75} r={70} fill="none" stroke={CHALK.white} strokeWidth={3} />
-          </>
-        ) : Array.from({ length: v.denominator }, (_, i) => {
-          const angle = (k: number) => (k / v.denominator) * Math.PI * 2 - Math.PI / 2;
-          const p = (k: number) => `${75 + 70 * Math.cos(angle(k))} ${75 + 70 * Math.sin(angle(k))}`;
-          const d = `M75 75 L${p(i)} A70 70 0 0 1 ${p(i + 1)} Z`;
-          return (
-            <g key={i}>
-              {part(w, i) && <path data-anim="pop" d={d} fill={CHALK.orange} opacity={0.85} />}
-              <path data-anim="draw" d={d} fill="none" stroke={CHALK.white} strokeWidth={3} strokeLinejoin="round" />
-            </g>
-          );
-        })}
-      </Svg>
-    ));
+    : Array.from({ length: wholes }, (_, w) => {
+      const angle = (k: number) => (k / v.denominator) * Math.PI * 2 - Math.PI / 2;
+      const p = (k: number) => `${75 + 70 * Math.cos(angle(k))} ${75 + 70 * Math.sin(angle(k))}`;
+      const slice = (i: number) => `M75 75 L${p(i)} A70 70 0 0 1 ${p(i + 1)} Z`;
+      return (
+        <Svg key={w} w={150} h={150} label={label} max={180}>
+          {v.denominator === 1 ? (
+            <>
+              <circle data-anim="draw" cx={75} cy={75} r={70} fill="none" stroke={CHALK.white} strokeWidth={3} />
+              {part(w, 0) && <circle data-anim="fill" data-origin="75 75" cx={75} cy={75} r={70} fill={CHALK.orange} opacity={0.85} />}
+            </>
+          ) : (
+            <>
+              {cuts.map((i) => <path key={i} data-anim="draw" d={slice(i)} fill="none" stroke={CHALK.white} strokeWidth={3} strokeLinejoin="round" />)}
+              {cuts.map((i) => part(w, i) && <path key={i} data-anim="fill" data-origin="75 75" d={slice(i)} fill={CHALK.orange} opacity={0.85} stroke={CHALK.white} strokeWidth={3} strokeLinejoin="round" />)}
+            </>
+          )}
+        </Svg>
+      );
+    });
   return (
     <div className="flex flex-col items-center gap-2">
       <div className="flex flex-wrap justify-center gap-3">{picture}</div>
@@ -353,13 +368,13 @@ export function Shape({ v }: VisualProps<'shape'>) {
       {v.showSides && points && points.map(([x, y], i) => {
         const [nx, ny] = points[(i + 1) % points.length];
         return (
-          <g key={i} data-anim="pop">
+          <g key={i} data-anim="count">
             <circle cx={(x + nx) / 2} cy={(y + ny) / 2} r={11} fill="var(--board-deep)" stroke={CHALK.blue} strokeWidth={2} />
             <Label x={(x + nx) / 2} y={(y + ny) / 2 + 1} size={15}>{i + 1}</Label>
           </g>
         );
       })}
-      {v.showCorners && corners.map(([x, y], i) => <g key={i} data-anim="pop"><circle cx={x} cy={y} r={7} fill={CHALK.pink} /></g>)}
+      {v.showCorners && corners.map(([x, y], i) => <g key={i} data-anim="count"><circle cx={x} cy={y} r={7} fill={CHALK.pink} /></g>)}
       {v.label && <g data-anim="fade"><Label x={90} y={192} size={22}>{v.label}</Label></g>}
     </Svg>
   );
@@ -373,8 +388,10 @@ export function Pattern({ v }: VisualProps<'pattern'>) {
       {items.map((item, i) => <g key={i} data-anim="pop"><Emoji x={i * 62 + 31} y={35} size={40} char={iconChar(item)} /></g>)}
       {v.missingLast && (
         <g data-anim="pop">
+          <g className="board-beat">
           <rect x={items.length * 62 + 6} y={10} width={50} height={50} rx={12} fill="none" stroke={CHALK.yellow} strokeWidth={3} strokeDasharray="6 5" />
           <Label x={items.length * 62 + 31} y={36} size={28} color={CHALK.yellow}>?</Label>
+          </g>
         </g>
       )}
     </Svg>
@@ -386,7 +403,7 @@ export function Compare({ v }: VisualProps<'compare'>) {
   const side = (data: typeof v.left, offset: number) => (
     <g>
       {Array.from({ length: data.count }, (_, i) => (
-        <g key={i} data-anim="pop"><Emoji x={offset + (i % 4) * 40 + 20} y={Math.floor(i / 4) * 40 + 22} size={28} char={iconChar(data.object)} /></g>
+        <g key={i} data-anim="drop"><Emoji x={offset + (i % 4) * 40 + 20} y={Math.floor(i / 4) * 40 + 22} size={28} char={iconChar(data.object)} /></g>
       ))}
       <g data-anim="fade"><Label x={offset + 80} y={h - 16} size={26} color={CHALK.yellow}>{data.count}</Label></g>
     </g>

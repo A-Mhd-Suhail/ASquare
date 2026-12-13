@@ -1,3 +1,4 @@
+import { asBoard } from '../grades';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GradeId } from '../grades';
 import type { SubjectId } from '../curriculum/types';
@@ -22,7 +23,7 @@ function rememberedTeacher(id: string): Profile['teacher'] {
 }
 
 const profileFrom = (row: Row): Profile => ({
-  id: row.id as string, nickname: row.nickname as string, grade: row.grade as GradeId, language: asLanguage(row.language), curriculum: 'cbse-ncert',
+  id: row.id as string, nickname: row.nickname as string, grade: row.grade as GradeId, language: asLanguage(row.language), curriculum: asBoard(row.curriculum),
   subjects: (row.subjects as SubjectId[]) ?? [], avatar: row.avatar as string, voiceInput: Boolean(row.voice_input), camera: Boolean(row.camera), voice: (row.teacher_voice as Profile['voice']) ?? undefined, teacher: isCharacterId(row.teacher_character) ? row.teacher_character : rememberedTeacher(row.id as string), createdAt: row.created_at as string,
 });
 

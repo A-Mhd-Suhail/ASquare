@@ -1,7 +1,7 @@
 import type { StageObject } from '@/lib/scene/schema';
 import { iconChar } from '@/lib/scene/icons';
 import { CHALK } from './chalk';
-import { Emoji, Label, type VisualProps } from './visuals-basic';
+import { Emoji, Label, TravelDot, type VisualProps } from './visuals-basic';
 
 /** The stage is 100 by 60 units; one unit is this many drawing pixels. */
 const U = 6;
@@ -31,33 +31,36 @@ function Shape({ o, size }: { o: Extract<StageObject, { type: 'shape' }>; size: 
   }
 }
 
-function Pie({ o, r }: { o: Extract<StageObject, { type: 'pie' }>; r: number }) {
+/** Shaded parts from `from` onwards fill one after another; those before it are already full. */
+function Pie({ o, r, from }: { o: Extract<StageObject, { type: 'pie' }>; r: number; from?: number }) {
   const fill = colour(o, CHALK.pink);
   const at = (i: number) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / o.parts; return [r * Math.cos(a), r * Math.sin(a)] as const; };
-  if (o.parts === 1) return <circle r={r} fill={o.filled ? fill : 'none'} fillOpacity={0.55} stroke={CHALK.white} strokeWidth={3} />;
+  const slice = (i: number) => { const [x1, y1] = at(i); const [x2, y2] = at(i + 1); return `M0 0 L${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`; };
+  const filling = (i: number) => (from !== undefined && i >= from ? 'fill' : undefined);
+  const line = { fill: 'none', stroke: CHALK.white, strokeWidth: 3, strokeLinejoin: 'round' as const };
+  if (o.parts === 1) return <g>{o.filled > 0 && <circle data-anim={filling(0)} data-origin="0 0" r={r} fill={fill} fillOpacity={0.55} />}<circle r={r} {...line} /></g>;
   return (
     <g>
-      {Array.from({ length: o.parts }, (_, i) => {
-        const [x1, y1] = at(i);
-        const [x2, y2] = at(i + 1);
-        return <path key={i} d={`M0 0 L${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`} fill={i < o.filled ? fill : 'none'} fillOpacity={0.55} stroke={CHALK.white} strokeWidth={3} strokeLinejoin="round" />;
-      })}
+      {Array.from({ length: o.filled }, (_, i) => <path key={i} data-anim={filling(i)} data-origin="0 0" d={slice(i)} fill={fill} fillOpacity={0.55} />)}
+      {Array.from({ length: o.parts }, (_, i) => <path key={`line${i}`} d={slice(i)} {...line} />)}
     </g>
   );
 }
 
-function Bar({ o, w }: { o: Extract<StageObject, { type: 'bar' }>; w: number }) {
+function Bar({ o, w, from }: { o: Extract<StageObject, { type: 'bar' }>; w: number; from?: number }) {
   const h = w / 4;
   const fill = colour(o, CHALK.green);
+  const x = (i: number) => -w / 2 + (w / o.parts) * i;
   return (
     <g>
-      {Array.from({ length: o.parts }, (_, i) => <rect key={i} x={-w / 2 + (w / o.parts) * i} y={-h / 2} width={w / o.parts} height={h} fill={i < o.filled ? fill : 'none'} fillOpacity={0.55} stroke={CHALK.white} strokeWidth={3} />)}
+      {Array.from({ length: o.filled }, (_, i) => <rect key={i} data-anim={from !== undefined && i >= from ? 'fill' : undefined} data-axis="x" data-origin={`${x(i)} 0`} x={x(i)} y={-h / 2} width={w / o.parts} height={h} fill={fill} fillOpacity={0.55} />)}
+      {Array.from({ length: o.parts }, (_, i) => <rect key={`line${i}`} x={x(i)} y={-h / 2} width={w / o.parts} height={h} fill="none" stroke={CHALK.white} strokeWidth={3} />)}
     </g>
   );
 }
 
 /** Specks laid out the same way every time, so a replay looks like the first showing. */
-function Dots({ o, area }: { o: Extract<StageObject, { type: 'dots' }>; area: number }) {
+function Dots({ o, area, enter }: { o: Extract<StageObject, { type: 'dots' }>; area: number; enter: boolean }) {
   const side = Math.ceil(Math.sqrt(o.count));
   const cell = area / side;
   const r = Math.max(3, Math.min(9, cell / 3));
@@ -68,7 +71,9 @@ function Dots({ o, area }: { o: Extract<StageObject, { type: 'dots' }>; area: nu
         const jitter = ((i * 37) % 11) / 11 - 0.5;
         const x = -area / 2 + (i % side) * cell + cell / 2 + jitter * cell * 0.3;
         const y = -area / 2 + Math.floor(i / side) * cell + cell / 2 - jitter * cell * 0.3;
-        return <circle key={i} cx={x} cy={y} r={r} fill={fill} fillOpacity={0.85} className={o.motion === 'still' ? undefined : `stage-${o.motion}`} style={{ animationDelay: `${(i % 7) * 0.11}s` }} />;
+        const speck = <circle cx={x} cy={y} r={r} fill={fill} fillOpacity={0.85} className={o.motion === 'still' ? undefined : `stage-${o.motion}`} style={{ animationDelay: `${(i % 7) * 0.11}s` }} />;
+        // Arriving specks come one by one; the wrapper keeps that apart from their own jiggling.
+        return <g key={i} data-anim={enter ? 'pop' : undefined}>{speck}</g>;
       })}
     </g>
   );
@@ -80,36 +85,40 @@ function reach(o: StageObject): number {
   switch (o.type) {
     case 'icon': return (size || 11) * U * 0.6;
     case 'shape': return (size || 14) * U * 0.55;
-    case 'pie': return (size || 16) * U * 0.5 + 6;
+    case 'pie': return (size || 16) * U * 0.5 + 13;
     case 'bar': return (size || 24) * U * 0.125 + 8;
     case 'dots': return (size || 18) * U * 0.5 + 6;
     default: return 10;
   }
 }
 
-function Drawing({ o }: { o: StageObject }) {
+function Drawing({ o, from, enter = false }: { o: StageObject; from?: number; enter?: boolean }) {
   switch (o.type) {
     case 'icon': return <Emoji x={0} y={0} size={(o.size ?? 11) * U} char={iconChar(o.icon)} />;
     case 'shape': return <Shape o={o} size={(o.size ?? 14) * U} />;
-    case 'pie': return <Pie o={o} r={((o.size ?? 16) * U) / 2} />;
-    case 'bar': return <Bar o={o} w={(o.size ?? 24) * U} />;
-    case 'dots': return <Dots o={o} area={(o.size ?? 18) * U} />;
+    case 'pie': return <Pie o={o} r={((o.size ?? 16) * U) / 2} from={from} />;
+    case 'bar': return <Bar o={o} w={(o.size ?? 24) * U} from={from} />;
+    case 'dots': return <Dots o={o} area={(o.size ?? 18) * U} enter={enter} />;
     case 'text': return <Label x={0} y={0} size={Math.max(14, Math.min(40, (o.size ?? 7) * U * 0.5))} color={colour(o, CHALK.white)} weight={600}>{o.text}</Label>;
     case 'box': return <rect x={(-o.w * U) / 2} y={(-o.h * U) / 2} width={o.w * U} height={o.h * U} rx={14} fill="none" stroke={colour(o, CHALK.blue)} strokeWidth={3} strokeDasharray="9 7" />;
     case 'arrow': return null;
   }
 }
 
-function Arrow({ o }: { o: Extract<StageObject, { type: 'arrow' }> }) {
+/** An arriving arrow is drawn from its tail to its head; a bead then keeps showing which way it points. */
+function Arrow({ o, enter = false, flow = true }: { o: Extract<StageObject, { type: 'arrow' }>; enter?: boolean; flow?: boolean }) {
   const [x1, y1, x2, y2] = [o.x * U, o.y * U, o.toX * U, o.toY * U];
   const angle = Math.atan2(y2 - y1, x2 - x1);
   const head = [[0, 0], [-14, -7], [-14, 7]].map(([a, b]) => `${(x2 + a * Math.cos(angle) - b * Math.sin(angle)).toFixed(1)},${(y2 + a * Math.sin(angle) + b * Math.cos(angle)).toFixed(1)}`).join(' ');
   const stroke = colour(o, CHALK.yellow);
   return (
     <g>
-      <line x1={x1} y1={y1} x2={x2 - 12 * Math.cos(angle)} y2={y2 - 12 * Math.sin(angle)} stroke={stroke} strokeWidth={4} strokeLinecap="round" />
-      <polygon points={head} fill={stroke} />
-      {o.label && <Label x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 14} size={17} color={CHALK.yellow}>{o.label}</Label>}
+      <line data-anim={enter ? 'draw' : undefined} x1={x1} y1={y1} x2={x2 - 12 * Math.cos(angle)} y2={y2 - 12 * Math.sin(angle)} stroke={stroke} strokeWidth={4} strokeLinecap="round" />
+      <g data-anim={enter ? 'fade' : undefined}>
+        <polygon points={head} fill={stroke} />
+        {flow && <TravelDot x1={x1} y1={y1} x2={x2 - 12 * Math.cos(angle)} y2={y2 - 12 * Math.sin(angle)} color={CHALK.white} />}
+        {o.label && <Label x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 14} size={17} color={CHALK.yellow}>{o.label}</Label>}
+      </g>
     </g>
   );
 }
@@ -132,26 +141,42 @@ export function Stage({ v, element }: VisualProps<'stage'>) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={v.title ?? 'Teaching picture'} style={{ width: 720, maxWidth: '100%', height: 'auto', maxHeight: '46dvh', overflow: 'visible' }}>
       {v.title && <Label x={W / 2} y={16} size={20} color={CHALK.yellow} weight={600}>{v.title}</Label>}
+      {/* What was taken away is seen leaving. Designed unseen. */}
+      {lastStep !== first && before?.objects.filter((p) => !now.objects.some((o) => o.id === p.id)).map((gone) => (
+        <g key={`gone:${gone.id}:${lastStep}`} data-born={lastStep} data-ghost aria-hidden="true">
+          <g data-anim="out" data-dx={0} data-dy={-60} opacity={0}>
+            {gone.type === 'arrow' ? <Arrow o={{ ...gone, label: undefined }} flow={false} /> : <g transform={`translate(${gone.x * U} ${gone.y * U})`}><Drawing o={gone} /></g>}
+          </g>
+        </g>
+      ))}
       {order.map((o) => {
         const earlier = before?.objects.find((p) => p.id === o.id);
         const arrives = lastStep !== first && !earlier;
+        const entering = lastStep === first || arrives;
         const moved = earlier && (earlier.x !== o.x || earlier.y !== o.y) && o.type !== 'arrow';
-        const changed = earlier && !moved && !same(earlier, o) ? true : earlier && moved && !same(earlier, o);
-        const body = o.type === 'arrow' ? <Arrow o={o} /> : (
+        // More parts shaded than before: only the new parts fill; the rest stays as it was.
+        const more = earlier && (o.type === 'pie' || o.type === 'bar') && earlier.type === o.type && earlier.parts === o.parts && o.filled > earlier.filled && same({ ...earlier, filled: o.filled } as StageObject, o);
+        const changed = earlier && !more && !same(earlier, o);
+        const from = entering ? 0 : more ? (earlier as { filled: number }).filled : undefined;
+        const body = o.type === 'arrow' ? <Arrow o={o} enter={entering} /> : (
           <g transform={`translate(${o.x * U} ${o.y * U})`}>
-            <Drawing o={o} />
+            <Drawing o={o} from={from} enter={entering} />
             {o.label && o.type !== 'text' && o.type !== 'box' && <Label x={0} y={reach(o)} size={16} color={CHALK.yellow}>{o.label}</Label>}
             {o.label && o.type === 'box' && <Label x={(-o.w * U) / 2 + 12} y={(-o.h * U) / 2 + 14} size={16} color={CHALK.yellow} anchor="start">{o.label}</Label>}
           </g>
         );
         const dx = earlier ? (earlier.x - o.x) * U : 0;
         const dy = earlier ? (earlier.y - o.y) * U : 0;
+        // Keyed by step, so that no motion left on an element is carried into the next one.
+        const step = `${lastStep}`;
+        const enter = o.type === 'arrow' ? body : <g data-anim="pop">{body}</g>;
         const animated = lastStep === first
-          ? <g data-anim="pop">{body}</g>
-          : arrives ? <g data-born={lastStep}><g data-anim="pop">{body}</g></g>
-            : moved ? <g data-born={lastStep}><g data-anim="glide" data-dx={dx} data-dy={dy}>{body}</g></g>
-              : changed ? <g data-born={lastStep}><g data-anim="fade">{body}</g></g>
-                : body;
+          ? <g key={step}>{enter}</g>
+          : arrives ? <g key={step} data-born={lastStep}>{enter}</g>
+            : moved ? <g key={step} data-born={lastStep}><g data-anim="glide" data-dx={dx} data-dy={dy}>{body}</g></g>
+              : changed ? <g key={step} data-born={lastStep}><g data-anim="fade">{body}</g></g>
+                : more ? <g key={step} data-born={lastStep}>{body}</g>
+                  : <g key="still">{body}</g>;
         return (
           <g key={o.id} data-stage-object={o.id} data-hl={now.focus.includes(o.id) ? lastStep : element.highlight?.part === o.id ? element.highlight.step : undefined}>{animated}</g>
         );

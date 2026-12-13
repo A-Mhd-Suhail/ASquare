@@ -62,6 +62,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     const animator = new BoardAnimator();
     const director: Director = new Director({
       grade: profile.grade,
+      board: profile.curriculum,
       language: asLanguage(profile.language),
       subjects: profile.subjects,
       studentRef: profile.id,

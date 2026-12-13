@@ -13,7 +13,7 @@ const plain = (text: string) => wordsToDigits(text.toLowerCase())
 
 /** The two numbers of a single sum with this sign. */
 function pair(text: string, sign: '+' | '-' | '×' | '÷'): [number, number] | null {
-  const found = new RegExp(`(?<![\\d./])(\\d{1,5})\\s*\\${sign}\\s*(\\d{1,5})(?![\\d./])(?!\\s*[+\\-×÷])`).exec(plain(text));
+  const found = new RegExp(`(?<![\\d./^√])(?<!-\\s*)(\\d{1,5})\\s*\\${sign}\\s*(\\d{1,5})(?![\\d./])(?!\\s*[+\\-×÷])`).exec(plain(text));
   return found ? [Number(found[1]), Number(found[2])] : null;
 }
 

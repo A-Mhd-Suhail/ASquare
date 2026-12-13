@@ -15,7 +15,7 @@ export interface DeviceSettings {
   voices: Record<string, string>;
 }
 
-export const PACES = { slow: 0.82, normal: 1, fast: 1.18 } as const;
+export const PACES = { slow: 0.82, normal: 1, fast: 1.25 } as const;
 export type Pace = keyof typeof PACES;
 const NEXT: Record<Pace, Pace> = { normal: 'slow', slow: 'fast', fast: 'normal' };
 export const nextPace = (pace: Pace): Pace => NEXT[pace];

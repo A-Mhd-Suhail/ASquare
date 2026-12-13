@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { CANARY, FAKE_GEMINI_URL, GEMINI_URL } from '../../playwright.config';
-import { ask, fastForward, giveConsent, open, room, sections, until, withLearners } from './helpers';
+import { spoken, ask, fastForward, giveConsent, open, room, sections, withLearners } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -57,8 +57,9 @@ test('answers a doubt, survives nested interruptions and resumes', async ({ page
   await ask(page, 'Why do they float?');
   await expect(sections(page)).toHaveCount(3);
   await expect(page.locator('[data-section="s1"]')).toHaveAttribute('data-cursor', frozen!);
-  await until(page, 'Now, back to your earlier question.');
-  await until(page, 'Now, let us go back to our lesson.');
+  // The speech log, not the caption: these lines are short and can pass between two looks at the screen.
+  await expect.poll(() => spoken(page), { timeout: 60_000 }).toContain('Now, back to your earlier question.');
+  await expect.poll(() => spoken(page), { timeout: 60_000 }).toContain('Now, let us go back to our lesson.');
   await expect(page.locator('[data-section="s1"][data-active]')).toBeAttached();
   await fastForward(page);
   await expect(sections(page)).toHaveCount(3);
