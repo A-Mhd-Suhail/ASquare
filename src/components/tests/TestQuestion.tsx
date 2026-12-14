@@ -90,7 +90,7 @@ export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuest
             id={`answer-${q.id}`} data-anchor={!checked && selected ? 'selected-answer' : undefined} className="field !w-auto min-w-0 flex-1 !text-xl" value={checked ? answer!.given : selected} maxLength={400} autoComplete="off" disabled={checked}
             onChange={(e) => onSelect(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } }}
           />
-          {!checked && <AirAnswer studentRef={studentRef} expected={q.answer ?? ''} onRead={onSelect} />}
+          {!checked && <AirAnswer studentRef={studentRef} expected={q.answer ?? ''} question={q.prompt} onRead={onSelect} />}
           </div>
         </div>
       )}

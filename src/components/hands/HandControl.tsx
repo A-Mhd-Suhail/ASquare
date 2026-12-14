@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { useLearner } from '@/lib/client/learner';
 import { handState, onHands, startHands, stopHands } from '@/lib/hands/camera';
 import { PointerMachine } from '@/lib/hands/gestures';
+import { CLICKABLE, findTarget, mayDwell, OWN, spotOn } from '@/lib/hands/target';
+import { HAND_PEN } from './pen';
 import { HandPicture } from './Skeleton';
 
 /** Which student turned it on, kept for the tab so a page reload does not switch it off. */
@@ -39,9 +41,9 @@ export function HandToggle({ className = 'btn btn-tool !px-3' }: { className?: s
             <h2 id="hand-ask-title" className="font-display text-2xl font-bold">Use your hand?</h2>
             <p>The camera will watch your hand. The picture stays on this device. It is not saved or sent anywhere.</p>
             <ul className="list-disc space-y-1 pl-5">
-              <li><strong>Point</strong> with one finger to move.</li>
-              <li><strong>Pinch</strong> (thumb and finger together) to click.</li>
-              <li><strong>Pinch and pull</strong> up or down to scroll.</li>
+              <li><strong>Move your hand</strong> a little to move the pointer.</li>
+              <li><strong>Pinch</strong> (thumb and finger together) to click, or <strong>hold still</strong> on a button.</li>
+              <li><strong>Up</strong> and <strong>Down</strong> move the page.</li>
             </ul>
             <div className="flex flex-wrap gap-2">
               <button type="button" autoFocus className="btn btn-sun" data-testid="hand-start" onClick={() => { setAsking(false); remember(allowed); void startHands(); }}>Turn on the camera</button>
@@ -53,14 +55,17 @@ export function HandToggle({ className = 'btn btn-tool !px-3' }: { className?: s
   );
 }
 
-const CLICKABLE = 'button, a[href], summary, label, input, select, textarea, [role="button"], [role="radio"], [role="tab"], [role="checkbox"]';
-/** Areas that read the hand themselves (the 3D picture and the air-writing board). */
-const OWN = '[data-hand-own]';
-/** A writing board: a pinch over it is a pen touching paper. */
+/** A writing board: there, a pinch or one raised finger is a pen touching paper. */
 const DRAW = '[data-hand-draw]';
+/** Holding the pointer still on a button this long presses it, for hands that find pinching hard. */
+const DWELL = 1400;
+/** The top part of the hand's reach that goes to the buttons above a full-screen writing board. */
+const ABOVE = 0.25;
+const DWELL_OFF = 'avt:v1:hand-no-dwell';
+const dwellWanted = () => { try { return localStorage.getItem(DWELL_OFF) !== '1'; } catch { return true; } };
 
 function stroke(target: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number) {
-  target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'pen', pointerId: 1000, isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1 }));
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'pen', pointerId: HAND_PEN, isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1 }));
 }
 
 function scrollable(from: Element | null): Element {
@@ -108,8 +113,12 @@ export function HandControl() {
   const { status, problem } = useHands();
   const layer = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(false);
+  const [say, setSay] = useState('Show me your hand');
   const [picker, setPicker] = useState<HTMLSelectElement | null>(null);
+  const [dwell, setDwell] = useState(true);
+  const dwellOn = useRef(true);
+  useEffect(() => { dwellOn.current = dwell; }, [dwell]);
+  useEffect(() => { queueMicrotask(() => setDwell(dwellWanted())); }, []);
 
   // Logging out, a parent turning the camera off, or leaving the app stops the camera at once.
   // It comes back only for the student who turned it on.
@@ -139,62 +148,101 @@ export function HandControl() {
     raise();
     const machine = new PointerMachine();
     let over: Element | null = null;
+    /** The button the pointer was on when the fingers closed: that is the one meant. */
+    let locked: Element | null = null;
     let dragging: Element | null = null;
     let pen: Element | null = null;
     let penAt = { x: 0, y: 0 };
     let wasPinching = false;
-    let was = false;
+    let rest = { since: 0, x: 0, y: 0 };
+    /** After a press, holding still presses nothing more until the hand has moved away. */
+    let spent: { x: number; y: number } | null = null;
     const hover = (next: Element | null) => {
       if (next === over) return;
       over?.removeAttribute('data-hand-over');
       next?.setAttribute('data-hand-over', '');
       over = next;
     };
+    const activate = (target: Element, x: number, y: number) => {
+      const spot = spotOn(target, x, y);
+      if (target instanceof HTMLSelectElement) { if (!target.disabled) setPicker(target); }
+      else press(target, spot.x, spot.y);
+      spent = { x, y };
+      // A window that has just opened is put under the pointer again.
+      setTimeout(raise, 50);
+    };
     const stop = onHands((hands, at) => {
       const state = machine.update(hands[0] ?? null, at);
-      if (state.visible !== was) { was = state.visible; setSeen(was); }
-      const x = state.x * (window.innerWidth - 1), y = state.y * (window.innerHeight - 1);
+      // While the writing board fills the screen, most of the hand's reach belongs to the board, so
+      // that writing is as big and as evenly shaped on an upright phone as on a computer.
+      const full = document.querySelector('[data-hand-full]')?.getBoundingClientRect();
+      const px = (n: number) => n * (window.innerWidth - 1);
+      const py = (n: number) => !full ? n * (window.innerHeight - 1) : n < ABOVE ? (n / ABOVE) * full.top : full.top + ((n - ABOVE) / (1 - ABOVE)) * full.height;
+      let x = px(state.x), y = py(state.y);
       const dot = cursor.current;
-      if (dot) {
-        dot.hidden = !state.visible;
-        dot.style.transform = `translate(${x}px, ${y}px)`;
-        dot.toggleAttribute('data-pinch', state.pinching);
+      setSay(!state.visible ? 'Show me your hand' : state.edge ? 'Bring your hand to the middle' : dwellOn.current ? 'Pinch, or hold still' : 'Pinch to click');
+      if (!state.visible) {
+        if (dot) dot.hidden = true;
+        if (pen) { stroke(pen, 'pointerup', penAt.x, penAt.y); pen = null; }
+        hover(null);
+        return;
       }
-      if (!state.visible) { hover(null); return; }
-      const under = document.elementFromPoint(x, y);
-      // Writing: the pen goes down where the pinch starts, and stays on that board until the fingers open.
+      // Writing: the pen goes down on the board under the hand and lifts when the hand opens.
+      const penPoint = { x: px(state.pen.x), y: py(state.pen.y) };
+      const board = document.elementFromPoint(penPoint.x, penPoint.y)?.closest(DRAW) ?? null;
+      if (pen && (!state.drawing || !pen.isConnected)) { stroke(pen, 'pointerup', penAt.x, penAt.y); pen = null; }
+      else if (pen) { penAt = penPoint; stroke(pen, 'pointermove', penAt.x, penAt.y); }
+      else if (state.drawing && board) { pen = board; penAt = penPoint; stroke(board, 'pointerdown', penAt.x, penAt.y); }
+      if (pen || board) { x = penPoint.x; y = penPoint.y; }
+
       const began = state.pinching && !wasPinching;
       wasPinching = state.pinching;
-      if (pen && (!state.pinching || !state.visible || !pen.isConnected)) { stroke(pen, 'pointerup', penAt.x, penAt.y); pen = null; }
-      if (began) {
-        const board = under?.closest(DRAW);
-        if (board) { pen = board; penAt = { x, y }; stroke(board, 'pointerdown', x, y); }
-      } else if (pen) {
-        penAt = { x: state.pen.x * (window.innerWidth - 1), y: state.pen.y * (window.innerHeight - 1) };
-        stroke(pen, 'pointermove', penAt.x, penAt.y);
-        if (dot) dot.style.transform = `translate(${penAt.x}px, ${penAt.y}px)`;
+      // While pinched the pointer keeps hold of the same button, however the fingers wobble.
+      if (!state.pinching) hover(pen || board ? null : findTarget(x, y, over));
+      if (began) { locked = pen || board ? null : over; dragging = null; }
+
+      if (!spent || Math.hypot(x - spent.x, y - spent.y) > 60) spent = null;
+      let held = 0;
+      if (dwellOn.current && over && !state.pinching && !spent && mayDwell(over)) {
+        if (rest.since === 0 || Math.hypot(x - rest.x, y - rest.y) > 28) rest = { since: at, x, y };
+        held = (at - rest.since) / DWELL;
+      } else rest = { since: 0, x, y };
+
+      if (dot) {
+        dot.hidden = false;
+        dot.style.transform = `translate(${x}px, ${y}px)`;
+        dot.toggleAttribute('data-pinch', state.pinching || Boolean(pen));
+        dot.style.setProperty('--dwell', String(Math.min(1, held > 0.15 ? held : 0)));
       }
-      const own = under?.closest(`${OWN}, ${DRAW}`);
-      hover(own || pen ? null : under?.closest(CLICKABLE) ?? null);
-      if (!state.pinching) dragging = null;
+      if (held >= 1 && over) { rest = { since: 0, x, y }; activate(over, x, y); return; }
+
       for (const event of state.events) {
-        const px = event.x * (window.innerWidth - 1), py = event.y * (window.innerHeight - 1);
-        const there = document.elementFromPoint(px, py);
-        if (!there || there.closest(`${OWN}, ${DRAW}`)) continue;
+        const ex = px(event.x), ey = py(event.y);
+        const there = document.elementFromPoint(ex, ey);
         if (event.type === 'scroll') {
+          locked = null;
+          if (!there || there.closest(OWN)) continue;
           dragging ??= scrollable(there);
           dragging.scrollBy({ left: -event.dx * window.innerWidth * 1.5, top: -event.dy * window.innerHeight * 1.5, behavior: 'instant' });
           continue;
         }
-        const target = there.closest(CLICKABLE) ?? there;
-        if (target instanceof HTMLSelectElement) { if (!target.disabled) setPicker(target); }
-        else press(target, px, py);
-        // A window that has just opened is put under the pointer again.
-        setTimeout(raise, 50);
+        if (locked?.isConnected) activate(locked, ex, ey);
+        else if (there && !there.closest(OWN)) activate(there.closest(CLICKABLE) ?? there, ex, ey);
+        locked = null;
       }
     });
-    return () => { stop(); hover(null); setSeen(false); };
+    return () => { stop(); hover(null); setSay('Show me your hand'); };
   }, [on, raise]);
+
+  /** Big buttons to move the page, as pulling with a pinch is hard for small hands. */
+  const scrollPage = (by: number) => {
+    const middle = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+    scrollable(middle).scrollBy({ top: by * window.innerHeight * 0.6, behavior: 'smooth' });
+  };
+  const toggleDwell = () => {
+    setDwell(!dwell);
+    try { if (dwell) localStorage.setItem(DWELL_OFF, '1'); else localStorage.removeItem(DWELL_OFF); } catch { /* private mode */ }
+  };
 
   if (status === 'off') return null;
   return (
@@ -203,10 +251,13 @@ export function HandControl() {
       {picker && <Picker select={picker} onDone={() => setPicker(null)} />}
       <div className="hand-bar" role="group" aria-label="Hand control">
         {on && <HandPicture />}
-        <p role={status === 'error' ? 'alert' : 'status'} className="text-sm font-bold">{status === 'starting' ? 'Starting the camera…' : status === 'error' ? problem : seen ? 'Pinch to click' : 'Show me your hand'}</p>
-        <div className="flex gap-2">
+        <p role={status === 'error' ? 'alert' : 'status'} className="text-sm font-bold">{status === 'starting' ? 'Getting ready… the first time takes a little while.' : status === 'error' ? problem : say}</p>
+        <div className="hand-buttons">
           {on && <button type="button" className="btn btn-quiet" data-testid="hand-back" onClick={() => router.back()}>Back</button>}
-          <button type="button" className="btn btn-quiet" data-testid="hand-stop" onClick={() => { remember(null); stopHands(); }}>{status === 'error' ? 'Close' : 'Stop'}</button>
+          {on && <button type="button" className="btn btn-quiet" data-testid="hand-up" aria-label="Move the page up" onClick={() => scrollPage(-1)}>▲ Up</button>}
+          {on && <button type="button" className="btn btn-quiet" data-testid="hand-down" aria-label="Move the page down" onClick={() => scrollPage(1)}>▼ Down</button>}
+          {on && <button type="button" className="btn btn-quiet hand-dwell" data-testid="hand-dwell" aria-pressed={dwell} title="Hold the pointer still on a button to press it" onClick={toggleDwell}>Hold: {dwell ? 'on' : 'off'}</button>}
+          <button type="button" className="btn btn-quiet" data-testid="hand-stop" data-no-dwell={status === 'error' ? undefined : true} onClick={() => { remember(null); stopHands(); }}>{status === 'error' ? 'Close' : 'Stop'}</button>
         </div>
       </div>
     </div>

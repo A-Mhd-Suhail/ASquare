@@ -48,6 +48,8 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'microphone=(self), camera=(self), geolocation=()' },
         ],
       },
+      // The hand tracker is big (about 19 MB), so a phone keeps it for a day instead of fetching it again.
+      { source: '/hands/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] },
     ];
   },
 };

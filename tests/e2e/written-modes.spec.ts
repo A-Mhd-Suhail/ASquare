@@ -10,7 +10,7 @@ import { withLearners } from './helpers';
 const WRONG = path.resolve('tests/fixtures/work-wrong.jpg');
 const RIGHT = path.resolve('tests/fixtures/work-right.jpg');
 
-test('the written-work screen offers two clearly separate choices', async ({ page }) => {
+test('the written-work screen offers three clearly separate choices', async ({ page }) => {
   await withLearners(page, [{ grade: 'c3' }]);
   await page.goto('/test/written');
   const modes = page.getByTestId('written-modes');
@@ -18,7 +18,8 @@ test('the written-work screen offers two clearly separate choices', async ({ pag
   await expect(modes.getByRole('heading', { name: 'Upload Paper' })).toBeVisible();
   await expect(page.getByTestId('mode-live').getByRole('link', { name: 'Start Live Test' })).toHaveAttribute('href', '/test/written/live');
   await expect(page.getByTestId('mode-upload').getByRole('link', { name: 'Upload a paper' })).toHaveAttribute('href', '/test/written/upload');
-  // Neither is hidden inside the other: no camera and no upload control on the choice screen.
+  await expect(page.getByTestId('mode-hand').getByRole('link', { name: 'Start writing' })).toHaveAttribute('href', '/test/written/hand');
+  // None is hidden inside another: no camera and no upload control on the choice screen.
   await expect(page.getByTestId('upload-input')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Start camera' })).toHaveCount(0);
 });
@@ -110,4 +111,64 @@ test('Upload Paper: a blurry picture is not read; a clearer one is asked for; pa
   // Something that is not a picture is refused plainly.
   await page.getByTestId('upload-input').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
   await expect(page.getByTestId('work-problem')).toContainText('JPG and PNG');
+});
+
+test('paper and hand writing are separate screens, each opening with a sum and working buttons', async ({ page }) => {
+  await withLearners(page, [{ grade: 'c12', camera: true }]);
+  const question = page.getByTestId('board-question');
+
+  await page.goto('/test/written/live');
+  await expect(question).toContainText('= ?');
+  await expect(page.getByTestId('air-pad')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Start camera' })).toBeVisible();
+  // Nothing to check until there is a picture, so no greyed button is shown.
+  await expect(page.getByTestId('check-step')).toHaveCount(0);
+
+  await page.goto('/test/written/hand');
+  await expect(question).toContainText('= ?');
+  await expect(page.getByRole('button', { name: 'Start camera' })).toHaveCount(0);
+  await expect(page.getByTestId('air-canvas')).toBeVisible();
+  const board = (await page.getByTestId('air-canvas').boundingBox())!;
+  expect(board.width).toBeGreaterThan(page.viewportSize()!.width * 0.45);
+
+  // New sums, from both buttons.
+  const seen = new Set<string>([await question.innerText()]);
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole('button', { name: 'New question' }).click();
+    seen.add(await question.innerText());
+    await page.getByRole('button', { name: 'Give me a sum' }).click();
+    seen.add(await question.innerText());
+  }
+  expect(seen.size).toBeGreaterThan(1);
+
+  // Write, undo, rub out.
+  const box = (await page.getByTestId('air-canvas').boundingBox())!;
+  const line = async (x: number) => { await page.mouse.move(box.x + x, box.y + 40); await page.mouse.down(); await page.mouse.move(box.x + x, box.y + 140, { steps: 5 }); await page.mouse.up(); };
+  await expect(page.getByTestId('air-check')).toBeDisabled();
+  await line(80);
+  await line(160);
+  await expect(page.getByTestId('air-canvas')).toHaveAttribute('data-strokes', '2');
+  await page.getByTestId('air-undo').click();
+  await expect(page.getByTestId('air-canvas')).toHaveAttribute('data-strokes', '1');
+  await page.getByTestId('air-clear').click();
+  await expect(page.getByTestId('air-canvas')).toHaveAttribute('data-strokes', '0');
+
+  // Typing is still a way in, and it is checked.
+  await page.getByLabel('The sum you are solving').fill('47 + 38');
+  await page.getByRole('button', { name: 'Type my steps instead' }).click();
+  // The answer on its own is enough, with or without "=".
+  await page.getByLabel('Line 1').fill('= 75');
+  await page.getByRole('button', { name: 'Check my steps' }).click();
+  await expect(page.getByTestId('work-result')).toHaveAttribute('data-result', 'mistake');
+  await page.getByLabel('Line 1').fill('85');
+  await page.getByRole('button', { name: 'Check my steps' }).click();
+  await expect(page.getByTestId('work-result')).toHaveAttribute('data-result', 'correct');
+  await page.getByRole('button', { name: 'Add a line' }).click();
+  await expect(page.getByLabel('Line 2')).toBeVisible();
+  await page.getByText('More choices').click();
+  await page.getByTestId('subject').selectOption('other');
+  await expect(page.getByLabel(/Answer key/)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Back' }).first().click();
+  await expect(page).toHaveURL(/\/test\/written$/);
 });

@@ -151,7 +151,7 @@ function Run({ chosen, profile, store, leave }: { chosen: Choice; profile: Profi
               <label className="block font-bold">Your answer
                 <input className="field mt-1 block w-full !text-lg" value={given} maxLength={400} autoComplete="off" readOnly={Boolean(result) || checking} onChange={(e) => setGiven(e.target.value)} />
               </label>
-              {!result && !checking && <AirAnswer key={question.id} studentRef={profile.id} expected={rightAnswer(question)} onRead={setGiven} />}
+              {!result && !checking && <AirAnswer key={question.id} studentRef={profile.id} expected={rightAnswer(question)} question={question.prompt} onRead={setGiven} />}
               {!result && !checking && <button type="submit" className="btn btn-sun btn-big w-full" disabled={!given.trim()}>Check my answer</button>}
             </form>
           )}

@@ -7,11 +7,14 @@ import { open, withLearners } from './helpers';
  * Hand control, the 3D view and air writing in the built app. The camera and the person are stood
  * in for by made-up hand positions, so what this proves is everything after the tracker sees a hand.
  */
-async function double(page: Page, fail?: string) {
+async function double(page: Page, fail?: string, holdToClick = false) {
   await page.addInitScript((message) => { window.__handDouble = message ? { fail: message } : {}; }, fail ?? '');
+  // Made-up hands rest in one place for a long time, so holding still to click is tested on its own.
+  if (!holdToClick) await page.addInitScript(() => localStorage.setItem('avt:v1:hand-no-dwell', '1'));
 }
 /** The camera point that puts the pointer at this part of the screen (0 to 1). */
-const cam = (sx: number, sy: number) => ({ x: 1 - (sx * 0.6 + 0.2) + 0.04, y: sy * 0.55 + 0.18 });
+// The made-up hand is placed by its fingertip; the pointer follows its index knuckle.
+const cam = (sx: number, sy: number) => ({ x: 1 - (sx * 0.38 + 0.31) + 0.04, y: sy * 0.34 + 0.4 - 0.15 });
 /** Shows the tracker the same hands for several looks, as a real camera would. */
 async function show(page: Page, hands: ReturnType<typeof hand>[], times = 8) {
   for (let i = 0; i < times; i++) {
@@ -59,7 +62,8 @@ test('point and pinch clicks, scrolls, goes back and stops', async ({ page }) =>
   // Pinch and pull upwards moves the page down, and clicks nothing.
   await page.setViewportSize({ width: 1280, height: 420 });
   await show(page, [hand(cam(0.5, 0.7))], 12);
-  await show(page, [hand({ ...cam(0.5, 0.7), pinch: true })], 3);
+  // A scroll is a pinch that is held and then pulled.
+  await show(page, [hand({ ...cam(0.5, 0.7), pinch: true })], 10);
   for (const y of [0.6, 0.5, 0.4, 0.3]) await show(page, [hand({ ...cam(0.5, y), pinch: true })], 2);
   await show(page, [hand(cam(0.5, 0.3))], 3);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
@@ -175,8 +179,8 @@ test('Live Test: a sum written on the board is read on the device, checked and c
   await withLearners(page, [{ grade: 'c3' }]);
   const sent: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/api/work')) sent.push(r.url()); });
-  await page.goto('/test/written/live');
-  await page.getByTestId('use-air').click();
+  await page.goto('/test/written/hand');
+  await expect(page.getByTestId('board-question')).toContainText('= ?');
   await page.getByLabel('The sum you are solving').fill('47 + 38');
   await writeWithMouse(page, '47+38=75');
   await page.getByTestId('air-check').click();
@@ -192,23 +196,123 @@ test('Live Test: a sum written on the board is read on the device, checked and c
   expect(sent).toEqual([]);
 });
 
-test('a pinch over the board writes on it', async ({ page }) => {
+test('the writing board fills the screen for a hand; a pinch or one finger writes on it', async ({ page }) => {
   await double(page);
   await withLearners(page, [{ grade: 'c3', camera: true }]);
-  await page.goto('/test/written/live');
-  await page.getByTestId('use-air').click();
+  await page.goto('/test/written/hand');
   await turnOn(page);
-  await page.getByTestId('air-canvas').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('air-full')).toBeVisible();
   const size = page.viewportSize()!;
   const box = (await page.getByTestId('air-canvas').boundingBox())!;
-  const at = (fx: number, fy: number) => cam((box.x + box.width * fx) / size.width, (box.y + box.height * fy) / size.height);
-  await show(page, [hand(at(0.5, 0.3))], 12);
-  await show(page, [hand({ ...at(0.5, 0.3), pinch: true })], 3);
-  for (const fy of [0.4, 0.5, 0.6, 0.7]) await show(page, [hand({ ...at(0.5, fy), pinch: true })], 2);
-  await show(page, [hand(at(0.5, 0.7))], 4);
+  // The top quarter of the hand's reach is for the buttons; the rest is the board.
+  const at = (fx: number, fy: number) => cam((box.x + box.width * fx) / (size.width - 1), 0.25 + 0.75 * fy);
+  await show(page, [hand(at(0.5, 0.2))], 12);
+  await show(page, [hand({ ...at(0.5, 0.2), pinch: true })], 3);
+  for (const fy of [0.3, 0.45, 0.6, 0.75, 0.8]) await show(page, [hand({ ...at(0.5, fy), pinch: true })], 3);
+  await show(page, [hand(at(0.5, 0.8))], 5);
   await expect(page.getByTestId('air-canvas')).toHaveAttribute('data-strokes', '1');
-  await page.getByTestId('air-check').click();
-  await expect(page.getByTestId('work-line').locator('input')).toHaveValue('1');
+  // One finger up writes too.
+  await show(page, [hand(at(0.75, 0.3))], 10);
+  for (const fy of [0.3, 0.45, 0.6, 0.75]) await show(page, [hand({ ...at(0.75, fy), point: true })], 3);
+  await show(page, [hand(at(0.75, 0.75))], 5);
+  await expect(page.getByTestId('air-canvas')).toHaveAttribute('data-strokes', '2');
+
+  // Checking is pressed with the hand, and the board steps back to show what was read.
+  const check = (await page.getByTestId('air-check').boundingBox())!;
+  const button = cam((check.x + check.width / 2) / (size.width - 1), (0.25 * (check.y + check.height / 2)) / box.y);
+  await show(page, [hand(button)], 12);
+  await show(page, [hand({ ...button, pinch: true })], 4);
+  await show(page, [hand(button)], 4);
+  await expect(page.getByTestId('air-full')).toHaveCount(0);
+  await expect(page.getByTestId('work-line').locator('input')).toHaveValue('11');
+  await expect(page.getByTestId('air-big')).toBeVisible();
+});
+
+test('a button is taken hold of from nearby, and holding still presses it', async ({ page }) => {
+  await double(page, undefined, true);
+  await withLearners(page, [{ grade: 'c3', camera: true }]);
+  await page.goto('/dashboard');
+  await turnOn(page);
+  const link = page.locator('nav[aria-label="Main"] a[href="/progress"]');
+  const box = (await link.boundingBox())!;
+  const size = page.viewportSize()!;
+  // Just below the link, not on it.
+  const near = cam((box.x + box.width / 2) / (size.width - 1), (box.y + box.height + 14) / (size.height - 1));
+  await show(page, [hand(near)], 10);
+  await expect(link).toHaveAttribute('data-hand-over', '');
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await show(page, [hand(near)], 40);
+  await expect(page).toHaveURL(/\/progress$/);
+  // The hand has not moved, so nothing else is pressed, and it can be turned off.
+  await page.getByTestId('hand-dwell').click();
+  await expect(page.getByTestId('hand-dwell')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the mouse and touch work as usual while hand control is on', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true });
+  const page = await context.newPage();
+  await double(page);
+  await withLearners(page, [{ grade: 'c3', camera: true }]);
+  await page.goto('/dashboard');
+  await turnOn(page);
+  await page.locator('nav[aria-label="Main"] a[href="/progress"]').click();
+  await expect(page).toHaveURL(/\/progress$/);
+  await page.locator('nav[aria-label="Main"] a[href="/dashboard"]').tap();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await context.close();
+});
+
+test('the up and down buttons move the page', async ({ page }) => {
+  await double(page);
+  await withLearners(page, [{ grade: 'c3', camera: true }]);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto('/dashboard');
+  await turnOn(page);
+  await pinchOn(page, '[data-testid="hand-down"]');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+});
+
+test('the teaching board turns into a 3D board that hands turn and zoom', async ({ page }) => {
+  await double(page);
+  await withLearners(page, [{ grade: 'c3', camera: true }]);
+  await open(page, 'Teach me fractions');
+  await turnOn(page);
+  await pinchOn(page, '[data-testid="board-3d"]');
+  const shell = page.getByTestId('board-shell');
+  const value = async (name: string) => Number(await shell.getAttribute(`data-${name}`));
+  await expect(page.getByRole('dialog', { name: 'The board in 3D' })).toBeVisible();
+  const before = await value('yaw');
+  await show(page, [hand({ x: 0.5, y: 0.4 })], 4);
+  for (const x of [0.5, 0.46, 0.42, 0.38]) await show(page, [hand({ x, y: 0.4, pinch: true })], 2);
+  expect(await value('yaw')).toBeGreaterThan(before + 0.3);
+  await show(page, [], 3);
+  for (const apart of [0.1, 0.16, 0.22]) await show(page, [hand({ x: 0.5 - apart, y: 0.4, pinch: true }), hand({ x: 0.5 + apart, y: 0.4, pinch: true })], 2);
+  expect(await value('zoom')).toBeGreaterThan(1.4);
+  await show(page, [], 3);
+  await pinchOn(page, '[data-testid="board-3d-close"]');
+  await expect(page.getByTestId('board-3d')).toBeVisible();
+  expect(await shell.getAttribute('style')).toBeFalsy();
+});
+
+test('the 3D board works with the mouse, and the lesson goes on in it', async ({ page }) => {
+  await withLearners(page, [{ grade: 'c3' }]);
+  await open(page, 'Teach me fractions');
+  await page.getByTestId('board-3d').click();
+  const shell = page.getByTestId('board-shell');
+  const value = async (name: string) => Number(await shell.getAttribute(`data-${name}`));
+  const before = await value('yaw');
+  const size = page.viewportSize()!;
+  await page.mouse.move(size.width / 2, size.height / 3);
+  await page.mouse.down();
+  await page.mouse.move(size.width / 2 + 100, size.height / 3, { steps: 5 });
+  await page.mouse.up();
+  expect(await value('yaw')).toBeGreaterThan(before + 0.2);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => value('zoom')).toBeGreaterThan(1.3);
+  await page.getByTestId('board-3d-side').click();
+  expect(Math.abs(await value('yaw'))).toBeGreaterThan(0.8);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('board-3d')).toBeVisible();
 });
 
 test('a test answer can be written by hand, then changed and checked', async ({ page }) => {

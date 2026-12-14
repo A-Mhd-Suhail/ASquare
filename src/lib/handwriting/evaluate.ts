@@ -229,3 +229,16 @@ export function mergeEvaluations(parts: Evaluation[], version = 0): Evaluation {
   if (parts.some((p) => p.status === 'unreadable') && overall === 'correct') overall = 'partial';
   return Evaluation.parse({ version, status: overall, steps, mistakes, counts });
 }
+
+/** A sum with one operation, which has no in-between steps to write down. */
+const ONE_STEP = /^\s*\d+(\.\d+)?\s*[+\-−×÷x*\/]\s*\d+(\.\d+)?\s*$/;
+const ONLY_A_NUMBER = /^\s*=?\s*(-?\d+(\.\d+)?)\s*$/;
+
+/**
+ * A student who writes just the answer to a one-step sum, with or without "=", has finished it:
+ * it is judged as the whole sum, not as a first step with more to come.
+ */
+export function answerOnly<T extends { text: string }>(lines: T[], question: string | undefined): T[] {
+  const number = lines.length === 1 ? ONLY_A_NUMBER.exec(lines[0].text)?.[1] : undefined;
+  return number !== undefined && question && ONE_STEP.test(question) ? [{ ...lines[0], text: `${question} = ${number}` }] : lines;
+}
