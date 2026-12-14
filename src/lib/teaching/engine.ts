@@ -81,7 +81,11 @@ function studentError(error: AIError, service?: string, upper = false): TeachEve
     case 'rate_limited': return busyError();
     case 'timeout': return fail('ai_timeout', 'The AI teacher took too long to answer. Please try again.', true);
     case 'refusal': return fail('ai_unavailable', 'The teacher cannot answer that one. Try asking about your lesson in another way.', false);
-    case 'auth': case 'bad_request': case 'model_unavailable':
+    case 'bad_request':
+      // Groq now and then rejects a single request that it accepts when asked again: not a fault in the setup.
+      if (service === 'groq') return fail('ai_unavailable', 'The teacher could not answer that just now. Please ask again.', true);
+    // falls through
+    case 'auth': case 'model_unavailable':
       return fail('ai_setup', 'The AI teacher is not set up correctly. A grown-up should check the Parent area.', false);
     // Said plainly: the service is busy or down, which is not the child's doing and not a fault in the lesson.
     default: return fail('ai_unavailable', service ? `${name} is very busy right now, so it could not answer. Wait a minute and press Try again. A grown-up can also choose another AI teacher for you in the Parent area.` : 'The AI teacher is not reachable right now. Please try again in a moment.', true);
@@ -438,10 +442,13 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           if (deps.signal.aborted) return;
           continue;
         }
-        // The backup covers outages, and a missing model of the same service. It never gets around a quota, a limit or a refusal.
-        const outage = failure.kind === 'unavailable' || failure.kind === 'timeout' || (failure.kind === 'model_unavailable' && deps.backup?.id === primary.id);
+        // The backup covers outages, and a missing model or a request Groq rejected on the same service. It never gets around a quota, a limit or a refusal.
+        const sameServiceBackup = deps.backup?.id === primary.id;
+        const rejectedByGroq = failure.kind === 'bad_request' && primary.id === 'groq' && sameServiceBackup;
+        const outage = failure.kind === 'unavailable' || failure.kind === 'timeout' || (failure.kind === 'model_unavailable' && sameServiceBackup) || rejectedByGroq;
         if (!replied && usingPrimary && deps.backup && outage && !failure.local && (!deps.consent || await deps.consent(deps.backup.id, false))) {
-          if (failure.kind === 'model_unavailable') deps.onProblem?.(failure.message);
+          // A grown-up is still told why the first model was passed over.
+          if (failure.kind === 'model_unavailable' || failure.kind === 'bad_request') deps.onProblem?.(failure.message);
           console.error(`Primary AI unavailable, using the backup: ${failure.message}`);
           provider = deps.backup;
           continue;

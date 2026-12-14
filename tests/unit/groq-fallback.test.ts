@@ -33,14 +33,14 @@ function model(name: string, act: () => string, calls: string[]): AIProvider {
 }
 const failing = (kind: ConstructorParameters<typeof AIError>[0]) => () => { throw new AIError(kind, 'test failure'); };
 
-async function ask(main: () => string, env: Record<string, string> = {}) {
+async function ask(main: () => string, env: Record<string, string> = {}, backup: AIProvider | null | undefined = undefined) {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const config = readConfig({ ...approved, ...env });
   const calls: string[] = [];
   const events: TeachEvent[] = [];
   const request = TeachRequestSchema.parse({ grade: 'c3', mode: 'doubt', message: 'Why does ice melt?', studentRef: 'student-12345678', sessionRef: 'session-12345678' });
   const deps = {
-    config, provider: model('openai/gpt-oss-120b', main, calls), backup: model('openai/gpt-oss-20b', () => lesson, calls),
+    config, provider: model('openai/gpt-oss-120b', main, calls), backup: backup === null ? null : model('openai/gpt-oss-20b', () => lesson, calls),
     ledger: new UsageLedger(new MemoryLedgerStorage(), config.limits, config.pricing), replies: new ReplyCache(), signal: new AbortController().signal,
     sleep: async () => undefined, authorise: async () => true, clientKey: 'k',
   };
@@ -61,6 +61,19 @@ describe('answering a doubt', () => {
     const { calls, error } = await ask(main);
     expect(calls).not.toContain('openai/gpt-oss-20b');
     expect(error).toBeDefined();
+  });
+
+  // Groq now and then rejects one request (HTTP 400), which the same question on the other model often survives.
+  it('uses the second model when the first rejects the request', async () => {
+    const { calls, error, events } = await ask(failing('bad_request'));
+    expect(error).toBeUndefined();
+    expect(calls).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+    expect(events[0]).toMatchObject({ type: 'meta', model: 'openai/gpt-oss-20b' });
+  });
+
+  it('asks the child to try again, not to fix the setup, when the request is still rejected', async () => {
+    const { error } = await ask(failing('bad_request'), { GROQ_FALLBACK_MODEL: 'none' }, null);
+    expect(error).toMatchObject({ code: 'ai_unavailable', retryable: true, message: expect.stringContaining('ask again') });
   });
 
   it('says it is waiting for approval, not that nothing is set up, when a key is there', async () => {
