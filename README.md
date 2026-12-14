@@ -73,7 +73,7 @@ Needed for science, language, word problems, free questions, and for voice quest
 ## How usage and costs are limited
 
 - **Money:** `LIMIT_DAILY_USD` (default $1) and `LIMIT_MONTHLY_USD` (default $15). A call that would go over either limit is refused before it is sent. The app's estimates use the list prices in the code; Groq's account page is the authority.
-- **Counts:** `LIMIT_DAILY_REQUESTS` (1,000), `LIMIT_PER_STUDENT_DAILY` (180), `LIMIT_PER_SESSION` (120), `LIMIT_PER_MINUTE` (30), `LIMIT_DAILY_STT_MINUTES` (180), `LIMIT_DAILY_TTS_CHARS` (600,000). `AI_DAILY_CALL_LIMIT` and `AI_CALLS_PER_MINUTE` add optional caps.
+- **Counts:** `LIMIT_DAILY_REQUESTS` (1,000), `LIMIT_PER_STUDENT_DAILY` (630), `LIMIT_PER_SESSION` (420), `LIMIT_PER_MINUTE` (30), `LIMIT_DAILY_STT_MINUTES` (480), `LIMIT_DAILY_TTS_CHARS` (2,100,000). `AI_DAILY_CALL_LIMIT` and `AI_CALLS_PER_MINUTE` add optional caps.
 - **Per question:** at most three calls to the teacher. The same question from the same child within 10 minutes reuses the earlier answer. Answers are capped at `GROQ_MAX_COMPLETION_TOKENS` (default 4096).
 - **Recordings:** silent or too-short recordings are not sent and not charged. A WAV over 30 seconds, or compressed audio over 2 MB, is refused. Recordings are never stored.
 - **Estimates:** `npm run cost:estimate -- --students 1` (see [docs/COSTS.md](docs/COSTS.md)). For ten students at about 30 minutes a day each, with device voices, the estimate is about $0.15 a day, or about $4.50 a month for typical use. A heavy month (about $16.52) is above the $15 limit. Groq's English voice does not fit within the limits.

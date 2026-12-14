@@ -11,6 +11,9 @@ export type AIChunk =
   | { type: 'text'; text: string }
   | { type: 'usage'; inputTokens: number; outputTokens: number };
 
+/** What the service itself says is left of the account's allowance. */
+export interface Allowance { requestsPerDay: number; requestsLeft: number; tokensPerMinute: number; tokensLeft: number }
+
 export type AIErrorKind =
   | 'auth' | 'bad_request' | 'model_unavailable' | 'refusal' | 'timeout' | 'unavailable'
   /** Too many requests in a short time. Worth trying again shortly. */
@@ -40,6 +43,8 @@ export interface AIProvider {
   readonly model: string;
   /** Instructions this model needs beyond the app's own for its replies to arrive. */
   readonly replyRules?: string;
+  /** Filled from the last answer, where the service reports it. */
+  readonly allowance?: Allowance;
   /** Makes at most one request to the service per call. Retrying is the engine's decision. */
   stream(request: AIRequest): AsyncIterable<AIChunk>;
   /** Confirms the key and model without generating anything, where the service allows it. */

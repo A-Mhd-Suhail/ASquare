@@ -97,6 +97,7 @@ export async function runTask(request: Request, input: {
           inputTokens += spent.inputTokens;
           outputTokens += spent.outputTokens;
           await ledger.recordProvider(spent);
+          if (current.allowance) await ledger.recordAllowance(current.model, current.allowance);
         }
       }
       console.error(`AI task failed (${failure.kind}): ${failure.message}`);

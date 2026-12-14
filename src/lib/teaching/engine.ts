@@ -416,6 +416,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           inputTokens += input;
           outputTokens += output;
           if (sameService) await note(deps.ledger.recordProvider({ inputTokens: input, outputTokens: output }));
+          if (provider.allowance) await note(deps.ledger.recordAllowance(provider.model, provider.allowance));
         }
         if (deps.signal.aborted) return;
         if (!failure) {

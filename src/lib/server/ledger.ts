@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { SupabaseDocuments } from './documents';
 import path from 'node:path';
 import type { Limits, Pricing } from './config';
+import type { Allowance } from '../ai/types';
 
 export type UsageKind = 'ai' | 'builtin' | 'stt' | 'tts';
 
@@ -79,6 +80,8 @@ export interface LedgerData {
   recent: UsageRecord[];
   limitOverrides: Partial<Limits>;
   providerDays?: Record<string, ProviderDay>;
+  /** The provider's own count of what is left, as last reported, by model. */
+  allowances?: Record<string, Allowance & { at: string }>;
   /** A single pause, as saved by earlier versions. */
   pause?: Pause | null;
   /** One pause per service. */
@@ -359,6 +362,19 @@ export class UsageLedger {
     }, true);
   }
 
+  recordAllowance(model: string, allowance: Allowance): Promise<void> {
+    return this.locked((data) => { (data.allowances ??= {})[model] = { ...allowance, at: this.now().toISOString() }; }, true);
+  }
+
+  /** How much of today one student has used. */
+  studentToday(studentRef: string): Promise<{ used: number; limit: number; perLesson: number; everyoneUsed: number; everyoneLimit: number }> {
+    return this.locked((data) => {
+      const limits = { ...this.defaults, ...data.limitOverrides };
+      const day = data.days[dayKey(this.now())];
+      return { used: day?.byStudent[studentRef] ?? 0, limit: limits.perStudentDaily, perLesson: limits.perSessionRequests, everyoneUsed: day?.aiRequests ?? 0, everyoneLimit: limits.dailyRequests };
+    }, false);
+  }
+
   private activePauses(data: LedgerData): Pause[] {
     const all = [...Object.values(data.pauses ?? {}), ...(data.pause ? [data.pause] : [])];
     return all.filter((p) => new Date(p.until) > this.now());
@@ -411,6 +427,7 @@ export class UsageLedger {
         pause: this.activePauses(data).filter((p) => !p.identity.startsWith('voice:')).map(({ until, reason }) => ({ until, reason }))[0] ?? null,
         limits: { ...this.defaults, ...data.limitOverrides },
         pricing: this.pricing,
+        allowances: data.allowances ?? {},
       };
     }, false);
   }

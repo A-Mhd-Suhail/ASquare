@@ -468,13 +468,13 @@ export function readConfig(env: Env = process.env): AppConfig {
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true' || env.VERCEL === '1',
     limits: {
       dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 1_000), FREE_LIMITS.dailyRequests),
-      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 180),
-      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 120),
+      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 630),
+      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 420),
       perMinute: atMost(numberValue(env, 'LIMIT_PER_MINUTE', 30), FREE_LIMITS.perMinute),
       dailyUsd: numberValue(env, 'LIMIT_DAILY_USD', 1),
       monthlyUsd: numberValue(env, 'LIMIT_MONTHLY_USD', 15),
-      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 180), FREE_LIMITS.dailySttMinutes),
-      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 600_000),
+      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 480), FREE_LIMITS.dailySttMinutes),
+      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 2_100_000),
     },
     pricing: {
       inputPerMTok: numberValue(env, 'PRICE_INPUT_PER_MTOK', input),

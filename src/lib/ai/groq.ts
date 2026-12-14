@@ -1,4 +1,11 @@
-import { AIError, type AIChunk, type AIProvider, type AIRequest } from './types';
+import { AIError, type AIChunk, type AIProvider, type AIRequest, type Allowance } from './types';
+
+/** Groq's own count: requests are per day, tokens per minute. https://console.groq.com/docs/rate-limits */
+function readAllowance(headers: Headers): Allowance | undefined {
+  const read = (name: string) => { const raw = headers.get(`x-ratelimit-${name}`); return raw === null ? NaN : Number(raw); };
+  const allowance = { requestsPerDay: read('limit-requests'), requestsLeft: read('remaining-requests'), tokensPerMinute: read('limit-tokens'), tokensLeft: read('remaining-tokens') };
+  return Object.values(allowance).every(Number.isFinite) ? allowance : undefined;
+}
 
 export type ReasoningEffort = 'low' | 'medium' | 'high';
 
@@ -45,6 +52,8 @@ export class GroqProvider implements AIProvider {
 
   readonly replyRules?: string;
 
+  allowance?: Allowance;
+
   constructor(readonly model: string, private readonly options: Options) {
     if (model.startsWith('openai/gpt-oss')) this.replyRules = GPT_OSS_RULES;
   }
@@ -78,6 +87,7 @@ export class GroqProvider implements AIProvider {
         if (signal.aborted) throw error;
         throw new AIError('unavailable', 'Groq could not be reached.');
       }
+      this.allowance = readAllowance(response.headers) ?? this.allowance;
       if (!response.ok) throw await this.failure(response);
       if (!response.body) throw new AIError('unavailable', 'Groq sent no answer.');
 

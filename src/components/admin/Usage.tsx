@@ -1,9 +1,11 @@
 'use client';
 
+import { Bars, COLOURS, Pie, Ring, type Point } from '@/components/parent/Charts';
 import { ReportsInbox } from './ReportsInbox';
 import { useCallback, useEffect, useState } from 'react';
 import type { ServerStatus } from '@/lib/client/status';
 import type { Limits, Pricing } from '@/lib/server/config';
+import type { Allowance } from '@/lib/ai/types';
 import type { zeroBillingStatus } from '@/lib/providers/zero-billing';
 import type { DayUsage, Latency, Pause, ProviderDay, ServiceKind, UsageRecord } from '@/lib/server/ledger';
 
@@ -19,6 +21,7 @@ interface Report {
   latency: Record<ServiceKind, Latency | null>;
   pause: Pick<Pause, 'until' | 'reason'> | null;
   zeroBilling?: ReturnType<typeof zeroBillingStatus>;
+  allowances?: Record<string, Allowance & { at: string }>;
 }
 
 const FIELDS: [keyof Limits, string, string][] = [
@@ -83,6 +86,21 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
     ['Turned away today, all turns taken', SERVICES.map(([kind, name]) => `${name} ${u.turnedAway?.[kind] ?? 0}`).join(', ')],
   ];
 
+  const when = (iso: string) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+  const short = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const groq = Object.entries(report.allowances ?? {});
+  // Always a fortnight, so one busy day is one bar and not the whole chart.
+  const days: Point[] = Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(Date.parse(`${report.today}T12:00:00Z`) - (13 - i) * 86_400_000).toISOString().slice(0, 10);
+    const asked = report.history.find((d) => d.date === date)?.aiRequests ?? 0;
+    return { label: short(date), value: asked, tip: `${short(date)}: ${asked} questions` };
+  });
+  const answered: Point[] = [
+    { label: 'AI teacher', value: u.aiRequests, tip: `AI teacher: ${u.aiRequests}`, colour: COLOURS[0] },
+    { label: 'Built-in lessons', value: u.builtinRequests, tip: `Built-in lessons: ${u.builtinRequests}`, colour: COLOURS[2] },
+    { label: 'Failed', value: u.errors, tip: `Failed: ${u.errors}`, colour: COLOURS[7] },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
@@ -90,7 +108,41 @@ export function Usage({ status, refreshStatus }: { status: ServerStatus; refresh
         <button type="button" className="btn btn-quiet" onClick={async () => { await fetch('/api/admin/session', { method: 'DELETE' }); setReport(null); await refreshStatus(); }}>Sign out</button>
       </div>
       {!report.pricing.known && <p className="rounded-xl bg-marigold-soft p-3">This AI model has no known price, so a high estimate is used. Set PRICE_INPUT_PER_MTOK and PRICE_OUTPUT_PER_MTOK.</p>}
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="usage-stats">{stats.map(([k, v]) => <div key={k} className="panel"><dt className="text-sm text-soft">{k}</dt><dd className="font-display text-lg font-bold">{v}</dd></div>)}</dl>
+      <section className="space-y-3" aria-labelledby="groq-title" data-testid="groq-allowance">
+        <h2 id="groq-title" className="text-xl font-bold">Groq free plan</h2>
+        <p className="text-sm text-soft">Groq’s own count for your API key, as sent with its latest answer. It is shared by every student.</p>
+        {groq.length === 0 && <p className="panel">Nothing yet. Groq sends its count with each answer: ask the teacher one question, then press Refresh.</p>}
+        {groq.map(([model, a]) => (
+          <div key={model} className="space-y-2">
+            <h3 className="font-bold">{model} <span className="text-sm font-normal text-soft">seen {when(a.at)}</span></h3>
+            <div className="ring-grid">
+              <Ring label="Requests in Groq’s day" used={Math.max(0, a.requestsPerDay - a.requestsLeft)} limit={a.requestsPerDay} unit="requests" colour={COLOURS[1]} />
+              <Ring label="Tokens in that minute" used={Math.max(0, a.tokensPerMinute - a.tokensLeft)} limit={a.tokensPerMinute} unit="tokens" colour={COLOURS[4]} note="Fills up again every minute" />
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="space-y-3" aria-labelledby="today-title">
+        <h2 id="today-title" className="text-xl font-bold">The app’s limits today</h2>
+        <div className="ring-grid">
+          <Ring label="AI questions, everyone" used={u.aiRequests} limit={report.limits.dailyRequests} unit="questions" />
+          <Ring label="Voice listening" used={Math.round(u.sttSeconds / 6) / 10} limit={report.limits.dailySttMinutes} unit="minutes" colour={COLOURS[2]} />
+          <Ring label="Estimated cost today" used={u.costUsd} limit={report.limits.dailyUsd} unit="US dollars" colour={COLOURS[6]} />
+          <Ring label="Estimated cost this month" used={report.monthCostUsd} limit={report.limits.monthlyUsd} unit="US dollars" colour={COLOURS[5]} />
+        </div>
+        <div className="chart-grid">
+          <Bars title="AI questions each day" note="Last 14 days" points={days} unit="Questions" empty="No questions yet." />
+          <Pie title="Today’s answers" points={answered} unit="Count" empty="Nothing asked yet today." />
+        </div>
+      </section>
+
+      <div data-testid="usage-stats">
+        <details className="panel">
+          <summary className="cursor-pointer font-bold">All the numbers</summary>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{stats.map(([k, v]) => <div key={k}><dt className="text-sm text-soft">{k}</dt><dd className="font-display text-lg font-bold">{v}</dd></div>)}</dl>
+        </details>
+      </div>
       <p className="text-sm text-soft">Service counts restart at midnight Pacific time, early afternoon in India. They are this server’s own; your exact limits and remaining quota are shown by your provider.</p>
       <p className="text-sm text-soft">Costs are estimates from token counts at {usd(report.pricing.inputPerMTok)} input and {usd(report.pricing.outputPerMTok)} output per million tokens. Your provider’s invoice is the authority.</p>
       <p className="text-sm text-soft">Speech is estimated at {usd(report.pricing.sttPerMinute * 60)} per hour heard and {usd(report.pricing.ttsPerMChar)} per million characters spoken.{(report.pricing.sttMinSeconds ?? 0) > 0 && ` Each recording is counted as at least ${report.pricing.sttMinSeconds} seconds.`}</p>
