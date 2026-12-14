@@ -467,14 +467,14 @@ export function readConfig(env: Env = process.env): AppConfig {
     // Vercel sets the client address itself, so there the header can be trusted without a setting.
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true' || env.VERCEL === '1',
     limits: {
-      dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 300), FREE_LIMITS.dailyRequests),
-      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 60),
-      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 40),
-      perMinute: atMost(numberValue(env, 'LIMIT_PER_MINUTE', 12), FREE_LIMITS.perMinute),
+      dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 1_000), FREE_LIMITS.dailyRequests),
+      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 180),
+      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 120),
+      perMinute: atMost(numberValue(env, 'LIMIT_PER_MINUTE', 30), FREE_LIMITS.perMinute),
       dailyUsd: numberValue(env, 'LIMIT_DAILY_USD', 1),
       monthlyUsd: numberValue(env, 'LIMIT_MONTHLY_USD', 15),
-      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 60), FREE_LIMITS.dailySttMinutes),
-      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 200_000),
+      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 180), FREE_LIMITS.dailySttMinutes),
+      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 600_000),
     },
     pricing: {
       inputPerMTok: numberValue(env, 'PRICE_INPUT_PER_MTOK', input),
