@@ -1254,3 +1254,30 @@ button.game-tile:not(:disabled):active { transform: scale(0.94); }
 .written-hand { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'board' 'camera' 'side'; align-content: start; }
 .written-hand .air-board { max-width: none; }
 @media (min-width: 64rem) { .written-hand { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: 'camera board' 'camera side'; } }
+
+/* One allowance as a ring: admin usage, students and My limits. */
+.ring-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.ring-card { display: grid; justify-items: center; align-content: start; gap: 0.5rem; margin: 0; text-align: center; }
+.chart-card.ring-card svg { width: 8rem; }
+.chart-card.ring-card svg .ring-small { font-size: 3.5px; }
+.chart-card .ring-left { color: var(--ink); font-weight: 700; }
+
+/* ------------------------------------------------------------------ A living board.
+   Shared by every class and course. It uses `translate` and `filter`, which sit beside the
+   transforms the animator and the drawings set, so neither undoes the other. */
+.board-heading::after { content: ""; display: block; width: 4.5rem; height: 3px; margin-top: 0.3rem; border-radius: 999px; background: currentColor; opacity: 0.7; transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .board-section[data-active] .board-heading::after { animation: board-underline 900ms cubic-bezier(.2,.8,.3,1) both; }
+  /* Pictures in a drawing never stand quite still, each a moment apart. */
+  .board-section[data-active] svg text[aria-hidden="true"] { animation: board-float 2.4s ease-in-out infinite alternate; }
+  .board-section[data-active] svg g:nth-of-type(3n+1) > text[aria-hidden="true"] { animation-delay: -0.8s; }
+  .board-section[data-active] svg g:nth-of-type(3n+2) > text[aria-hidden="true"] { animation-delay: -1.6s; }
+  /* A whole picture breathes, very slightly. */
+  .board-section[data-active] [data-element]:not([data-kind="note"]):not([data-kind="working"]):not([data-kind="table"]):not([data-kind="code"]) > div:first-child svg { animation: board-hover 5.5s ease-in-out infinite alternate; }
+  /* What is being pointed at shines. */
+  .board-section[data-active] [data-hl] { animation: board-shine 1.1s ease-in-out 3; }
+}
+@keyframes board-underline { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes board-float { from { translate: 0 1.5px; } to { translate: 0 -3.5px; } }
+@keyframes board-hover { from { translate: 0 1px; } to { translate: 0 -2.5px; } }
+@keyframes board-shine { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 14px rgb(255 224 122 / 0.9)) brightness(1.12); } }

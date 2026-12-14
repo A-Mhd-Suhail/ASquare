@@ -108,3 +108,31 @@ export function Pie({ title, note, points, unit, empty }: { title: string; note?
     </Card>
   );
 }
+
+export interface RingProps { label: string; used: number; limit: number; unit: string; note?: string; colour?: string }
+
+/** How much of one allowance is gone: a ring, the percentage used, and what is left in words. */
+export function Ring({ label, used, limit, unit, note, colour = COLOURS[0] }: RingProps) {
+  const share = limit > 0 ? Math.min(100, (used / limit) * 100) : 100;
+  // A little use must not read as none.
+  const percent = used > 0 && share < 1 ? 1 : Math.round(share);
+  const stroke = share >= 90 ? '#c62828' : share >= 70 ? '#b26a00' : colour;
+  const number = (n: number) => (Number.isInteger(n) ? n.toLocaleString('en-IN') : n.toFixed(n < 1 ? 4 : 1));
+  const left = Math.max(0, limit - used);
+  return (
+    <figure className="chart-card ring-card" data-testid="ring">
+      <svg viewBox="0 0 42 42" role="img" aria-label={`${label}: ${percent}% used, ${number(used)} of ${number(limit)} ${unit}`}>
+        <circle cx="21" cy="21" r="15.9155" fill="none" strokeWidth="5" stroke={colour} opacity="0.16" />
+        {share > 0 && <circle className="chart-slice" cx="21" cy="21" r="15.9155" fill="none" strokeWidth="5" strokeLinecap="round" stroke={stroke} pathLength={100} strokeDasharray={`${Math.max(0.5, share)} 100`} transform="rotate(-90 21 21)" />}
+        <text x="21" y="22" textAnchor="middle" className="chart-total">{percent}%</text>
+        <text x="21" y="28" textAnchor="middle" className="ring-small">used</text>
+      </svg>
+      <figcaption>
+        <strong>{label}</strong>
+        <span>{number(used)} of {number(limit)} {unit}</span>
+        <span className="ring-left">{100 - percent}% left ({number(left)})</span>
+        {note && <span>{note}</span>}
+      </figcaption>
+    </figure>
+  );
+}

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { ChooseTeacher } from '@/components/characters/ChooseTeacher';
 import { TeacherVoice } from '@/components/classroom/TeacherVoice';
+import { MyLimits } from '@/components/settings/MyLimits';
 import { LearnerPage } from '@/components/ui/SiteHeader';
 import { CHARACTERS } from '@/lib/characters/registry';
 import { useLearner, useTeacher } from '@/lib/client/learner';
@@ -22,6 +23,8 @@ function Settings() {
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-bold">Settings</h1>
+
+      <MyLimits student={profile.id} />
 
       <section id="teacher" data-testid="my-teacher" aria-labelledby="my-teacher-title" className={`${card} scroll-mt-4`}>
         <h2 id="my-teacher-title" className="text-xl font-bold">My teacher</h2>
