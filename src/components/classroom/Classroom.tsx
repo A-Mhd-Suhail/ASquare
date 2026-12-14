@@ -26,6 +26,11 @@ import { DoubtMoment, Verdict } from '@/components/ui/Moments';
 import { useWideLesson } from '@/lib/client/wide';
 import { PermissionLink } from '@/components/ui/PermissionLink';
 import { TeacherVoice } from './TeacherVoice';
+import { HandToggle } from '@/components/hands/HandControl';
+import { Hologram } from '@/components/hands/Hologram';
+import { pickModel } from '@/lib/hologram/view';
+import type { Model } from '@/lib/hologram/models';
+import { boardAt } from '@/lib/scene/reduce';
 
 /** What the teacher says as a hand goes up, as a doubt arrives, and when an answer is checked. */
 const MOMENTS = {
@@ -84,6 +89,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
   /** How many times the hand has gone up, so each gets its own greeting. */
   const [hands, setHands] = useState(0);
   const { wide, turned, toggle: turn } = useWideLesson();
+
+  /** The 3D view that is open, and whether the lesson should carry on when it closes. */
+  const [solid, setSolid] = useState<{ model: Model; resume: boolean } | null>(null);
 
   const active = director.active();
   const latest = active ?? state.tracks[state.tracks.length - 1];
@@ -144,6 +152,17 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     return () => document.removeEventListener('visibilitychange', away);
   }, []);
 
+  function viewIn3D() {
+    if (!latest) return;
+    const model = pickModel({ title: latest.title, request: latest.request, visuals: boardAt(latest.steps, latest.cursor).map((e) => e.visual) });
+    // The lesson waits, so nothing is missed while the picture is being turned about.
+    const teaching = ['teaching', 'returning'].includes(director.getState().phase);
+    mic.cancel();
+    if (teaching) director.interrupt();
+    setSolid({ model, resume: teaching });
+  }
+  const close3D = () => { if (solid?.resume) director.resume(); setSolid(null); };
+
   const toggle = useCallback((eventAt?: number) => {
     const current = director.getState().phase;
     if (current === 'paused') director.resume();
@@ -154,6 +173,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') mic.cancel();
       const target = event.target as HTMLElement;
+      if (target.closest?.('[role="dialog"]')) return;
       if (event.code !== 'Space' || event.repeat || target.closest('input, textarea, select, button, a, [role="button"]')) return;
       event.preventDefault();
       toggle(event.timeStamp);
@@ -205,6 +225,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
             setVoiceOpen((v) => !v);
           }}>{icon(ICON.sound)}<span className="hidden sm:inline">{t.teacherVoice}</span></button>
         <button type="button" className="btn btn-tool" aria-expanded={notes} aria-controls="lesson-notes" onClick={() => setNotes((v) => !v)}>{icon(ICON.notes)}<span className="hidden sm:inline">{t.lessonNotes}</span></button>
+        <HandToggle className="btn btn-tool !px-3" />
         </div>
       </header>
 
@@ -217,6 +238,9 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           {hands > 0 && phase === 'paused' && <DoubtMoment key={`hand-${hands}`} say={moments.yes} />}
           {active?.kind === 'doubt' && <DoubtMoment key={active.id} say={moments.okay} question={active.request} />}
           {active?.check?.chosen !== undefined && <Verdict key={`${active.id}:${active.check.stepIndex}:${active.check.attempts}`} right={Boolean(active.check.correct)} label={active.check.correct ? moments.right : moments.wrong} />}
+          {latest && latest.steps.length > 0 && (
+            <button type="button" className="btn btn-sun view-3d" data-testid="view-3d" onClick={viewIn3D}>{icon('M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9')} View in 3D</button>
+          )}
           <Board
             asking={phase === 'paused'}
             tracks={state.tracks}
@@ -269,6 +293,8 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           </aside>
         )}
       </div>
+
+      {solid && <Hologram model={solid.model} onClose={close3D} />}
 
       <section aria-label="Teacher and your questions" className="panel flex flex-col gap-1.5 !p-2 sm:!px-3">
         {(room.soundProblem || mic.message || room.saveProblem || (active?.notices.length ?? 0) > 0) && (

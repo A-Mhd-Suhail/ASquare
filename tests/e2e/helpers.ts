@@ -3,7 +3,7 @@ import { expect, type APIRequestContext, type Locator, type Page } from '@playwr
 
 export type Grade = import('../../src/lib/grades').GradeId;
 
-export interface Learner { id: string; nickname: string; grade: Grade; language?: string; teacher?: string | null }
+export interface Learner { id: string; nickname: string; grade: Grade; language?: string; teacher?: string | null; camera?: boolean }
 
 /**
  * TEST DOUBLES for the browser's speech APIs, which do not work in headless
@@ -76,7 +76,7 @@ export function speechDoubles() {
 export async function withLearners(page: Page, learners: (Partial<Learner> & { grade: Grade })[], options: { speech?: boolean; voice?: boolean; as?: string } = {}): Promise<Learner[]> {
   const profiles = learners.map((l, i) => ({
     id: l.id ?? randomUUID(), nickname: l.nickname ?? `Child ${i + 1}`, grade: l.grade, language: l.language ?? 'en', curriculum: 'cbse-ncert',
-    subjects: ['literacy', 'english', 'maths', 'evs'], avatar: '🦚', voiceInput: options.voice ?? true,
+    subjects: ['literacy', 'english', 'maths', 'evs'], avatar: '🦚', voiceInput: options.voice ?? true, camera: l.camera,
     // Learners have chosen a cartoon teacher unless a test says otherwise (null: set up before teachers existed).
     ...(l.teacher === null ? {} : { teacher: l.teacher ?? 'pip' }), createdAt: new Date(2026, 0, i + 1).toISOString(),
   }));
