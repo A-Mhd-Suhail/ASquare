@@ -9,7 +9,7 @@ import { useLearner } from '@/lib/client/learner';
 import { useServerStatus } from '@/lib/client/status';
 import { authHeaders } from '@/lib/client/supabase';
 import { asClass, isUpperSchool } from '@/lib/grades';
-import { evaluateWithKey, evaluateWork } from '@/lib/handwriting/evaluate';
+import { answerOnly, evaluateWithKey, evaluateWork } from '@/lib/handwriting/evaluate';
 import { AnalysisJobs } from '@/lib/handwriting/jobs';
 import { PHASE_WORDS } from '@/lib/handwriting/paper';
 import { pickRows } from '@/lib/handwriting/rows';
@@ -54,11 +54,13 @@ type Subject = 'maths' | 'other';
 type Outcome = { kind: 'nopaper' } | { kind: 'read'; lines: RawLine[]; reader: 'device' | 'ai' } | { kind: 'problem'; message: string };
 
 /**
- * Live Test: a question at the top, the camera in the same screen following the paper, and the
- * student's own teacher helping when a step is confirmed wrong. Nothing is recorded: only the
- * straightened page is sent for reading, one at a time, and is not kept.
+ * A sum to work out, with the student's own teacher helping when a step is confirmed wrong. Two
+ * separate screens share it: "paper", where the camera follows the sheet being written on, and
+ * "hand", where the answer is written on a board on screen (in the air, with a finger or a mouse).
+ * Nothing is recorded: only the straightened page is sent for reading, one at a time, and is not kept.
  */
-export function LiveTest({ profile }: { profile: Profile }) {
+export function LiveTest({ profile, mode }: { profile: Profile; mode: 'paper' | 'hand' }) {
+  const air = mode === 'hand';
   const { store } = useLearner();
   const { status } = useServerStatus();
   const language = profile.language;
@@ -76,8 +78,6 @@ export function LiveTest({ profile }: { profile: Profile }) {
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState('');
   const [typedMode, setTypedMode] = useState(false);
-  /** Writing on the board in the page, by hand in front of the camera or by finger, instead of on paper. */
-  const [airMode, setAirMode] = useState(false);
   /** Counts clean boards, so the old writing goes with the old question. */
   const [sheet, setSheet] = useState(0);
   const [reading, setReading] = useState(false);
@@ -103,16 +103,16 @@ export function LiveTest({ profile }: { profile: Profile }) {
   useEffect(() => { teacherRef.current = teacher; });
   useEffect(() => { aiReader.current = Boolean(status?.vision); }, [status]);
 
-  const evaluate = useCallback((raw: RawLine[], version: number, segment: boolean): Evaluation => {
+  const evaluate = useCallback((raw: RawLine[], version: number, segment: boolean, finished: boolean): Evaluation => {
     const s = settings.current;
     return s.subject === 'other'
       ? evaluateWithKey({ lines: raw, key: s.key.split('\n'), language: s.language, version })
-      : evaluateWork({ lines: raw, question: s.question || undefined, language: s.language, version, segment });
+      : evaluateWork({ lines: finished ? answerOnly(raw, s.question) : raw, question: s.question || undefined, language: s.language, version, segment });
   }, []);
 
   /** A new reading arrives, or the student corrected the words. A mistake is announced only when it is confirmed. */
   const ingest = useCallback((raw: RawLine[], force: boolean, reader: WorkRecord['reader']) => {
-    const next = evaluate(raw, jobs.current?.newest ?? 0, reader !== 'typed');
+    const next = evaluate(raw, jobs.current?.newest ?? 0, reader !== 'typed', air || reader === 'typed');
     setLines(raw);
     setEvaluation(next);
     const keys = new Set(next.mistakes.map((m) => `${m.stepId}|${m.category}|${m.recognizedText.replace(/\s+/g, '')}`));
@@ -141,7 +141,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
         lines: next.steps.map((s) => ({ text: s.text.slice(0, 100), verdict: s.status === 'wrong' ? 'wrong' : s.status === 'correct' || s.status === 'alternate' ? 'correct' : s.status === 'noted' ? 'noted' : 'unclear' })) };
       void store?.saveRecord(profile.id, 'work', record).catch((e) => console.error(e));
     }
-  }, [evaluate, profile.id, store]);
+  }, [evaluate, profile.id, store, air]);
   useEffect(() => { ingestRef.current = ingest; });
 
   // One analysis at a time. A result for anything older than the newest request is dropped.
@@ -235,6 +235,9 @@ export function LiveTest({ profile }: { profile: Profile }) {
       const found = builtinMathsPaper(asClass(profile.grade), teacher.language).questions.find((q) => SUM.test(q.prompt));
       if (found) { changeQuestion(found.prompt.replace(/ = \?$/, '')); return; }
     }
+    // The youngest classes have no written sums in their papers: a small one to count on fingers.
+    const one = () => 1 + Math.floor(Math.random() * 5);
+    changeQuestion(`${one()} + ${one()}`);
   }
   /** A new question starts a clean page: the old marks and the teacher's old words go. */
   function changeQuestion(next: string) {
@@ -250,11 +253,13 @@ export function LiveTest({ profile }: { profile: Profile }) {
     setInked(false);
     teacher.clear();
   }
-  // The camera has just come on with nothing to solve: put a question on the board.
+  // The screen opens with a sum ready, so there is always one clear thing to do.
+  const newSumRef = useRef(newSum);
+  useEffect(() => { newSumRef.current = newSum; });
   useEffect(() => {
-    if (video && settings.current.subject === 'maths' && !settings.current.question) newSum();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the camera turns on.
-  }, [video]);
+    const later = setTimeout(() => { if (settings.current.subject === 'maths' && !settings.current.question) newSumRef.current(); }, 0);
+    return () => clearTimeout(later);
+  }, []);
   const edit = (i: number, text: string) => setLines((all) => all.map((l, j) => (j === i ? { ...l, text, confirmed: true, confidence: 1 } : l)));
   const typedCheck = (raw: RawLine[]) => ingest(raw, true, 'typed');
   const startTyping = () => { setTypedMode(true); setLines([{ text: '', confidence: 1, confirmed: true }]); };
@@ -281,34 +286,34 @@ export function LiveTest({ profile }: { profile: Profile }) {
     const m = evaluation.mistakes.find((x) => x.stepId === s.id);
     return [{ box: [s.bbox.x, s.bbox.y, s.bbox.w, s.bbox.h] as InkMark['box'], right: s.status !== 'wrong', note: m?.correction || undefined }];
   });
-  function writeInAir() {
-    setTypedMode(false);
-    setVideo(null);
-    setAirMode(true);
-    changeQuestion(question);
-    if (subject === 'maths' && !question) newSum();
-    // Lines typed before belong to the paper or typing screen, not to the clean board.
-    setLines([]);
-  }
   const phaseTone = snap.state === 'lost' ? 'lost' : snap.phase === 'moving' ? 'moving' : 'ok';
   const writing = tracking.writing;
-  const statusText = airMode ? '' : !video ? 'Camera is off' : checking ? 'Looking at your writing…' : confirmed.length ? 'Look at the line I marked.' : writing === 'writing' ? 'I see you writing. I will wait.' : PHASE_WORDS[snap.phase];
+  const statusText = !video ? 'Camera is off' : checking ? 'Looking at your writing…' : confirmed.length ? 'Look at the line I marked.' : writing === 'writing' ? 'I see you writing. I will wait.' : PHASE_WORDS[snap.phase];
   const room = Boolean(video);
   const asking = teacher.flow.phase === 'asking';
   const mistakeNow = evaluation?.mistakes.find((m) => confirmed.includes(m.id));
 
+  const questionBoard = subject === 'maths' && (
+    <div className="live-board">
+      <QuestionBoard question={question} evaluation={evaluation} confirmed={confirmed} mistakeHere={teacher.t.mistakeHere} shouldBe={teacher.t.shouldBe} onNew={newSum} title={air ? 'Solve this on the writing board' : 'Solve this on your paper'} />
+    </div>
+  );
+  const typeButton = !typedMode && <button type="button" className="btn btn-quiet" onClick={startTyping}>Type my steps instead</button>;
+
   return (
-    <div className="space-y-4" data-testid="live-test">
+    <div className="space-y-4" data-testid="live-test" data-mode={mode}>
       <div className="flex flex-wrap items-center justify-between gap-3" inert={room}>
-        <h1 className="text-3xl sm:text-4xl">Live Test</h1>
+        <div>
+          <h1 className="text-3xl sm:text-4xl">{air ? 'Write by Hand' : 'Live Test'}</h1>
+          <p className="text-soft">{air ? 'Read the sum, write your answer big, then press Check my writing.' : 'Read the sum, start the camera, then solve it on your paper.'}</p>
+        </div>
         <Link href="/test/written" className="btn btn-quiet">Back</Link>
       </div>
 
-      <section className="panel space-y-3" aria-labelledby="live-question" inert={room}>
-        <h2 id="live-question" className="text-lg font-bold">Your question</h2>
+      <section className="panel written-question" aria-label="Your question" inert={room}>
         {subject === 'maths' ? (
           <div className="flex flex-wrap items-end gap-3">
-            <label className="min-w-0 flex-1 font-bold">The sum you are solving
+            <label className="min-w-0 flex-1 basis-48 font-bold">The sum you are solving
               <input className="field mt-1 block w-full !text-2xl font-normal" value={question} maxLength={80} placeholder="47 + 38" autoComplete="off" onChange={(e) => setQuestion(e.target.value)} />
             </label>
             <button type="button" className="btn btn-quiet" onClick={newSum}>Give me a sum</button>
@@ -318,31 +323,30 @@ export function LiveTest({ profile }: { profile: Profile }) {
             <textarea className="field mt-1 block w-full" rows={3} value={key} maxLength={600} onChange={(e) => setKey(e.target.value)} />
           </label>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 font-semibold">Subject
-            <select className="field" value={subject} onChange={(e) => setSubject(e.target.value as Subject)} data-testid="subject">
-              <option value="maths">Maths (checked by calculation)</option>
-              <option value="other">Another subject (checked against an answer key)</option>
-            </select>
-          </label>
-          {status?.vision && <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} /> Use the AI reader (the straightened page goes to Groq; a parent must allow it)</label>}
-        </div>
+        <details className="written-more">
+          <summary>More choices</summary>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <label className="flex flex-wrap items-center gap-2 font-semibold">Subject
+              <select className="field" value={subject} onChange={(e) => setSubject(e.target.value as Subject)} data-testid="subject">
+                <option value="maths">Maths (checked by calculation)</option>
+                <option value="other">Another subject (checked against an answer key)</option>
+              </select>
+            </label>
+            {status?.vision && <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} /> Use the AI reader ({air ? 'a picture of the writing' : 'the straightened page'} goes to Groq; a parent must allow it)</label>}
+          </div>
+        </details>
       </section>
 
       {/* While the camera is on, this fills the screen: the camera, and beside it the question and the teacher. */}
-      <div className={`live-stage${room ? ' live-room' : ''}`} data-testid="live-stage" data-room={room}>
-        {subject === 'maths' && (
-          <div className="live-board">
-            <QuestionBoard question={question} evaluation={evaluation} confirmed={confirmed} mistakeHere={teacher.t.mistakeHere} shouldBe={teacher.t.shouldBe} onNew={newSum} />
-          </div>
-        )}
-        <section className="live-camera relative" aria-label={airMode ? 'Your writing' : 'Your paper'}>
+      <div className={`${air ? 'written-hand' : 'live-stage'}${room ? ' live-room' : ''}`} data-testid="live-stage" data-room={room}>
+        {questionBoard}
+        <section className="live-camera relative min-w-0" aria-label={air ? 'Your writing' : 'Your paper'}>
           {checking && <ScanOverlay />}
           <Thinking active={checking || reading} kind="paper" language={profile.language} className="thinking-center" />
           {mistakeNow && <Verdict key={mistakeNow.id} right={false} label={teacher.t.mistakeHere} />}
           {!mistakeNow && evaluation?.status === 'correct' && <Verdict key="right" right label="Correct!" />}
-          {airMode ? (
-            <AirPad key={sheet} busy={reading} marks={inkMarks} onCheck={(strokes) => void checkInk(strokes)} onChange={() => setInked(false)} />
+          {air ? (
+            <AirPad key={sheet} question={subject === 'maths' ? question : undefined} busy={reading} marks={inkMarks} onCheck={(strokes) => void checkInk(strokes)} onChange={() => setInked(false)} />
           ) : !profile.camera ? (
             <p className="notice" data-testid="camera-not-allowed"><span>The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then My child, and tick <strong>Camera</strong>. You can still type your steps.</span></p>
           ) : (
@@ -353,11 +357,9 @@ export function LiveTest({ profile }: { profile: Profile }) {
         </section>
         <aside className="live-side min-w-0 space-y-3">
           <div className="flex flex-wrap gap-3">
-            {!airMode && <button type="button" className="btn btn-sun" data-testid="check-step" disabled={!video || checking || snap.state === 'searching'} onClick={() => analyse(true)}>{checking ? 'Looking…' : 'Check This Step'}</button>}
-            {airMode
-              ? <button type="button" className="btn btn-quiet" data-testid="use-paper" onClick={() => { setAirMode(false); changeQuestion(question); }}>Write on paper instead</button>
-              : <button type="button" className="btn btn-quiet" data-testid="use-air" onClick={writeInAir}>Write in the air instead</button>}
-            {!typedMode && !airMode && <button type="button" className="btn btn-quiet" onClick={startTyping}>Type my steps instead</button>}
+            {/* Only once there is a picture to check: a greyed button looks broken. */}
+            {!air && video && <button type="button" className="btn btn-sun" data-testid="check-step" disabled={checking || snap.state === 'searching'} onClick={() => analyse(true)}>{checking ? 'Looking…' : 'Check This Step'}</button>}
+            {typeButton}
           </div>
           {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}{problem.includes('permission') && <> <PermissionLink student={profile.id} /></>}</p>}
           <TeacherPanel teacher={teacher} asking={asking} onAnswer={(text) => teacher.apply({ type: 'answer', said: text })} onSkip={() => teacher.apply({ type: 'skip' })}>

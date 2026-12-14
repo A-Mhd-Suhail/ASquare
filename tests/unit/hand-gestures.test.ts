@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isFist, Manipulator, PointerMachine, pinchRatio, toScreen, type Hand } from '@/lib/hands/gestures';
+import { isFist, Manipulator, PINCH_ON, PointerMachine, pinchRatio, toScreen, type Hand } from '@/lib/hands/gestures';
 import { hand } from '../fixtures/hands';
 
 /** Runs the pointer over several frames at the same place, 40 ms apart, and returns every event. */
@@ -43,7 +43,7 @@ describe('pointing and pinching', () => {
   });
   it('scrolls instead of clicking when the pinched hand moves', () => {
     const moving = [0, 1, 2, 3, 4, 5, 6].map((i) => hand({ x: 0.5, y: 0.5 + i * 0.03, pinch: true }));
-    const events = run(new PointerMachine(), [...times(5, open), ...moving, ...times(4, hand({ x: 0.5, y: 0.68 }))]);
+    const events = run(new PointerMachine(), [...times(5, open), ...times(8, pinched), ...moving, ...times(4, hand({ x: 0.5, y: 0.68 }))]);
     expect(events.filter((e) => e.type === 'click')).toHaveLength(0);
     const scrolled = events.filter((e) => e.type === 'scroll');
     expect(scrolled.length).toBeGreaterThan(0);
@@ -55,6 +55,35 @@ describe('pointing and pinching', () => {
     const before = machine.update(pinched, 400).pen;
     const after = machine.update(hand({ x: 0.5, y: 0.51, pinch: true }), 440).pen;
     expect(after.y).toBeGreaterThan(before.y);
+  });
+  it('does not let the pointer slip when the finger bends to the thumb', () => {
+    const machine = new PointerMachine();
+    run(machine, times(8, open));
+    const before = machine.update(open, 320);
+    machine.update(pinched, 360);
+    const after = machine.update(pinched, 400);
+    expect(after).toMatchObject({ x: before.x, y: before.y });
+  });
+  it('keeps the pointer through a short blur, and lets go of a hand that left', () => {
+    const machine = new PointerMachine();
+    run(machine, times(5, open));
+    expect(machine.update(null, 400).visible).toBe(true);
+    expect(machine.update(null, 1000).visible).toBe(false);
+  });
+  it('writes with one raised finger or a pinch, and not with an open hand', () => {
+    const at = { x: 0.5, y: 0.5 };
+    expect(new PointerMachine().update(open, 0).drawing).toBe(false);
+    expect(new PointerMachine().update(hand({ ...at, point: true }), 0).drawing).toBe(true);
+    const machine = new PointerMachine();
+    machine.update(hand({ ...at, point: true }), 0);
+    // One odd look does not lift the pen; two do.
+    expect(machine.update(open, 40).drawing).toBe(true);
+    expect(machine.update(open, 80).drawing).toBe(false);
+  });
+  it('believes the hand in metres over the flat picture alone', () => {
+    const turned = hand({ x: 0.5, y: 0.5, pinch: true });
+    turned.world = hand({ x: 0.5, y: 0.5 });
+    expect(pinchRatio(turned)).toBeGreaterThan(PINCH_ON);
   });
   it('does not click when the hand leaves the picture while pinched', () => {
     const events = run(new PointerMachine(), [...times(5, open), ...times(4, pinched), ...times(10, null)]);

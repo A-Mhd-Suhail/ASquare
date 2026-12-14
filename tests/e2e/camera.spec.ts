@@ -130,6 +130,9 @@ test('without the parent’s camera permission the camera cannot be started, and
   await page.goto('/test/written/live');
   await expect(page.getByTestId('camera-not-allowed')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start camera' })).toHaveCount(0);
+  // No sum chosen: these steps stand on their own.
+  await expect(page.getByTestId('board-question')).toContainText('= ?');
+  await page.getByLabel('The sum you are solving').fill('');
   await page.getByRole('button', { name: 'Type my steps instead' }).click();
   await page.getByLabel('Line 1').fill('12 x 4 = 46');
   await page.getByRole('button', { name: 'Check my steps' }).click();
@@ -140,6 +143,9 @@ test('without the parent’s camera permission the camera cannot be started, and
 test('a line still being written is never marked wrong', async ({ page }) => {
   await withLearners(page, [{ grade: 'c3' }]);
   await page.goto('/test/written/live');
+  // No sum chosen: these steps stand on their own.
+  await expect(page.getByTestId('board-question')).toContainText('= ?');
+  await page.getByLabel('The sum you are solving').fill('');
   await page.getByRole('button', { name: 'Type my steps instead' }).click();
   await page.getByLabel('Line 1').fill('25 -');
   await page.getByRole('button', { name: 'Check my steps' }).click();

@@ -1178,21 +1178,27 @@ button.game-tile:not(:disabled):active { transform: scale(0.94); }
 /* Hand control. The layer lies over the page and lets the mouse and touch through, except on its own controls. */
 .hand-layer { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; background: transparent; color: var(--ink); pointer-events: none; z-index: 100; }
 .hand-layer > :not(.hand-cursor) { pointer-events: auto; }
-.hand-cursor { position: fixed; left: -18px; top: -18px; width: 36px; height: 36px; border: 4px solid #fff; border-radius: 999px; background: rgb(243 193 58 / 0.55); box-shadow: 0 0 0 2px var(--pen), 0 4px 14px rgb(0 0 0 / 0.35); pointer-events: none; z-index: 2; }
+.hand-cursor { position: fixed; transition: transform 45ms linear, width 0.1s, height 0.1s; left: -18px; top: -18px; width: 36px; height: 36px; border: 4px solid #fff; border-radius: 999px; background: rgb(243 193 58 / 0.55); box-shadow: 0 0 0 2px var(--pen), 0 4px 14px rgb(0 0 0 / 0.35); pointer-events: none; z-index: 2; }
 .hand-cursor[data-pinch] { width: 24px; height: 24px; left: -12px; top: -12px; background: var(--pen); }
 /* At the middle of the right edge, clear of the lesson's buttons along the bottom and the teacher on the left. */
 .hand-bar { position: fixed; right: 0.35rem; top: 50%; translate: 0 -50%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; width: 9rem; padding: 0.4rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); box-shadow: var(--shadow-float); text-align: center; }
-.hand-bar > div:last-child { display: grid; gap: 0.3rem; }
+.hand-cursor::after { content: ""; position: absolute; inset: -12px; border-radius: 999px; background: conic-gradient(#1f8a4c calc(var(--dwell, 0) * 1turn), transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+.hand-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+.hand-buttons > :first-child, .hand-buttons .hand-dwell, .hand-buttons > :last-child { grid-column: 1 / -1; }
+.hand-buttons .btn { white-space: nowrap; }
 .hand-bar .btn { min-height: 2.75rem; padding: 0.25rem 0.5rem; }
 @media (max-width: 640px) {
   .hand-bar { width: 5.25rem; padding: 0.3rem; }
   .hand-bar p { font-size: 0.7rem; line-height: 1.2; }
+  .hand-buttons { grid-template-columns: 1fr; }
+  .hand-bar .btn { font-size: 0.75rem; min-height: 2.5rem; }
+  .hand-bar .hand-picture { display: none; }
 }
 .hand-ask { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 1rem; background: rgb(16 38 31 / 0.6); white-space: normal; }
 .hand-picture { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 0.6rem; background: #0a1a24; }
 .hand-picture video, .hand-picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hand-picture video { transform: scaleX(-1); }
-[data-hand-over] { outline: 4px solid var(--sun, #f3c13a) !important; outline-offset: 3px; }
+[data-hand-over] { outline: 4px solid var(--sun, #f3c13a) !important; outline-offset: 3px; box-shadow: 0 0 0 9px rgb(243 193 58 / 0.35) !important; }
 
 /* The 3D view: a dark room, so the glowing picture stands out. */
 .holo { position: fixed; inset: 0; z-index: 65; background: radial-gradient(circle at 50% 45%, #0f3550, #04101a 75%); color: #e9fbff; touch-action: none; }
@@ -1213,5 +1219,38 @@ button.game-tile:not(:disabled):active { transform: scale(0.94); }
 /* The air-writing board keeps its shape, so writing is not stretched. */
 .air-board { position: relative; width: 100%; max-width: 56rem; aspect-ratio: 45 / 26; }
 .air-board canvas { position: absolute; inset: 0; width: 100%; height: 100%; border: 2px solid var(--line); border-radius: 1rem; background: #fff; touch-action: none; cursor: crosshair; }
+.air-full { position: fixed; inset: 0; z-index: 66; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0.6rem 10rem 0.6rem 0.75rem; overflow: auto; background: var(--surface); text-align: center; }
+.air-full .air-board { flex: none; max-width: none; width: min(100%, calc((100dvh - 13rem) * 45 / 26)); min-width: min(100%, 20rem); }
+.air-full .btn { min-height: 3.5rem; min-width: 7rem; font-size: 1.15rem; }
+.air-full > div { justify-content: center; }
+.air-question { font-size: clamp(1.3rem, 3.5vw, 2rem); font-weight: 700; margin: 0; }
+.air-how { margin: 0; }
+.air-turn { display: none; margin: 0; font-weight: 700; }
+@media (max-width: 40rem) { .air-full { padding-right: 6rem; } .air-full .btn { min-width: 0; font-size: 1rem; } }
+@media (orientation: portrait) and (max-width: 40rem) { .air-turn { display: block; } }
 .air-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .air-note { position: absolute; margin: 0; padding: 0.1rem 0.45rem; border-radius: 0.4rem; background: #c62828; color: #fff; font-weight: 700; pointer-events: none; }
+
+/* The board in 3D: the same board, lifted off the page, with its drawings standing out from it. */
+.board-space { display: contents; }
+.board-3d-open { position: absolute; bottom: 0.5rem; left: 0.5rem; z-index: 9; min-height: 2.75rem !important; padding: 0.35rem 0.9rem !important; box-shadow: var(--shadow-float); }
+.board-frame[data-3d] { position: fixed; inset: 0; z-index: 64; margin: 0; border-radius: 0; padding: 0; overflow: hidden; background: radial-gradient(circle at 50% 40%, #1d4a3f, #04100d 75%); }
+.board-frame[data-3d] .board-space { display: grid; place-items: center; position: absolute; inset: 0; padding: 1rem 1rem 9rem; perspective: 1100px; touch-action: none; cursor: grab; user-select: none; }
+.board-frame[data-3d] .board-shell { flex: none; width: min(100%, 62rem); height: 100%; overflow: visible; transform-style: preserve-3d; box-shadow: 0 0 0 0.6rem var(--frame), 0 2rem 3rem rgb(0 0 0 / 0.55); pointer-events: none; }
+.board-frame[data-3d] .board-shell > :not(.board-surface) { display: none; }
+.board-frame[data-3d] .board-surface { overflow: visible; transform-style: preserve-3d; display: grid; place-items: center; }
+.board-frame[data-3d] .board-content { transform-style: preserve-3d; width: max-content; max-width: 34rem; padding: 0.5rem; }
+.board-frame[data-3d] .board-section:not([data-active]) { display: none; }
+.board-frame[data-3d] .board-section, .board-frame[data-3d] .board-section > div { transform-style: preserve-3d; }
+.board-frame[data-3d] .board-heading { translate: 0 0 30px; }
+.board-frame[data-3d] .board-section > div > * { translate: 0 0 70px; filter: drop-shadow(0 14px 10px rgb(0 0 0 / 0.45)); }
+.board-3d-bar { position: absolute; z-index: 2; left: 0; right: 0; bottom: max(0.5rem, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 0.4rem; padding: 0 0.5rem; text-align: center; color: #fff; pointer-events: none; }
+.board-3d-bar button { pointer-events: auto; min-height: 3.25rem; min-width: 3.5rem; }
+.board-3d-bar p { margin: 0; text-shadow: 0 1px 4px #000; }
+
+/* Writing by hand: a wide board, with the question and the teacher beside it. */
+.written-question { display: grid; gap: 0.5rem; }
+.written-more summary { cursor: pointer; font-weight: 700; color: var(--ink-soft); min-height: 2rem; }
+.written-hand { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'board' 'camera' 'side'; align-content: start; }
+.written-hand .air-board { max-width: none; }
+@media (min-width: 64rem) { .written-hand { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: 'camera board' 'camera side'; } }

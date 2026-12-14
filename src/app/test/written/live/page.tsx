@@ -6,7 +6,7 @@ import { LiveTest } from '@/components/work/LiveTest';
 
 function Keyed() {
   const { profile } = useLearner();
-  return profile ? <LiveTest key={profile.id} profile={profile} /> : null;
+  return profile ? <LiveTest key={profile.id} profile={profile} mode="paper" /> : null;
 }
 
 export default function LiveTestPage() {

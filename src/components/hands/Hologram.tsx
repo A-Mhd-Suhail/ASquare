@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLearner } from '@/lib/client/learner';
-import { onHands } from '@/lib/hands/camera';
-import { Manipulator, type Change } from '@/lib/hands/gestures';
+import type { Change } from '@/lib/hands/gestures';
 import type { Model, V } from '@/lib/hologram/models';
 import { move, project, START, type View } from '@/lib/hologram/view';
 import { HandToggle, useHands } from './HandControl';
 import { HandPicture } from './Skeleton';
+import { useHandle } from './useHandle';
 
 const NONE: Change = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 };
 
@@ -131,46 +131,7 @@ export function Hologram({ model, onClose }: { model: Model; onClose(): void }) 
     return () => cancelAnimationFrame(frame);
   }, [model]);
 
-  useEffect(() => {
-    const hands = new Manipulator();
-    return onHands((seen) => {
-      const c = hands.update(seen);
-      if (c.yaw || c.pitch || c.panX || c.panY || c.zoom !== 1) { change.current(c); setZoom(view.current.zoom); }
-    });
-  }, []);
-
-  // Fingers and the mouse.
-  useEffect(() => {
-    const el = canvas.current!;
-    const down = new Map<number, { x: number; y: number; move: boolean }>();
-    const middle = () => { const all = [...down.values()]; return { x: all.reduce((s, p) => s + p.x, 0) / all.length, y: all.reduce((s, p) => s + p.y, 0) / all.length, spread: all.length > 1 ? Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y) : 0 }; };
-    const start = (e: PointerEvent) => { try { el.setPointerCapture(e.pointerId); } catch { /* a made-up pointer has nothing to capture */ } down.set(e.pointerId, { x: e.clientX, y: e.clientY, move: e.button === 2 || e.shiftKey }); };
-    const drag = (e: PointerEvent) => {
-      const point = down.get(e.pointerId);
-      if (!point) return;
-      const before = middle();
-      down.set(e.pointerId, { ...point, x: e.clientX, y: e.clientY });
-      const after = middle();
-      const dx = (after.x - before.x) / el.clientWidth, dy = (after.y - before.y) / el.clientHeight;
-      if (down.size > 1) change.current({ ...NONE, zoom: before.spread > 8 ? after.spread / before.spread : 1, panX: dx, panY: dy });
-      else if (point.move) change.current({ ...NONE, panX: dx, panY: dy });
-      else change.current({ ...NONE, yaw: dx * 6, pitch: dy * 5 });
-      setZoom(view.current.zoom);
-    };
-    const end = (e: PointerEvent) => { down.delete(e.pointerId); };
-    const wheel = (e: WheelEvent) => { e.preventDefault(); change.current({ ...NONE, zoom: Math.exp(-e.deltaY * 0.0015) }); setZoom(view.current.zoom); };
-    const menu = (e: Event) => e.preventDefault();
-    el.addEventListener('pointerdown', start);
-    el.addEventListener('pointermove', drag);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    el.addEventListener('wheel', wheel, { passive: false });
-    el.addEventListener('contextmenu', menu);
-    return () => {
-      el.removeEventListener('pointerdown', start); el.removeEventListener('pointermove', drag); el.removeEventListener('pointerup', end);
-      el.removeEventListener('pointercancel', end); el.removeEventListener('wheel', wheel); el.removeEventListener('contextmenu', menu);
-    };
-  }, []);
+  useHandle(canvas, (c) => { change.current(c); setZoom(view.current.zoom); });
 
   const by = (c: Partial<Change>) => { change.current({ ...NONE, ...c }); setZoom(view.current.zoom); };
   const reset = () => { view.current = START; touched.current = true; by({}); };

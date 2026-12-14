@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recognise } from '@/lib/airwrite/recognise';
-import { evaluateWork } from '@/lib/handwriting/evaluate';
+import { tidy } from '@/lib/airwrite/tidy';
+import { answerOnly, evaluateWork } from '@/lib/handwriting/evaluate';
 import { ink } from '../fixtures/ink';
 
 const text = (strokes: ReturnType<typeof ink>) => recognise(strokes).map((l) => l.text.replace(/\s+/g, '')).join('\n');
@@ -32,5 +33,33 @@ describe('reading air writing on the device', () => {
     const result = evaluateWork({ lines: raw, question: '47 + 38', language: 'en' });
     expect(result.status).toBe('has_mistakes');
     expect(result.mistakes[0].correction).toContain('85');
+  });
+});
+
+describe('evening out writing made by hand in the air', () => {
+  const shaky = Array.from({ length: 41 }, (_, i) => ({ x: 200 + (i % 2 ? 7 : -7), y: 100 + i * 7 }));
+  it('turns a shaking line into a line that reads as a one', () => {
+    expect(recognise([shaky])[0].text).not.toBe('1');
+    expect(recognise([tidy(shaky)])[0].text).toBe('1');
+  });
+  it('keeps the ends and the corners', () => {
+    const seven = [...Array.from({ length: 11 }, (_, i) => ({ x: 100 + i * 20, y: 100 })), ...Array.from({ length: 11 }, (_, i) => ({ x: 300 - i * 12, y: 100 + i * 28 }))];
+    const even = tidy(seven);
+    expect(Math.hypot(even[0].x - 100, even[0].y - 100)).toBeLessThan(20);
+    expect(Math.hypot(even.at(-1)!.x - 180, even.at(-1)!.y - 380)).toBeLessThan(20);
+    expect(recognise([even])[0].text).toBe('7');
+  });
+});
+
+describe('an answer written on its own', () => {
+  const judged = (text: string, question = '47 + 38') => evaluateWork({ lines: answerOnly([{ text, confidence: 1, confirmed: true }], question), question, language: 'en', version: 0, segment: false }).status;
+  it('finishes a one-step sum, right or wrong', () => {
+    expect(judged('85')).toBe('correct');
+    expect(judged('= 85')).toBe('correct');
+    expect(judged('= 75')).toBe('has_mistakes');
+  });
+  it('leaves longer sums and longer working as they are', () => {
+    expect(answerOnly([{ text: '15' }], '(12 + 3) × 2')[0].text).toBe('15');
+    expect(answerOnly([{ text: '1' }, { text: '2' }], '1 + 1')).toHaveLength(2);
   });
 });
