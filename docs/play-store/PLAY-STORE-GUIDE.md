@@ -40,6 +40,7 @@ Full description:
 > • Five cartoon teachers to choose from
 > • Subject tests with a report of what to practise next
 > • Check written work with the camera
+> • Point, pinch and write in the air with your hand (the video stays on the device)
 > • Parent area: permissions, progress and deleting data
 >
 > For parents: answers from the AI teacher can be wrong, so please learn together with your child. AI features need a parent's permission. No advertisements and no tracking.
@@ -61,6 +62,8 @@ Graphics: app icon `public/icons/icon-512.png`, feature graphic `docs/play-store
 ### Data safety
 
 Collects data: Yes. Encrypted in transit: Yes. Users can ask for deletion: Yes. Data sold: No.
+
+Hand control (added 14 December 2026) uses the camera on the device only: the video is not saved or sent, so it adds nothing to the table below. The camera and Photos answers stay as they are. Air writing that the student sends to the AI reader is already covered by "Photos".
 
 Vercel, Supabase and Groq process data for you, which Google counts as "collected", not "shared".
 

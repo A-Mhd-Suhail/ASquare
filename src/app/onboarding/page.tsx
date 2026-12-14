@@ -188,7 +188,7 @@ function Form({ existing, name }: { existing?: Profile; name: string }) {
           </label>
           <label className={checkRow}>
             <input type="checkbox" className={box} checked={camera} onChange={(e) => setCamera(e.target.checked)} />
-            <span><span className="font-bold">Allow the camera for checking written work.</span> It runs only after the student presses Start camera, shows that it is on, and keeps no pictures. The paper is read on the computer running this app.</span>
+            <span><span className="font-bold">Allow the camera for checking written work and for hand control.</span> It runs only after the student presses a button to start it, shows that it is on, and keeps no pictures. The paper is read on the computer running this app. Hand control watches the hand on this device only; nothing is sent.</span>
           </label>
         </section>
 

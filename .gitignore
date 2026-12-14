@@ -13,3 +13,5 @@ playwright-report/
 next-env.d.ts
 .DS_Store
 .vitest/
+# Copied from node_modules before each build (scripts/copy-hand-files.mjs).
+public/hands/wasm/

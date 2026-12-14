@@ -173,7 +173,7 @@ export function TestRunner({ paper, profile, store, retryOf, draft, onDone, onLe
             <>
               <TestQuestion
                 key={question.id} ref={card} question={question} index={index} selected={selected} onSelect={setSelected} onEnter={next}
-                answer={answer} teacherText={line} onContinue={carryOn} last={last} onRead={sound ? () => voice.speak(question.prompt) : undefined}
+                studentRef={profile.id} answer={answer} teacherText={line} onContinue={carryOn} last={last} onRead={sound ? () => voice.speak(question.prompt) : undefined}
               />
               {phase === 'answering' && (
                 <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-paper p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:border-0 lg:bg-transparent lg:p-0">

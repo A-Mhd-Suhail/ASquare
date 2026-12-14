@@ -5,6 +5,7 @@ import { sendReport } from '@/lib/client/report';
 import { rightAnswer, type Answer, type Question } from '@/lib/tests/types';
 import { shownAs } from './testFlow';
 import { Icon } from '@/components/ui/Icon';
+import { AirAnswer } from './AirAnswer';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
@@ -22,10 +23,11 @@ interface Props {
   onContinue?: () => void;
   last: boolean;
   onRead?: () => void;
+  studentRef: string;
 }
 
 /** The one question on screen, its choices or answer box, and (after Next) what the teacher says about it. */
-export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuestion({ question: q, index, selected, onSelect, onEnter, answer, teacherText, onContinue, last, onRead }, ref) {
+export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuestion({ question: q, index, selected, onSelect, onEnter, answer, teacherText, onContinue, last, onRead, studentRef }, ref) {
   const group = useRef<HTMLDivElement>(null);
   const checked = Boolean(answer);
   const shown = answer ? shownAs(answer) : undefined;
@@ -82,10 +84,14 @@ export const TestQuestion = forwardRef<HTMLDivElement, Props>(function TestQuest
       ) : (
         <div>
           <label htmlFor={`answer-${q.id}`} className="font-bold text-ink">Your answer</label>
+          {/* The writing button sits beside the box, so Next does not move: a double click must not reach Continue. */}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
           <input
-            id={`answer-${q.id}`} data-anchor={!checked && selected ? 'selected-answer' : undefined} className="field mt-2 !text-xl" value={checked ? answer!.given : selected} maxLength={400} autoComplete="off" disabled={checked}
+            id={`answer-${q.id}`} data-anchor={!checked && selected ? 'selected-answer' : undefined} className="field !w-auto min-w-0 flex-1 !text-xl" value={checked ? answer!.given : selected} maxLength={400} autoComplete="off" disabled={checked}
             onChange={(e) => onSelect(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } }}
           />
+          {!checked && <AirAnswer studentRef={studentRef} expected={q.answer ?? ''} onRead={onSelect} />}
+          </div>
         </div>
       )}
 

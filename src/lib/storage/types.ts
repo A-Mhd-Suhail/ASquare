@@ -15,7 +15,7 @@ export interface Profile {
   avatar: string;
   /** A parent or guardian allowed the microphone for this child. */
   voiceInput: boolean;
-  /** A parent or guardian allowed the camera for checking written work. */
+  /** A parent or guardian allowed the camera, for checking written work and for hand control. */
   camera?: boolean;
   /** Which of the teacher's three voices this student chose. Automatic when absent. */
   voice?: 'female_a' | 'female_b' | 'male_a';

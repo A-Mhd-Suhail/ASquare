@@ -75,7 +75,7 @@ export function Children({ child, onView, onPermissions }: { child: Profile; onV
                 </select>
               </label>
               <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={p.voiceInput} onChange={(e) => void guard(() => save({ ...p, voiceInput: e.target.checked }))} /> Voice</label>
-              <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={Boolean(p.camera)} onChange={(e) => void guard(() => save({ ...p, camera: e.target.checked }))} /> Camera</label>
+              <label className="flex items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={Boolean(p.camera)} onChange={(e) => void guard(() => save({ ...p, camera: e.target.checked }))} /> Camera (written work and hand control)</label>
             </div>
             <PermissionLine child={p} onOpen={onPermissions} />
             <CampusSwitches child={p} />

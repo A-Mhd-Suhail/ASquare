@@ -14,7 +14,8 @@ const supabaseOrigin = (() => {
 const csp = [
   "default-src 'self'",
   // Next.js injects inline bootstrap scripts; 'unsafe-eval' is only needed by the dev refresh runtime.
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  // 'wasm-unsafe-eval' lets this site's own hand tracker (public/hands) run. It does not allow eval.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",

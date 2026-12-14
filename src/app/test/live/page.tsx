@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LearnerPage } from '@/components/ui/SiteHeader';
 import { PermissionLink } from '@/components/ui/PermissionLink';
+import { AirAnswer } from '@/components/tests/AirAnswer';
 import { useLearner } from '@/lib/client/learner';
 import { authHeaders } from '@/lib/client/supabase';
 import { COURSES, courseById } from '@/lib/courses';
@@ -150,6 +151,7 @@ function Run({ chosen, profile, store, leave }: { chosen: Choice; profile: Profi
               <label className="block font-bold">Your answer
                 <input className="field mt-1 block w-full !text-lg" value={given} maxLength={400} autoComplete="off" readOnly={Boolean(result) || checking} onChange={(e) => setGiven(e.target.value)} />
               </label>
+              {!result && !checking && <AirAnswer key={question.id} studentRef={profile.id} expected={rightAnswer(question)} onRead={setGiven} />}
               {!result && !checking && <button type="submit" className="btn btn-sun btn-big w-full" disabled={!given.trim()}>Check my answer</button>}
             </form>
           )}

@@ -29,6 +29,9 @@ import { QuestionBoard } from './QuestionBoard';
 import { TeacherPanel } from './TeacherPanel';
 import { useWorkTeacher } from './useWorkTeacher';
 import { ScanOverlay, Verdict } from '@/components/ui/Moments';
+import { AirPad, type InkMark } from '@/components/hands/AirPad';
+import { readOnDevice, readWithAI } from '@/lib/airwrite/read';
+import type { Stroke } from '@/lib/airwrite/recognise';
 
 /**
  * The free AI reader allows about four pictures a minute. They may be used close together while the
@@ -73,6 +76,13 @@ export function LiveTest({ profile }: { profile: Profile }) {
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState('');
   const [typedMode, setTypedMode] = useState(false);
+  /** Writing on the board in the page, by hand in front of the camera or by finger, instead of on paper. */
+  const [airMode, setAirMode] = useState(false);
+  /** Counts clean boards, so the old writing goes with the old question. */
+  const [sheet, setSheet] = useState(0);
+  const [reading, setReading] = useState(false);
+  /** Whether the marks shown belong to what is on the board now. */
+  const [inked, setInked] = useState(false);
   const recordId = useRef(crypto.randomUUID());
   const seen = useRef(new Map<string, number>());
   const settings = useRef({ question, subject, key, useAI, language, typedMode });
@@ -236,6 +246,8 @@ export function LiveTest({ profile }: { profile: Profile }) {
     sameRead.current = { text: '', times: 0 };
     if (again.current) clearTimeout(again.current);
     recordId.current = crypto.randomUUID();
+    setSheet((n) => n + 1);
+    setInked(false);
     teacher.clear();
   }
   // The camera has just come on with nothing to solve: put a question on the board.
@@ -246,9 +258,41 @@ export function LiveTest({ profile }: { profile: Profile }) {
   const edit = (i: number, text: string) => setLines((all) => all.map((l, j) => (j === i ? { ...l, text, confirmed: true, confidence: 1 } : l)));
   const typedCheck = (raw: RawLine[]) => ingest(raw, true, 'typed');
   const startTyping = () => { setTypedMode(true); setLines([{ text: '', confidence: 1, confirmed: true }]); };
+  /** Writing on the board is read and then marked exactly as paper is. */
+  async function checkInk(strokes: Stroke[]) {
+    setProblem('');
+    const s = settings.current;
+    let raw: RawLine[];
+    if (s.useAI && status?.vision) {
+      setReading(true);
+      const found = await readWithAI(strokes, profile.id);
+      setReading(false);
+      if ('problem' in found) return setProblem(found.problem);
+      raw = found.lines;
+    } else if (s.subject === 'maths') raw = readOnDevice(strokes);
+    else return setProblem(status?.vision ? 'Words written here are read by the AI reader. Tick “Use the AI reader”, or type your answer.' : 'This device reads numbers only. Type your answer instead.');
+    if (!raw.length) return setProblem('I could not see any writing. Write bigger, then check again.');
+    setTypedMode(false);
+    setInked(true);
+    ingest(raw.map((l) => ({ ...l, confirmed: true })), true, s.useAI ? 'ai' : 'device');
+  }
+  const inkMarks: InkMark[] = !inked || !evaluation ? [] : evaluation.steps.flatMap((s) => {
+    if (!s.bbox || !['wrong', 'correct', 'alternate'].includes(s.status)) return [];
+    const m = evaluation.mistakes.find((x) => x.stepId === s.id);
+    return [{ box: [s.bbox.x, s.bbox.y, s.bbox.w, s.bbox.h] as InkMark['box'], right: s.status !== 'wrong', note: m?.correction || undefined }];
+  });
+  function writeInAir() {
+    setTypedMode(false);
+    setVideo(null);
+    setAirMode(true);
+    changeQuestion(question);
+    if (subject === 'maths' && !question) newSum();
+    // Lines typed before belong to the paper or typing screen, not to the clean board.
+    setLines([]);
+  }
   const phaseTone = snap.state === 'lost' ? 'lost' : snap.phase === 'moving' ? 'moving' : 'ok';
   const writing = tracking.writing;
-  const statusText = !video ? 'Camera is off' : checking ? 'Looking at your writing…' : confirmed.length ? 'Look at the line I marked.' : writing === 'writing' ? 'I see you writing. I will wait.' : PHASE_WORDS[snap.phase];
+  const statusText = airMode ? '' : !video ? 'Camera is off' : checking ? 'Looking at your writing…' : confirmed.length ? 'Look at the line I marked.' : writing === 'writing' ? 'I see you writing. I will wait.' : PHASE_WORDS[snap.phase];
   const room = Boolean(video);
   const asking = teacher.flow.phase === 'asking';
   const mistakeNow = evaluation?.mistakes.find((m) => confirmed.includes(m.id));
@@ -292,12 +336,14 @@ export function LiveTest({ profile }: { profile: Profile }) {
             <QuestionBoard question={question} evaluation={evaluation} confirmed={confirmed} mistakeHere={teacher.t.mistakeHere} shouldBe={teacher.t.shouldBe} onNew={newSum} />
           </div>
         )}
-        <section className="live-camera relative" aria-label="Your paper">
+        <section className="live-camera relative" aria-label={airMode ? 'Your writing' : 'Your paper'}>
           {checking && <ScanOverlay />}
-          <Thinking active={checking} kind="paper" language={profile.language} className="thinking-center" />
+          <Thinking active={checking || reading} kind="paper" language={profile.language} className="thinking-center" />
           {mistakeNow && <Verdict key={mistakeNow.id} right={false} label={teacher.t.mistakeHere} />}
           {!mistakeNow && evaluation?.status === 'correct' && <Verdict key="right" right label="Correct!" />}
-          {!profile.camera ? (
+          {airMode ? (
+            <AirPad key={sheet} busy={reading} marks={inkMarks} onCheck={(strokes) => void checkInk(strokes)} onChange={() => setInked(false)} />
+          ) : !profile.camera ? (
             <p className="notice" data-testid="camera-not-allowed"><span>The camera is not allowed for {profile.nickname} yet. A grown-up can open <Link href="/parent" className="link">Parent area</Link>, then My child, and tick <strong>Camera</strong>. You can still type your steps.</span></p>
           ) : (
             <Camera inline onVideo={setVideo} onFlip={setFlipped} phoneStream={phone.stream} phoneConnect={(show) => <PhoneCameraConnect phone={phone} onDone={show} />}
@@ -307,8 +353,11 @@ export function LiveTest({ profile }: { profile: Profile }) {
         </section>
         <aside className="live-side min-w-0 space-y-3">
           <div className="flex flex-wrap gap-3">
-            <button type="button" className="btn btn-sun" data-testid="check-step" disabled={!video || checking || snap.state === 'searching'} onClick={() => analyse(true)}>{checking ? 'Looking…' : 'Check This Step'}</button>
-            {!typedMode && <button type="button" className="btn btn-quiet" onClick={startTyping}>Type my steps instead</button>}
+            {!airMode && <button type="button" className="btn btn-sun" data-testid="check-step" disabled={!video || checking || snap.state === 'searching'} onClick={() => analyse(true)}>{checking ? 'Looking…' : 'Check This Step'}</button>}
+            {airMode
+              ? <button type="button" className="btn btn-quiet" data-testid="use-paper" onClick={() => { setAirMode(false); changeQuestion(question); }}>Write on paper instead</button>
+              : <button type="button" className="btn btn-quiet" data-testid="use-air" onClick={writeInAir}>Write in the air instead</button>}
+            {!typedMode && !airMode && <button type="button" className="btn btn-quiet" onClick={startTyping}>Type my steps instead</button>}
           </div>
           {problem && <p role="alert" className="notice" data-tone="bad" data-testid="work-problem">{problem}{problem.includes('permission') && <> <PermissionLink student={profile.id} /></>}</p>}
           <TeacherPanel teacher={teacher} asking={asking} onAnswer={(text) => teacher.apply({ type: 'answer', said: text })} onSkip={() => teacher.apply({ type: 'skip' })}>
@@ -326,7 +375,7 @@ export function LiveTest({ profile }: { profile: Profile }) {
       {(lines.length > 0 || typedMode) && (
         <section className="panel space-y-3" aria-live="polite" data-testid="steps-panel">
           <h2 className="text-xl font-bold">{typedMode ? 'Your steps' : 'This is what I read'}</h2>
-          {!typedMode && <p className="text-soft">Reading handwriting can go wrong. If a line is not what you wrote, correct it and press Check again.</p>}
+          {!typedMode && <p className="text-soft" data-testid="read-note">Reading handwriting can go wrong. If a line is not what you wrote, correct it and press Check again.</p>}
           {evaluation && (
             <div className="rounded-xl border-2 p-3" data-testid="work-result" data-result={evaluation.status === 'has_mistakes' ? 'mistake' : evaluation.status === 'correct' ? 'correct' : 'unclear'} data-status={evaluation.status}>
               <p className="text-lg font-bold">{{ correct: 'Your steps are right. Well done!', has_mistakes: 'Look at the marked step.', partial: 'Right so far. Keep going.', incomplete: 'You are still writing. I will wait.', unreadable: 'I could not read this yet.', needs_review: 'This needs your teacher to check it.' }[evaluation.status]}</p>

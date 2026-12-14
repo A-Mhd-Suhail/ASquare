@@ -8,6 +8,7 @@ import { ChooseTeacher } from '@/components/characters/ChooseTeacher';
 import { GRADES } from '@/lib/grades';
 import { isDemo } from '@/lib/client/demo';
 import { StudentLogin } from './StudentLogin';
+import { HandToggle } from '@/components/hands/HandControl';
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -97,6 +98,7 @@ export function SiteHeader({ plain, title }: { plain?: boolean; title?: string }
           {title && <p className="bar-title">{title}</p>}
           <div className="bar-end">
             <Link href={here ? '/dashboard' : '/'} className="bar-back"><Glyph d="M19 12H5m6-6-6 6 6 6" /><span>{here ? 'Back to learning' : 'Home'}</span></Link>
+            {here && <HandToggle />}
             {here && <AccountMenu />}
           </div>
         </div>
@@ -115,7 +117,7 @@ export function SiteHeader({ plain, title }: { plain?: boolean; title?: string }
               </Link>
             ))}
           </nav>
-          <div className="bar-end"><AccountMenu /></div>
+          <div className="bar-end flex items-center gap-1"><HandToggle /><AccountMenu /></div>
         </div>
       </header>
       {/* The thumb bar: My learning, Test, Lessons and Progress stay one tap away on a phone. */}
