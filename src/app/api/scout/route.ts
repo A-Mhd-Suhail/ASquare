@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AttemptLimiter, clientKey, cookieValue, sameOrigin, sessionCookie } from '@/lib/server/auth';
 import { ClubError } from '@/lib/server/club';
 import { club } from '@/lib/server/club-site';
+import { institutions } from '@/lib/server/institution-site';
 import { json, runtime, withStorage } from '@/lib/server/runtime';
 import { INTERESTS, SUPPORT, type InterestKind } from '@/lib/talent';
 
@@ -36,7 +37,8 @@ async function answer(work: () => Promise<Response>) {
 async function handleGET(request: Request) {
   const site = club();
   if (!site) return OFF();
-  return answer(async () => json(await site.talent(await site.whoScout(cookieValue(request, COOKIE)))));
+  const places = institutions();
+  return answer(async () => json(await site.talent(await site.whoScout(cookieValue(request, COOKIE)), places ? (link) => places.sharedPosts(link) : undefined)));
 }
 
 async function handlePOST(request: Request) {

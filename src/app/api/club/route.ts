@@ -4,6 +4,8 @@ import { COURSE_IDS } from '@/lib/courses';
 import { AttemptLimiter, clientKey, cookieValue, sameOrigin, sessionCookie } from '@/lib/server/auth';
 import { ClubError } from '@/lib/server/club';
 import { club } from '@/lib/server/club-site';
+import { SchoolError } from '@/lib/server/institution';
+import { institutions } from '@/lib/server/institution-site';
 import { json, runtime, withStorage } from '@/lib/server/runtime';
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +21,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('logout') }),
   z.object({ action: z.literal('guardian'), username: name, password }),
   z.object({ action: z.literal('list'), username: name, password, listed: z.boolean(), guardian: z.literal(true), who: z.enum(['recruiter', 'sponsor']).default('recruiter') }),
+  z.object({ action: z.literal('share'), parent: z.boolean(), posts: z.boolean().optional(), school: z.object({ institution: z.string().max(20), id: z.string().max(12), password: z.string().min(1).max(200) }).nullable().optional() }),
   z.object({ action: z.literal('sync'), streak: z.number(), lessons: z.number() }),
   z.object({ action: z.literal('skills'), skills: z.array(z.string().max(40)).max(30) }),
   z.object({ action: z.literal('seen') }),
@@ -44,7 +47,7 @@ const Body = z.discriminatedUnion('action', [
 const busyness = new AttemptLimiter(60, 5 * 60_000);
 /** A whole class joins from one school connection, so new profiles have room for that. */
 const joining = new AttemptLimiter(60, 5 * 60_000);
-const OFF = () => json({ error: 'Nebula Campus is not set up on this site yet.', code: 'club_off' }, 503);
+const OFF = () => json({ error: 'Nebula Network is not set up on this site yet.', code: 'club_off' }, 503);
 const secure = (request: Request) => new URL(request.url).protocol === 'https:';
 
 async function answer(work: () => Promise<Response>) {
@@ -104,6 +107,26 @@ async function handlePOST(request: Request) {
     // What happens by itself on every visit is not counted with the things a student does.
     if (body.action !== 'sync' && body.action !== 'seen' && !busyness.allow(me.username.toLowerCase())) return SLOW();
     switch (body.action) {
+      case 'share': {
+        // Hiding things needs nobody's leave; showing them needs a parent.
+        if ((body.posts || body.school) && !body.parent) return json({ error: 'A parent or guardian has to agree first.' }, 403);
+        const school = body.school === null ? null : undefined;
+        if (body.school) {
+          const places = institutions();
+          if (!places) return json({ error: 'Institutions are not set up on this site.' }, 503);
+          const { institution, id, password } = body.school;
+          if (!attempts.allow(`inst|${institution.trim().toUpperCase()}|${id.trim().toUpperCase()}`)) return SLOW();
+          try {
+            await site.share(me, { posts: body.posts, school: await places.shareable(institution, id, password) });
+          } catch (error) {
+            if (!(error instanceof SchoolError)) throw error;
+            return json({ error: error.message }, error.status);
+          }
+          break;
+        }
+        await site.share(me, { posts: body.posts, school });
+        break;
+      }
       case 'sync': await site.sync(me, body.streak, body.lessons); break;
       case 'skills': await site.setSkills(me, body.skills); break;
       case 'seen': await site.seen(me); break;

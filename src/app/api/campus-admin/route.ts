@@ -36,7 +36,7 @@ function signedIn(request: Request): boolean {
   return Boolean(expires && signature) && Number(expires) * 1000 > Date.now() && same(signature, sign(expires));
 }
 const cookie = (request: Request, token: string, seconds: number) => ({ 'set-cookie': sessionCookie(COOKIE, token, seconds, new URL(request.url).protocol === 'https:') });
-const OFF = () => json({ error: 'Nebula Campus is not set up on this site yet.' }, 503);
+const OFF = () => json({ error: 'Nebula Network is not set up on this site yet.' }, 503);
 
 async function handleGET(request: Request) {
   const site = club();

@@ -20,8 +20,8 @@ function CampusSwitches({ child }: { child: Profile }) {
   const change = (next: typeof settings) => { writeCampusSettings(child.id, next); setSettings(next); };
   return (
     <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-1" data-testid="campus-switches">
-      <legend className="sr-only">Nebula Campus for {child.nickname}</legend>
-      <span className="font-semibold" aria-hidden="true">Campus on this device:</span>
+      <legend className="sr-only">Nebula Network for {child.nickname}</legend>
+      <span className="font-semibold" aria-hidden="true">Nebula Network on this device:</span>
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={!settings.off} onChange={(e) => change({ ...settings, off: !e.target.checked })} /> Allowed</label>
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="h-5 w-5 accent-[var(--pen)]" checked={!settings.noChat && !settings.off} disabled={settings.off} onChange={(e) => change({ ...settings, noChat: !e.target.checked })} /> Chat with friends</label>
     </fieldset>

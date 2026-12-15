@@ -45,14 +45,14 @@ export function Verify({ overview, send }: { overview: AdminOverview; send(body:
       </section>
 
       <section aria-labelledby="v-org" className="space-y-3">
-        <h2 id="v-org" className="text-xl font-bold">Companies and sponsors</h2>
-        <p className="text-sm text-soft">Once approved, recruiters see the work of students whose parents switched it on for recruiters; sponsors see students whose parents switched it on for sponsors.</p>
+        <h2 id="v-org" className="text-xl font-bold">Companies and investors</h2>
+        <p className="text-sm text-soft">Once approved, recruiters see the work of students whose parents switched it on for recruiters; investors see students whose parents switched it on for investors.</p>
         {overview.scouts.length ? (
           <ul className="space-y-3">
             {overview.scouts.map((s) => (
               <li key={s.id} className="panel space-y-2" data-testid="admin-scout">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="break-words"><strong className="text-lg">{s.company}</strong><span className="block text-sm text-soft">{s.kind === 'sponsor' ? 'Sponsor' : 'Recruiter'}: {s.person}, {s.email}</span></p>
+                  <p className="break-words"><strong className="text-lg">{s.company}</strong><span className="block text-sm text-soft">{s.kind === 'sponsor' ? 'Investor' : 'Recruiter'}: {s.person}, {s.email}</span></p>
                   <span className="verify-status" data-status={s.approved ? 'approved' : 'pending'}>{s.approved ? 'Approved' : 'Waiting'}</span>
                 </div>
                 {(s.website || s.registration) && (
@@ -67,7 +67,7 @@ export function Verify({ overview, send }: { overview: AdminOverview; send(body:
               </li>
             ))}
           </ul>
-        ) : <p className="text-soft">No company or sponsor has applied.</p>}
+        ) : <p className="text-soft">No company or investor has applied.</p>}
       </section>
     </div>
   );

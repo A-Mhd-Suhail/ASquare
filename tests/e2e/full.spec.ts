@@ -22,7 +22,7 @@ test('every course exam can be passed, and each gives a certificate that prints'
   const username = unique('nila');
   await register(page, username);
   await page.goto('/club');
-  await page.getByRole('navigation', { name: 'Nebula Campus' }).getByRole('button', { name: 'Profile' }).click();
+  await page.getByRole('navigation', { name: 'Nebula Network' }).getByRole('button', { name: 'Profile' }).click();
   await page.getByRole('tab', { name: 'Certificates' }).click();
   for (const course of COURSES) {
     await page.getByRole('button', { name: `Take the ${course.title} exam`, exact: true }).click();
@@ -44,7 +44,7 @@ test('every course exam can be passed, and each gives a certificate that prints'
   await expect(certificate).toContainText('10 of 10 correct');
   await page.emulateMedia({ media: 'print' });
   await expect(certificate).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Nebula Campus' })).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Nebula Network' })).toBeHidden();
   await page.screenshot({ path: 'test-results/certificate-print.png', fullPage: true });
 });
 
@@ -78,7 +78,7 @@ test('the front door: no list of students, a demo without a password, and one us
   await page.getByRole('button', { name: 'Continue with demo' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Demo' })).toBeVisible();
   await page.goto('/club');
-  await expect(page.getByRole('main')).toContainText('Campus needs your own account');
+  await expect(page.getByRole('main')).toContainText('The Nebula Network needs your own account');
   await page.getByTestId('profile-switcher').click();
   await page.getByRole('button', { name: 'Log out' }).click();
 
@@ -86,7 +86,7 @@ test('the front door: no list of students, a demo without a password, and one us
   await page.getByLabel('Password', { exact: true }).fill('a');
   await page.getByRole('button', { name: 'Log in' }).click();
   // Logged in on the Campus page, so Campus opens with the same username and password.
-  await expect(page.getByRole('navigation', { name: 'Nebula Campus' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Nebula Network' })).toBeVisible();
   await page.goto('/dashboard');
   await expect(page.getByRole('heading', { name: `Hello, ${username}` })).toBeVisible();
 });

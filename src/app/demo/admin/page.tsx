@@ -8,7 +8,7 @@ import '../../institution/institution.css';
 const WAITING = [
   { name: 'Demo Matriculation School', kind: 'Institution', detail: 'UDISE DEMO-1111, Demo City' },
   { name: 'Demo Software Company', kind: 'Recruiter', detail: 'CIN DEMO-2222, demo.example' },
-  { name: 'Demo Education Trust', kind: 'Sponsor', detail: 'Trust number DEMO-3333, demo.example' },
+  { name: 'Demo Education Trust', kind: 'Investor', detail: 'Trust number DEMO-3333, demo.example' },
 ];
 
 /** A picture of the owner's Verify screen with made-up applications. It calls no server at all. */

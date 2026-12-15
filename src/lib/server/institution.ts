@@ -1,15 +1,15 @@
 /**
  * Institutions, their people, timetable, notes, attendance, doubts, marks and classroom reports. One record
  * per institution, kept in the server's database (or in files while developing). Nothing here is shared with
- * Nebula Campus: the two never read each other's records.
+ * Nebula Network: the two never read each other's records.
  */
 import { createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  DATE, DOCUMENTS, EVERYONE, POST_KINDS, INSTITUTION_PATTERN, KINDS, LIMITS, MONITOR_NOTICE_VERSION, ROLES, TIME, basicNotes, clash, classesOn, minutesOf, planKey, reportSignals, standingOf,
+  DATE, DOCUMENTS, EVERYONE, POST_KINDS, HAS_PROFILE, INSTITUTION_PATTERN, KINDS, LIMITS, MONITOR_NOTICE_VERSION, ROLES, TIME, basicNotes, clash, classesOn, minutesOf, planKey, reportSignals, standingOf,
   type Application, type Attendance, type ClassReport, type Doubt, type InstitutionKind, type InstitutionView, type Mark, type Monitor, type NoteSource,
-  type Period, type Person, type PostKind, type SchoolNote, type SchoolPost, type SchoolRole, type Syllabus,
+  type Period, type Person, type PostKind, type SchoolNote, type StoredPost, type Homework, type Follow, type Profile, type SchoolRole, type Syllabus,
 } from '../institution';
 import { redactPersonal } from '../teaching/safety';
 import { textProblem } from './club';
@@ -31,12 +31,14 @@ export interface Institution {
   marks: Mark[];
   reports: ClassReport[];
   /** School Media. Missing on institutions made before it existed. */
-  posts?: SchoolPost[];
+  posts?: StoredPost[];
+  homework?: Homework[];
+  follows?: Follow[];
   monitor: Monitor;
   counters: Record<string, number>;
 }
 
-const KEPT = { notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000, posts: 500 } as const;
+const KEPT = { notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000, posts: 500, homework: 200, comments: 60, follows: 20000 } as const;
 const SESSION_SECONDS = 12 * 60 * 60;
 
 export interface DocStore<T> {
@@ -146,7 +148,7 @@ export class Institutions {
         if (doc) return false;
         set({
           application: { ...application, code }, admin: secretFor(input.password), termStart: now.toISOString().slice(0, 10), people: [], periods: [], syllabus: [], plans: {},
-          notes: [], attendance: [], doubts: [], marks: [], reports: [], posts: [], monitor: { enabled: false }, counters: {},
+          notes: [], attendance: [], doubts: [], marks: [], reports: [], posts: [], homework: [], follows: [], monitor: { enabled: false }, counters: {},
         });
         return true;
       }, true);
@@ -185,6 +187,22 @@ export class Institutions {
     const person = who === 'ADMIN' ? null : inst.people.find((p) => p.id === who)!;
     if (parent && person?.role !== 'student') throw new SchoolError('Parents log in with their child’s student ID and password.', 400);
     return this.token(institution, { id: who }, secret, parent);
+  }
+
+  /** Proves a student ID is the caller’s own, so their posts can be shown on the Nebula Network. */
+  async shareable(code: string, id: string, password: string) {
+    // A parent login works only for a student ID, which is the check needed here.
+    await this.logIn(code, id, password, true);
+    const inst = (await this.read(code.trim().toUpperCase()))!;
+    const person = inst.people.find((p) => p.id === id.trim().toUpperCase())!;
+    return { code: code.trim().toUpperCase(), id: person.id, name: person.name, institution: inst.application.name };
+  }
+
+  /** One student’s own School Media posts. Nothing once they have left, or if the ID now belongs to someone else. */
+  async sharedPosts(link: { code: string; id: string; name: string }) {
+    const inst = await this.read(link.code);
+    if (!inst || inst.application.status !== 'approved' || !inst.people.some((p) => p.id === link.id && p.name === link.name && p.role === 'student')) return [];
+    return (inst.posts ?? []).filter((p) => p.byId === link.id && p.role === 'student').slice(0, 20).map((p) => ({ text: p.text, at: p.at }));
   }
 
   async who(token: string | undefined, now = Date.now()): Promise<Session> {
@@ -268,6 +286,7 @@ export class Institutions {
       if (p.role === 'hm' && s.person.role !== 'admin') throw new SchoolError('Only the institution admin can do that.', 403);
       inst.people = inst.people.filter((x) => x.id !== id);
       inst.periods = inst.periods.filter((x) => x.teacherId !== id);
+      inst.follows = (inst.follows ?? []).filter((f) => f.from !== id && f.to !== id);
     });
   }
 
@@ -444,6 +463,104 @@ export class Institutions {
     });
   }
 
+  /** One like from each person, never on their own post. Sending it again takes it back. */
+  async likePost(s: Session, id: string) {
+    if (s.parent) throw new SchoolError('Parents can read School Media but not like or comment.', 403);
+    await this.change(s.code, (inst) => {
+      const post = (inst.posts ?? []).find((p) => p.id === id);
+      if (!post) throw new SchoolError('That post is gone.', 404);
+      if (post.byId === s.person.id) throw new SchoolError('You cannot like your own post.', 403);
+      const likes = post.likes ?? [];
+      post.likes = likes.includes(s.person.id) ? likes.filter((x) => x !== s.person.id) : [...likes, s.person.id];
+    });
+  }
+
+  async addComment(s: Session, id: string, text: string) {
+    if (s.parent) throw new SchoolError('Parents can read School Media but not like or comment.', 403);
+    const words = said(text, 200);
+    await this.change(s.code, (inst) => {
+      const post = (inst.posts ?? []).find((p) => p.id === id);
+      if (!post) throw new SchoolError('That post is gone.', 404);
+      const comments = post.comments ?? [];
+      if (comments.filter((c) => c.byId === s.person.id).length >= 5) throw new SchoolError('You have said enough on this post.', 429);
+      if (comments.length >= KEPT.comments) throw new SchoolError('This post has the most comments allowed.', 429);
+      post.comments = [...comments, { id: this.newId(), text: words, byId: s.person.id, byName: s.person.name, role: s.person.role, at: new Date().toISOString() }];
+    });
+  }
+
+  /** The writer, a leader, or a teacher for a student's words. */
+  async removeComment(s: Session, id: string, comment: string) {
+    if (s.parent) throw new SchoolError('Parents cannot remove comments.', 403);
+    await this.change(s.code, (inst) => {
+      const post = (inst.posts ?? []).find((p) => p.id === id);
+      const found = post?.comments?.find((c) => c.id === comment);
+      if (!post || !found) throw new SchoolError('That comment is gone already.', 404);
+      const leader = s.person.role === 'admin' || s.person.role === 'hm';
+      if (found.byId !== s.person.id && !leader && !(s.person.role === 'teacher' && found.role === 'student')) throw new SchoolError('You cannot remove that comment.', 403);
+      post.comments = post.comments!.filter((c) => c.id !== comment);
+    });
+  }
+
+  /* ------------------------------------------------------------ Following */
+
+  /** The ids of everyone whose name this person can already see on a post, a comment or a doubt. */
+  private static seen(inst: Institution, s: Session) {
+    const posts = inst.posts ?? [];
+    const taught = Institutions.taught(inst, s.person.id);
+    const doubts = inst.doubts.filter((d) => ['admin', 'hm'].includes(s.person.role) || d.fromId === s.person.id || d.toId === s.person.id || (d.toId === EVERYONE && (s.person.role === 'teacher' ? taught.has(d.className) : d.className === s.person.className)));
+    return new Set([
+      s.person.id,
+      ...posts.map((p) => p.byId), ...posts.flatMap((p) => (p.comments ?? []).map((c) => c.byId)),
+      ...doubts.flatMap((d) => [d.fromId, d.answeredById ?? d.toId]),
+      ...(inst.follows ?? []).filter((f) => f.from === s.person.id).map((f) => f.to),
+    ]);
+  }
+
+  async follow(s: Session, to: string, on: boolean) {
+    if (s.parent || !HAS_PROFILE.includes(s.person.role)) throw new SchoolError('Only students, teachers and the Head Master can follow.', 403);
+    if (to === s.person.id) throw new SchoolError('You cannot follow yourself.', 400);
+    await this.change(s.code, (inst) => {
+      const person = inst.people.find((p) => p.id === to);
+      if (!person || !HAS_PROFILE.includes(person.role) || !Institutions.seen(inst, s).has(to)) throw new SchoolError('No such person.', 404);
+      const rest = (inst.follows ?? []).filter((f) => !(f.from === s.person.id && f.to === to));
+      inst.follows = on ? [...rest, { from: s.person.id, to }].slice(-KEPT.follows) : rest;
+    });
+  }
+
+  /* ------------------------------------------------------------ Homework */
+
+  async addHomework(s: Session, input: { className: string; subject: string; text: string; due: string }) {
+    Institutions.staff(s);
+    if (!DATE.test(input.due)) throw new SchoolError('Choose the date it is due.');
+    const cls = className(input.className);
+    const text = said(input.text, 600, 'Write the homework.');
+    await this.change(s.code, (inst) => {
+      Institutions.mayTeach(inst, s, cls);
+      inst.homework = [{ id: this.newId(), className: cls, subject: name(input.subject, 'the subject'), text, due: input.due, teacherId: s.person.id, teacherName: s.person.name, at: new Date().toISOString(), submissions: [] }, ...(inst.homework ?? [])].slice(0, KEPT.homework);
+    });
+  }
+
+  /** A student's answer. Sending again replaces it; the points are counted once. */
+  async submitHomework(s: Session, id: string, text: string) {
+    if (s.parent || s.person.role !== 'student') throw new SchoolError('Only a student can submit homework.', 403);
+    const words = said(text, 1000, 'Write your answer.');
+    await this.change(s.code, (inst) => {
+      const homework = (inst.homework ?? []).find((h) => h.id === id);
+      if (!homework || homework.className !== s.person.className) throw new SchoolError('That homework is not for your class.', 404);
+      homework.submissions = [...homework.submissions.filter((x) => x.studentId !== s.person.id), { studentId: s.person.id, studentName: s.person.name, text: words, at: new Date().toISOString() }];
+    });
+  }
+
+  async removeHomework(s: Session, id: string) {
+    Institutions.staff(s);
+    await this.change(s.code, (inst) => {
+      const homework = (inst.homework ?? []).find((h) => h.id === id);
+      if (!homework) throw new SchoolError('That homework is gone already.', 404);
+      if (homework.teacherId !== s.person.id && !['admin', 'hm'].includes(s.person.role)) throw new SchoolError('Only its teacher or the Head Master can remove it.', 403);
+      inst.homework = inst.homework!.filter((h) => h.id !== id);
+    });
+  }
+
   /* ------------------------------------------------------------ Classroom camera (SI-Monitor) */
 
   /** The institution's own decision to use classroom cameras, after reading the notice. */
@@ -549,6 +666,32 @@ export class Institutions {
 
   /* ------------------------------------------------------------ What each person sees */
 
+  private static record(inst: Institution) {
+    return { doubts: inst.doubts, posts: inst.posts ?? [], attendance: inst.attendance, homework: inst.homework ?? [] };
+  }
+
+  /** Leaders see all of it, a teacher their own, a student their class's with only their own answer. */
+  private static homeworkFor(inst: Institution, s: Session): Homework[] {
+    const all = inst.homework ?? [];
+    if (!s.parent && ['admin', 'hm'].includes(s.person.role)) return all;
+    if (!s.parent && s.person.role === 'teacher') return all.filter((h) => h.teacherId === s.person.id);
+    return all.filter((h) => h.className === s.person.className).map((h) => ({ ...h, submissions: h.submissions.filter((x) => x.studentId === s.person.id) }));
+  }
+
+  private static profiles(inst: Institution, s: Session): Profile[] {
+    const seen = Institutions.seen(inst, s);
+    const record = Institutions.record(inst);
+    const follows = inst.follows ?? [];
+    return inst.people.filter((p) => seen.has(p.id) && HAS_PROFILE.includes(p.role)).map((p) => {
+      const standing = standingOf(strip(p), record)!;
+      return {
+        id: p.id, name: p.name, role: p.role, ...(p.className ? { className: p.className } : {}), points: standing.points, league: standing.league,
+        followers: follows.filter((f) => f.to === p.id).length, following: follows.filter((f) => f.from === p.id).length,
+        followed: !s.parent && follows.some((f) => f.from === s.person.id && f.to === p.id),
+      };
+    });
+  }
+
   async view(s: Session, localAI = false): Promise<InstitutionView> {
     const inst = await this.read(s.code);
     if (!inst) throw new SchoolError(LOGGED_OUT, 401);
@@ -579,9 +722,11 @@ export class Institutions {
       // The admin sees what was sent for verification.
       ...(role === 'admin' && !s.parent ? { application: inst.application } : {}),
       me: { ...s.person, parent: s.parent }, monitor: inst.monitor, classes, syllabus: inst.syllabus, plans: inst.plans, cameraConsent, localAI, ...visible,
-      posts: inst.posts ?? [],
+      posts: (inst.posts ?? []).map(({ likes = [], comments = [], ...p }) => ({ ...p, likes: likes.length, liked: !s.parent && likes.includes(s.person.id), comments })),
+      homework: Institutions.homeworkFor(inst, s),
+      profiles: Institutions.profiles(inst, s),
       // Worked out from the whole record, so it is the same whoever asks.
-      standing: standingOf(s.person, { doubts: inst.doubts, notes: inst.notes, posts: inst.posts ?? [], attendance: inst.attendance }),
+      standing: standingOf(s.person, Institutions.record(inst)),
     };
   }
 }

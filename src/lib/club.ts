@@ -1,5 +1,5 @@
 /**
- * Nebula Campus: the student network (profiles, connections, posts, projects, chat, certificates and the
+ * Nebula Network: the student network (profiles, connections, posts, projects, chat, certificates and the
  * Nebula Score). Because children use it: people are found only by exact username, nothing is seen until both
  * agree to connect, every typed word is checked for contact details and unkind words, anything can be
  * reported or the person blocked, and there are no photos. Shared by the server and the screen.
@@ -51,7 +51,7 @@ export interface Person { username: string; avatar: string }
 export type NoteKind = 'request' | 'accepted' | 'like' | 'comment' | 'message';
 export interface Note { id: string; kind: NoteKind; by: string; avatar: string; at: string; unread: boolean }
 export interface ClubView {
-  me: { username: string; avatar: string; skills: string[]; score: number; earned: Earned; certificates: Certificate[]; canChat: boolean; listed: boolean };
+  me: { username: string; avatar: string; skills: string[]; score: number; earned: Earned; certificates: Certificate[]; canChat: boolean; listed: boolean; sharing: { listed: boolean; sponsorable: boolean; posts: boolean; school: string | null } };
   friends: Friend[];
   requests: Person[];
   sent: string[];

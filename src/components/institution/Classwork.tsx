@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import { EVERYONE, LEAGUES, POST_KINDS, ROLES, attendanceOf, dateKey, gradeBook, type PostKind } from '@/lib/institution';
 import { myClasses, personName, send, studentsOf, useSchool } from './api';
-import { NoteCard, longDate, useDay } from './Calendar';
+import { NoteCard, longDate } from './Calendar';
+import { Avatar } from './Home';
+import { Who, usePerson } from './People';
 
 const today = () => dateKey(new Date());
 
@@ -110,13 +112,15 @@ export function Doubts() {
   const [text, setText] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState('');
+  const person = usePerson();
   const act = async (body: object) => { const sent = await send(body); setProblem(sent.ok ? '' : sent.error); if (sent.ok) await reload(); return sent.ok; };
   const doubts = [...view.doubts].sort((a, b) => b.at.localeCompare(a.at));
   const mayAnswer = (d: (typeof doubts)[number]) => !view.me.parent && (d.toId === view.me.id || (d.toId === EVERYONE && view.me.role !== 'student'));
   return (
-    <div className="space-y-5">
+    <div className="inst-feed">
+      {person.card}
       {!view.me.parent && (
-        <form className="panel space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'doubt', to, text })) setText(''); }}>
+        <form className="panel inst-compose space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'doubt', to, text })) setText(''); }}>
           <h3 className="text-lg font-bold">{student ? 'Post a doubt' : 'Ask a student'}</h3>
           <label className="block font-bold">{student ? 'Who should see it' : 'Student'}<select className="field mt-1 block w-full" value={to} onChange={(e) => setTo(e.target.value)}>{student ? <option value={EVERYONE}>Everyone in my class and my teachers</option> : <option value="">Choose</option>}{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
           <label className="block font-bold">{student ? 'Your doubt' : 'Your question'}<textarea className="field mt-1 block w-full" rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} /></label>
@@ -127,10 +131,14 @@ export function Doubts() {
       {doubts.length ? (
         <ul className="space-y-3">
           {doubts.map((d) => (
-            <li key={d.id} className="inst-note" data-testid="doubt">
-              <p className="text-sm text-soft">{d.toId === EVERYONE ? `${d.fromId === view.me.id ? 'You' : d.fromName} posted to ${d.className}` : d.fromId === view.me.id ? `You asked ${d.toName}` : `${d.fromName} asked you`}, {longDate(d.at.slice(0, 10))}</p>
-              <p className="mt-1 font-bold">{d.text}</p>
-              {d.answer ? <p className="mt-2 whitespace-pre-wrap"><span className="text-soft">{d.answeredByName ? `${d.answeredByName}: ` : 'Answer: '}</span>{d.answer}</p> : mayAnswer(d) ? (
+            <li key={d.id} className="inst-post" data-testid="doubt">
+              <header className="inst-by">
+                <Avatar name={d.fromName} />
+                <p><Who id={d.fromId} name={d.fromName} open={person.open} /><span>{d.toId === EVERYONE ? `${d.fromId === view.me.id ? 'You' : d.fromName} posted to ${d.className}` : d.fromId === view.me.id ? `You asked ${d.toName}` : `${d.fromName} asked you`}, {longDate(d.at.slice(0, 10))}</span></p>
+                <span className="inst-pill" data-tone={d.answer ? 'solved' : 'waiting'}>{d.answer ? 'Solved' : 'Open'}</span>
+              </header>
+              <p className="inst-post-text">{d.text}</p>
+              {d.answer ? <p className="inst-answer">{d.answeredById && d.answeredByName ? <><Who id={d.answeredById} name={d.answeredByName} open={person.open} /><span>: </span></> : <span>Answer: </span>}{d.answer}</p> : mayAnswer(d) ? (
                 <form className="mt-2 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'answer', id: d.id, text: answers[d.id] ?? '' })) setAnswers({ ...answers, [d.id]: '' }); }}>
                   <input className="field min-w-0 flex-1" aria-label={`Answer to ${d.fromName}`} value={answers[d.id] ?? ''} onChange={(e) => setAnswers({ ...answers, [d.id]: e.target.value })} />
                   <button type="submit" className="btn btn-quiet" disabled={!(answers[d.id] ?? '').trim()}>Answer</button>
@@ -196,32 +204,6 @@ export function GBook() {
   );
 }
 
-/** Today at a glance: the classes, their topics and today's notes. */
-export function Today() {
-  const { view } = useSchool();
-  const date = today();
-  const classes = useDay(date);
-  const notes = view.notes.filter((n) => n.date === date && myClasses(view).includes(n.className));
-  const waiting = view.doubts.filter((d) => d.toId === view.me.id && !d.answer).length;
-  return (
-    <div className="space-y-4">
-      <h3 className="text-xl font-bold">{longDate(date)}</h3>
-      {waiting > 0 && <p className="notice">{waiting} doubt{waiting > 1 ? 's are' : ' is'} waiting for your answer.</p>}
-      {classes.length ? (
-        <ol className="inst-periods">
-          {classes.map((c) => (
-            <li key={c.periodId} data-testid="today-class">
-              <span className="inst-time tnum">{c.start}–{c.end}</span>
-              <div><p className="font-bold">{c.subject} <span className="font-normal text-soft">for {c.className}, {c.teacherName}</span></p><p className="inst-topic">{c.topic}</p></div>
-            </li>
-          ))}
-        </ol>
-      ) : <p className="text-soft">No classes today.</p>}
-      {notes.length > 0 && <div className="space-y-2"><h4 className="font-bold">Today’s notes</h4>{notes.map((n) => <NoteCard key={n.id} note={n} />)}</div>}
-    </div>
-  );
-}
-
 /** A parent's one-screen answer to "how is my child doing?". */
 export function Progress() {
   const { view } = useSchool();
@@ -251,17 +233,21 @@ export function Media() {
   const { me } = view;
   const staff = !me.parent && me.role !== 'student';
   const [kind, setKind] = useState<PostKind>(staff ? 'activity' : 'learnt');
+  const person = usePerson();
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const leader = !me.parent && (me.role === 'admin' || me.role === 'hm');
   const [text, setText] = useState('');
   const [problem, setProblem] = useState('');
   const act = async (body: object) => { const sent = await send(body); setProblem(sent.ok ? '' : sent.error); if (sent.ok) await reload(); return sent.ok; };
   const posts = [...view.posts].sort((a, b) => b.at.localeCompare(a.at));
   const mayRemove = (p: (typeof posts)[number]) => !me.parent && (p.byId === me.id || me.role === 'admin' || me.role === 'hm' || (me.role === 'teacher' && p.role === 'student'));
   return (
-    <div className="space-y-5">
+    <div className="inst-feed">
+      {person.card}
       {!me.parent && (
-        <form className="panel space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'post', kind, text })) setText(''); }}>
+        <form className="panel inst-compose space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'post', kind, text })) setText(''); }}>
           <h3 className="text-lg font-bold">Share with your school</h3>
-          <label className="block max-w-xs font-bold">About<select className="field mt-1 block w-full" value={kind} onChange={(e) => setKind(e.target.value as PostKind)}>{Object.entries(POST_KINDS).filter(([id]) => staff || id !== 'event').map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label className="block max-w-xs font-bold">About<select className="field mt-1 block w-full" value={kind} onChange={(e) => setKind(e.target.value as PostKind)}>{Object.entries(POST_KINDS).filter(([id]) => (staff ? id !== 'project' : id !== 'event')).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
           <label className="block font-bold">Your post<textarea className="field mt-1 block w-full" rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} /></label>
           <button type="submit" className="btn btn-primary" disabled={!text.trim()}>Post</button>
         </form>
@@ -270,9 +256,35 @@ export function Media() {
       {posts.length ? (
         <ul className="space-y-3">
           {posts.map((p) => (
-            <li key={p.id} className="inst-note" data-testid="post" data-kind={p.kind}>
-              <p className="flex flex-wrap items-center gap-2 text-sm text-soft"><span className="inst-badge">{POST_KINDS[p.kind]}</span><strong className="text-ink">{p.byName}</strong><span>{ROLES[p.role]}, {longDate(p.at.slice(0, 10))}</span></p>
-              <p className="mt-2 whitespace-pre-wrap">{p.text}</p>
+            <li key={p.id} className="inst-post" data-testid="post" data-kind={p.kind}>
+              <header className="inst-by">
+                <Avatar name={p.byName} />
+                <p><Who id={p.byId} name={p.byName} open={person.open} /><span>{ROLES[p.role]}, {longDate(p.at.slice(0, 10))}</span></p>
+                <span className="inst-pill" data-tone={p.kind}>{POST_KINDS[p.kind]}</span>
+              </header>
+              <p className="inst-post-text">{p.text}</p>
+              <div className="inst-reactions">
+                {me.parent || p.byId === me.id
+                  ? <span className="tnum" data-testid="likes">{p.likes} like{p.likes === 1 ? '' : 's'}</span>
+                  : <button type="button" className="inst-like" aria-pressed={p.liked} onClick={() => void act({ action: 'like', id: p.id })}>{p.liked ? 'Liked' : 'Like'} <span className="tnum" data-testid="likes">{p.likes}</span></button>}
+                <span className="text-soft">{p.comments.length} comment{p.comments.length === 1 ? '' : 's'}</span>
+              </div>
+              {p.comments.length > 0 && (
+                <ul className="inst-comments">
+                  {p.comments.map((c) => (
+                    <li key={c.id} data-testid="comment">
+                      <p className="min-w-0 flex-1"><Who id={c.byId} name={c.byName} open={person.open} /> {c.text}</p>
+                      {!me.parent && (c.byId === me.id || leader || (me.role === 'teacher' && c.role === 'student')) && <button type="button" className="link min-h-11 text-sm" aria-label={`Remove the comment by ${c.byName}`} onClick={() => void act({ action: 'remove-comment', id: p.id, comment: c.id })}>Remove</button>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!me.parent && (
+                <form className="mt-2 flex gap-2" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'comment', id: p.id, text: replies[p.id] ?? '' })) setReplies({ ...replies, [p.id]: '' }); }}>
+                  <input className="field min-w-0 flex-1" aria-label={`Comment on the post by ${p.byName}`} placeholder="Write a comment" maxLength={200} value={replies[p.id] ?? ''} onChange={(e) => setReplies({ ...replies, [p.id]: e.target.value })} />
+                  <button type="submit" className="btn btn-quiet" disabled={!(replies[p.id] ?? '').trim()}>Comment</button>
+                </form>
+              )}
               {mayRemove(p) && <button type="button" className="link mt-1 min-h-11 text-sm" aria-label={`Remove the post by ${p.byName}`} onClick={() => void act({ action: 'remove-post', id: p.id })}>Remove</button>}
             </li>
           ))}
@@ -287,6 +299,8 @@ export function MyProfile() {
   const { view } = useSchool();
   const { me, standing } = view;
   if (!standing) return null;
+  const own = view.profiles.find((p) => p.id === me.id);
+  const following = view.profiles.filter((p) => p.followed);
   const top = LEAGUES[LEAGUES.length - 1].from;
   return (
     <div className="space-y-4">
@@ -296,10 +310,17 @@ export function MyProfile() {
           <h3 id="profile-name" className="text-2xl font-bold">{me.name}</h3>
           <p className="text-soft">{ROLES[me.role]}{me.className ? `, ${me.className}` : ''}{me.subjects?.length ? `, ${me.subjects.join(', ')}` : ''} ({me.id})</p>
           <p className="mt-1 font-bold tnum" data-testid="points">{standing.points} points</p>
+          <p className="text-sm" data-testid="my-follows">{own?.followers ?? 0} followers, {own?.following ?? 0} following</p>
           <progress className="inst-progress" max={top} value={Math.min(standing.points, top)} aria-label="Points towards Gold" />
           <p className="text-sm text-soft">{standing.next ? `${standing.next.need} more points for ${standing.next.name}.` : 'You are in the top league.'}</p>
         </div>
       </section>
+      {following.length > 0 && (
+        <section className="panel space-y-2" aria-labelledby="follows">
+          <h3 id="follows" className="text-lg font-bold">People you follow</h3>
+          <ul className="divide-y divide-line">{following.map((p) => <li key={p.id} className="flex items-center gap-3 py-2"><Avatar name={p.name} league={p.league} /><span className="min-w-0 flex-1"><strong>{p.name}</strong> <span className="text-sm text-soft">{ROLES[p.role]}</span></span><span className="text-sm tnum">{p.points} points, {p.league}</span></li>)}</ul>
+        </section>
+      )}
       <section className="panel space-y-2" aria-labelledby="earned">
         <h3 id="earned" className="text-lg font-bold">How your points were earned</h3>
         <ul className="divide-y divide-line">{standing.parts.map((p) => <li key={p.label} className="flex justify-between gap-3 py-2"><span>{p.label} <span className="text-soft">({p.each} points each)</span></span><strong className="tnum">{p.count}</strong></li>)}</ul>

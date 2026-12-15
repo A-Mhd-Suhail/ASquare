@@ -56,7 +56,7 @@ export function Campus({ view, name, asked, reload }: { view: ClubView; name: st
 
   return (
     <div className="campus campus-home" data-tab={tab}>
-      <nav className="campus-bar" aria-label="Nebula Campus">
+      <nav className="campus-bar" aria-label="Nebula Network">
         {TABS.filter(([id]) => id !== 'chat' || view.me.canChat).map(([id, label, icon]) => (
           <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
             <span className="relative"><Icon name={icon} filled={tab === id && id !== 'network'} />{Boolean(badge[id]) && <span className="campus-badge tnum">{badge[id]}</span>}</span>
@@ -75,7 +75,7 @@ export function Campus({ view, name, asked, reload }: { view: ClubView; name: st
       </aside>
 
       <div key={`${tab}${looking ?? ''}`} className="campus-main campus-enter min-w-0 space-y-4">
-        {tab === 'home' && !shown && <h1 className="sr-only">Campus home</h1>}
+        {tab === 'home' && !shown && <h1 className="sr-only">Network home</h1>}
         {BANNERS[tab] && !shown && (
           <header className="campus-banner"><h1>{BANNERS[tab]![0]}</h1><p>{BANNERS[tab]![1]}</p><span aria-hidden="true">{BANNERS[tab]![2]}</span></header>
         )}

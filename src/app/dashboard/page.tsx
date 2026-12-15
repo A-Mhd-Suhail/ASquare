@@ -95,7 +95,7 @@ function Dashboard() {
       <nav aria-label="Play, courses and campus" className="fill-row [--min:14rem]">
         <Link href="/play" className="hub-card" data-hub="play"><span aria-hidden="true" className="hub-mark">🔥</span><span><span className="block font-display text-xl font-bold">Play</span><span className="block text-sm opacity-90">{streak ? `${streak} day streak. Keep it going!` : '10 brain games and a daily streak'}</span></span></Link>
         <Link href="/courses" className="hub-card" data-hub="courses"><span aria-hidden="true" className="hub-mark">💻</span><span><span className="block font-display text-xl font-bold">Courses</span><span className="block text-sm opacity-90">Coding, JEE and NEET</span></span></Link>
-        <Link href="/club" className="hub-card" data-hub="club"><span aria-hidden="true" className="hub-mark">🏆</span><span><span className="block font-display text-xl font-bold">Campus</span><span className="block text-sm opacity-90">Projects, certificates and your score</span></span></Link>
+        <Link href="/club" className="hub-card" data-hub="club"><span aria-hidden="true" className="hub-mark">🌍</span><span><span className="block font-display text-xl font-bold">Globe</span><span className="block text-sm opacity-90">Nebula Network: posts, projects and your score</span></span></Link>
       </nav>
 
       {/* Subjects come first and big: a child taps a picture, not a sentence. */}

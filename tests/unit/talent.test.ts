@@ -57,3 +57,30 @@ describe('Talent Hub keeps students safe', () => {
     expect(overview.scouts).toHaveLength(2);
   });
 });
+
+describe('Sharing posts with recruiters and investors', () => {
+  const school = { code: 'INS-1', id: 'S-0001', name: 'Asha', institution: 'Demo School' };
+  const read = async () => [{ text: 'I learnt fractions.', at: '2026-12-01T00:00:00Z' }];
+  const me = async () => club.who((await club.logIn('meera_1', 'pw')).token);
+
+  it('shows posts only when switched on, never the school’s name, and forgets it all when delisted', async () => {
+    await club.join('meera_1', 'pw', '🦊');
+    await club.list('meera_1', 'pw', true);
+    await club.post(await me(), 'thought', 'I like building robots.');
+    const scout = await apply('visit@acme.example');
+    await club.approveScout(scout.id, true);
+    const seen = async () => (await club.talent(await club.whoScout((await club.scoutLogIn('visit@acme.example', 'long-enough')).token), read)).students.find((s) => s.username === 'meera_1');
+    expect(await seen()).not.toHaveProperty('posts');
+    expect(await seen()).not.toHaveProperty('schoolPosts');
+
+    await club.share(await me(), { posts: true, school });
+    expect((await seen())?.posts?.map((p) => p.text)).toEqual(['I like building robots.']);
+    expect((await seen())?.schoolPosts?.map((p) => p.text)).toEqual(['I learnt fractions.']);
+    expect(JSON.stringify(await seen())).not.toContain('Demo School');
+
+    await club.list('meera_1', 'pw', false);
+    await club.list('meera_1', 'pw', true);
+    expect(await seen()).not.toHaveProperty('posts');
+    expect(await seen()).not.toHaveProperty('schoolPosts');
+  });
+});

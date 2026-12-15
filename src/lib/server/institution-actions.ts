@@ -29,6 +29,13 @@ export const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('answer'), id, text: words }),
   z.object({ action: z.literal('post'), kind: z.enum(Object.keys(POST_KINDS) as [PostKind, ...PostKind[]]), text: z.string().max(1000) }),
   z.object({ action: z.literal('remove-post'), id }),
+  z.object({ action: z.literal('like'), id }),
+  z.object({ action: z.literal('comment'), id, text: z.string().max(400) }),
+  z.object({ action: z.literal('remove-comment'), id, comment: id }),
+  z.object({ action: z.literal('follow'), to: z.string().max(12), on: z.boolean() }),
+  z.object({ action: z.literal('homework'), className: z.string().max(16), subject: z.string().max(40), text: z.string().max(1200), due: z.string().max(10) }),
+  z.object({ action: z.literal('submit-homework'), id, text: z.string().max(2000) }),
+  z.object({ action: z.literal('remove-homework'), id }),
   z.object({ action: z.literal('mark'), studentId: id, subject: short, title: short, score: z.number(), outOf: z.number(), remark: z.string().max(400), date }),
   z.object({ action: z.literal('monitor'), enabled: z.boolean(), agree: z.boolean().default(false) }),
   z.object({ action: z.literal('parent-consent'), granted: z.boolean(), agree: z.boolean().default(false) }),
@@ -57,6 +64,13 @@ export async function act(site: Institutions, me: Session, body: Action): Promis
     case 'mark': await site.addMark(me, body); break;
     case 'post': await site.addPost(me, body.kind, body.text); break;
     case 'remove-post': await site.removePost(me, body.id); break;
+    case 'like': await site.likePost(me, body.id); break;
+    case 'comment': await site.addComment(me, body.id, body.text); break;
+    case 'remove-comment': await site.removeComment(me, body.id, body.comment); break;
+    case 'follow': await site.follow(me, body.to, body.on); break;
+    case 'homework': await site.addHomework(me, body); break;
+    case 'submit-homework': await site.submitHomework(me, body.id, body.text); break;
+    case 'remove-homework': await site.removeHomework(me, body.id); break;
     case 'monitor':
       if (body.enabled && !body.agree) throw new SchoolError('Read the notice and tick that you agree first.');
       await site.setMonitor(me, body.enabled); break;

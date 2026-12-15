@@ -1,4 +1,4 @@
-/** Accounts, posts, projects and certificates of Nebula Campus, kept in the server's database (or in files while developing). */
+/** Accounts, posts, projects and certificates of Nebula Network, kept in the server's database (or in files while developing). */
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import {
   type Certificate, type ClubView, type Earned, type Exam, type ExamResult, type FeedItem, type Friend, type Message, type NoteKind, type PostKind, type Project,
 } from '../club';
 import type { AdminOverview, AdminReport } from '../admin';
-import { ORG, type GuardianView, type Interest, type InterestKind, type OrgDetails, type OrgKind, type Role, type ScoutAccount, type ScoutView, type Talent } from '../talent';
+import { ORG, type GuardianView, type Interest, type InterestKind, type OrgDetails, type OrgKind, type Role, type SchoolLink, type TalentPost, type ScoutAccount, type ScoutView, type Talent } from '../talent';
 import { courseById, type CourseId } from '../courses';
 import { findTopic } from '../curriculum';
 import { redactPersonal, screenQuestion } from '../teaching/safety';
@@ -26,6 +26,8 @@ export interface Member {
   listed?: boolean; interests?: Interest[];
   /** A parent switched this on: verified sponsors may see the same things and offer support. */
   sponsorable?: boolean;
+  /** Recruiters and investors may also read their posts, and their own posts at a school. */
+  showPosts?: boolean; school?: SchoolLink;
 }
 export interface Scout extends Partial<OrgDetails> { id: string; email: string; company: string; person: string; salt: string; hash: string; at: string; approved: boolean; kind?: OrgKind; roles?: Role[] }
 interface StoredMessage { id: string; by: string; text: string; at: string }
@@ -87,7 +89,7 @@ export class ClubError extends Error {
 const keyOf = (username: string) => username.toLowerCase();
 const hashOf = (password: string, salt: string) => scryptSync(password.normalize('NFC'), salt, 32).toString('base64url');
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const LOGGED_OUT = 'Log in to Nebula Campus.';
+const LOGGED_OUT = 'Log in to Nebula Network.';
 
 const UNKIND = /\b(f+u+c+k\w*|sh[i1]t\w*|bitch\w*|bastard|asshole|slut|whore|idiot|stupid|moron|loser|ugly|hate you)\b/i;
 const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(com|in|net|org|io|me|app)\b/i;
@@ -340,7 +342,7 @@ export class Club {
     const key = this.friendKey(member, username);
     if (key === keyOf(member.username)) throw new ClubError('That is you.');
     const them = await this.read(key);
-    if (!them) throw new ClubError('They have left Campus.', 404);
+    if (!them) throw new ClubError('They have left the Nebula Network.', 404);
     if (!member.canChat || !them.canChat) throw new ClubError(member.canChat ? 'Chat is switched off for them.' : 'Chat is switched off for your profile.', 403);
     return { key, them };
   }
@@ -438,7 +440,7 @@ export class Club {
     const requests = (await people(me.incoming)).map((m) => ({ username: m.username, avatar: m.avatar }));
     const earned = earnedBy(me);
     return {
-      me: { username: me.username, avatar: me.avatar, skills: me.skills, score: nebulaScore(earned), earned, certificates: me.certificates, canChat: me.canChat, listed: Boolean(me.listed) },
+      me: { username: me.username, avatar: me.avatar, skills: me.skills, score: nebulaScore(earned), earned, certificates: me.certificates, canChat: me.canChat, listed: Boolean(me.listed), sharing: { listed: Boolean(me.listed), sponsorable: Boolean(me.sponsorable), posts: Boolean(me.showPosts), school: me.school?.institution ?? null } },
       friends, requests, sent: me.outgoing, blocked: me.blocked, feed,
       notes: me.notes.map(({ read, ...n }) => ({ ...n, unread: !read && n.at > me.seenAt })),
     };
@@ -467,7 +469,7 @@ export class Club {
   /** The parent proves whose profile it is with the student's own password. */
   private async owner(username: string, password: string) {
     const member = /^[A-Za-z][A-Za-z0-9_]{2,19}$/.test(username) ? await this.read(keyOf(username)) : null;
-    if (!member || !same(hashOf(password, member.salt), member.hash)) throw new ClubError('That username and password do not match a Campus profile.', 401);
+    if (!member || !same(hashOf(password, member.salt), member.hash)) throw new ClubError('That username and password do not match a Nebula Network profile.', 401);
     return member;
   }
 
@@ -482,8 +484,19 @@ export class Club {
     await this.mine(member, (m) => {
       if (who === 'sponsor') m.sponsorable = listed; else m.listed = listed;
       if (!listed) m.interests = (m.interests ?? []).filter((i) => (i.from ?? 'recruiter') !== who);
+      // Hidden from everyone again: what was chosen for them is forgotten too.
+      if (!m.listed && !m.sponsorable) { delete m.showPosts; delete m.school; }
     });
     return this.guardian(username, password);
+  }
+
+  /** The student’s own choice, agreed by a parent, of what listed adults may also read. */
+  async share(member: Member, choice: { posts?: boolean; school?: SchoolLink | null }) {
+    await this.mine(member, (m) => {
+      if (choice.posts !== undefined) m.showPosts = choice.posts;
+      if (choice.school === null) delete m.school;
+      else if (choice.school) m.school = choice.school;
+    });
   }
 
   private readScout(key: string) { return this.store.transact(key, (slot) => slot.scout ?? null, false); }
@@ -539,22 +552,29 @@ export class Club {
     if (!scout.approved) throw new ClubError('Your account is waiting for approval.', 403);
   }
 
-  /** Only what shows a student's work. Never posts, friends, chats, class or anything about who they are. */
-  async talent(scout: Scout): Promise<ScoutView> {
+  /**
+   * Only what shows a student's work, and posts they chose to show. Never friends, chats, class, school name
+   * or anything about who they are.
+   */
+  async talent(scout: Scout, schoolPosts?: (link: SchoolLink) => Promise<TalentPost[]>): Promise<ScoutView> {
     const kind = scout.kind ?? 'recruiter';
     const me = { company: scout.company, person: scout.person, email: scout.email, approved: scout.approved, kind, roles: scout.roles ?? [] };
     if (!scout.approved) return { me, students: [] };
     const keys = (await this.store.keys()).filter((k) => !k.includes('-'));
     const members = await Promise.all(keys.map((k) => this.read(k)));
     const shownTo = (m: Member) => (kind === 'sponsor' ? Boolean(m.sponsorable) : Boolean(m.listed));
-    const students: Talent[] = members.filter((m): m is Member => m !== null && shownTo(m) && !m.suspended).map((m) => {
+    const students: Talent[] = await Promise.all(members.filter((m): m is Member => m !== null && shownTo(m) && !m.suspended).map(async (m) => {
       const score = nebulaScore(earnedBy(m));
       return {
         username: m.username, avatar: m.avatar, score, level: levelOf(score).name, skills: m.skills, streak: m.streak, lessons: m.lessons, certificates: m.certificates,
         projects: m.posts.filter((p) => p.kind === 'project' && p.project && shown(p)).map((p) => p.project!),
         interested: (m.interests ?? []).some((i) => i.email === scout.email && (i.from ?? 'recruiter') === kind),
+        // Present only when switched on.
+        ...(m.showPosts ? { posts: m.posts.filter((p) => p.kind !== 'project' && shown(p)).map((p) => ({ text: p.text, at: p.at })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20) } : {}),
+        ...(m.school && schoolPosts ? { schoolPosts: await schoolPosts(m.school) } : {}),
       };
-    }).sort((a, b) => b.score - a.score).slice(0, 200);
+    }));
+    students.sort((a, b) => b.score - a.score).splice(200);
     return { me, students };
   }
 

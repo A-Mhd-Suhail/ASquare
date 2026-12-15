@@ -35,11 +35,11 @@ const LINKS = [
   { href: '/curriculum', label: 'Lessons', icon: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 0 4 23.5Zm0 0A2.5 2.5 0 0 0 6.5 8H20' },
   { href: '/progress', label: 'Progress', icon: 'M4 20h16M7 16v-5m5 5V7m5 9v-8' },
 ];
-/** Games, courses beyond school, and the student Campus. */
+/** Games, courses beyond school, and the Globe: the Nebula Network. */
 const MORE_LINKS = [
   { href: '/play', label: 'Play', icon: 'M8 5.5v13l11-6.5Z' },
   { href: '/courses', label: 'Courses', icon: 'm9 8-4 4 4 4m6-8 4 4-4 4' },
-  { href: '/club', label: 'Campus', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9c0-3.3 2.7-6 6-6s6 2.700 6 6m1-9a3 3 0 1 0-1.500-5.600M17.500 14.300c2.100.700 3.500 2.900 3.500 5.700' },
+  { href: '/club', label: 'Globe', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9S14.6 18.4 12 21c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z' },
 ];
 /** For adults: kept in the account menu, so the bar stays calm. */
 const GROWNUP_LINKS = [
@@ -81,7 +81,7 @@ function AccountMenu() {
 
 /**
  * The student's bar shows only to a logged-in student on a student's page. Grown-up pages, sign-up and
- * pages with their own tabs (Campus) get a plain bar: where you are, and the way back.
+ * pages with their own tabs (the Nebula Network) get a plain bar: where you are, and the way back.
  */
 export function SiteHeader({ plain, title }: { plain?: boolean; title?: string }) {
   const path = usePathname();
@@ -160,7 +160,7 @@ export function LearnerPage({ children, bare = false }: { children: React.ReactN
   if (ready && (!profile || signedIn !== profile.id)) return <StudentLogin />;
   return (
     <>
-      <SiteHeader {...(path === '/club' ? { plain: true, title: 'Campus' } : {})} />
+      <SiteHeader {...(path === '/club' ? { plain: true, title: 'Nebula Network' } : {})} />
       <main id="main" className="page">
         {problem && <p role="alert" className="panel mb-6 border-danger">{problem}</p>}
         {!ready ? <p role="status" className="text-soft">Loading your lessons…</p> : children}

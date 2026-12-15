@@ -31,7 +31,7 @@ export function Door({ username: mine, suggested, done }: { username?: string; s
   return (
     <div className="campus campus-door">
       <div className="campus-intro">
-        <h1>Nebula Campus</h1>
+        <h1>Nebula Network</h1>
         <p className="campus-lead">Your student portfolio. Show what you build, what you learn and what you earn.</p>
         <ul className="campus-points">
           <li><strong>Connect.</strong> Share posts, like, comment and chat with friends.</li>
@@ -66,12 +66,12 @@ export function Door({ username: mine, suggested, done }: { username?: string; s
                 {AVATARS.map((a) => <button key={a} type="button" className="campus-pick" aria-pressed={avatar === a} aria-label={`Picture ${a}`} onClick={() => setAvatar(a)}>{a}</button>)}
               </div>
             </fieldset>
-            <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--campus)]" checked={parentOk} onChange={(e) => setParentOk(e.target.checked)} /><span>My parent or guardian says I may join Nebula Campus.</span></label>
+            <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--campus)]" checked={parentOk} onChange={(e) => setParentOk(e.target.checked)} /><span>My parent or guardian says I may join Nebula Network.</span></label>
             <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--campus)]" checked={chat} onChange={(e) => setChat(e.target.checked)} /><span>Allow chat with connected friends. A parent can untick this.</span></label>
           </>
         )}
         {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
-        <button type="submit" className="campus-btn w-full" disabled={busy}>{mine ? 'Open my Campus' : join ? 'Create my profile' : 'Log in'}</button>
+        <button type="submit" className="campus-btn w-full" disabled={busy}>{mine ? 'Open my Network' : join ? 'Create my profile' : 'Log in'}</button>
       </form>
     </div>
   );

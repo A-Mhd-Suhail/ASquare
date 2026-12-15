@@ -67,3 +67,51 @@ describe('Doubt Media, School Media and leagues', () => {
     expect((await runDemo('student', today, [], { ...post, text: 'Call me on 9876543210' })).problem).not.toBe('');
   });
 });
+
+describe('Homework, likes, comments and follow', () => {
+  type Step = Parameters<typeof runDemo>[2][number];
+  const project: Step = { as: 'student', body: { action: 'post', kind: 'project', text: 'My solar oven project.' } };
+  const points = async (steps: Step[]) => (await runDemo('student', today, steps)).view.standing!.points;
+  const idOf = async (steps: Step[]) => (await runDemo('student', today, steps)).view.posts.find((p) => p.text === 'My solar oven project.')!.id;
+
+  it('counts homework once, and only for the student’s own class', async () => {
+    const answer: Step = { as: 'student', body: { action: 'submit-homework', id: 'hw-1', text: 'x is five' } };
+    const base = await points([]);
+    expect(await points([answer])).toBe(base + 8);
+    expect(await points([answer, answer, answer])).toBe(base + 8);
+    expect((await runDemo('teacher', today, [], answer.body)).problem).toContain('Only a student');
+    expect((await runDemo('student', today, [], { action: 'homework', className: '8-A', subject: 'Maths', text: 'Do sums', due: today })).problem).not.toBe('');
+  });
+
+  it('shows a student only their own answer, and a teacher only their own homework', async () => {
+    const student = (await runDemo('student', today, [])).view;
+    expect(student.homework.flatMap((h) => h.submissions)).toEqual([]);
+    const teacher = (await runDemo('teacher', today, [])).view;
+    expect(teacher.homework.map((h) => h.id)).toEqual(['hw-1']);
+    expect(teacher.homework[0].submissions.map((x) => x.studentId)).toEqual(['S-0002']);
+  });
+
+  it('allows one like each, none for yourself, and pays a project for different people only', async () => {
+    const id = await idOf([project]);
+    const like: Step = { as: 'teacher', body: { action: 'like', id } };
+    const say: Step = { as: 'teacher', body: { action: 'comment', id, text: 'Good work' } };
+    const base = await points([project]);
+    expect(await points([project, like])).toBe(base + 1);
+    expect(await points([project, like, like])).toBe(base);
+    expect(await points([project, say, say, say])).toBe(base + 2);
+    expect((await runDemo('student', today, [project], { action: 'like', id })).problem).toContain('your own post');
+    expect((await runDemo('parent', today, [project], { action: 'like', id })).problem).toContain('Parents can read');
+    expect((await runDemo('student', today, [], { action: 'comment', id: 'post-4', text: 'call 9876543210' })).problem).not.toBe('');
+    const view = (await runDemo('teacher', today, [project, like])).view.posts.find((p) => p.id === id)!;
+    expect(view).toMatchObject({ likes: 1, liked: true });
+  });
+
+  it('follows people seen in the school, never yourself or a stranger', async () => {
+    const follow = (to: string, as: 'student' | 'parent' = 'student') => runDemo(as, today, [], { action: 'follow', to, on: true });
+    const done = await follow('S-0002');
+    expect(done.view.profiles.find((p) => p.id === 'S-0002')).toMatchObject({ followers: 1, followed: true });
+    expect((await follow('S-0001')).problem).toContain('yourself');
+    expect((await follow('S-0009')).problem).toContain('No such person');
+    expect((await follow('S-0002', 'parent')).problem).not.toBe('');
+  });
+});

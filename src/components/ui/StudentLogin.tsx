@@ -98,7 +98,7 @@ export function StudentLogin() {
       <main id="main" className="door-side">
         <div className="door-card">
           <h1>Log in to Nebula</h1>
-          <p className="door-sub">One username for your lessons, Campus and certificates.</p>
+          <p className="door-sub">One username for your lessons, the Nebula Network and certificates.</p>
           {loading && <p role="alert" className="notice" data-tone="bad">{loading}</p>}
           <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
             <label className="door-field"><span>Username</span>

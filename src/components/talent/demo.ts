@@ -9,7 +9,7 @@ export function demoScout(kind: OrgKind): ScoutView {
   return {
     me: { company: kind === 'sponsor' ? 'Demo Education Trust' : 'Demo Software Company', person: 'Demo Visitor', email: 'visitor@demo.example', approved: true, kind, roles: kind === 'recruiter' ? [{ id: 'demo-role', title: 'Python intern (demo)', skills: ['Python', 'Maths'], minScore: 300 }] : [] },
     students: [
-      student('demo_kavin', '🦊', 640, 'Builder', ['Python', 'Maths', 'Robotics'], 21, 48, { certificates: [certificate(1, 'Python basics', 9)], projects: [{ title: 'Marks calculator', about: 'Adds marks and shows the average.', language: 'Python', code: 'marks = [42, 45, 36]\nprint(sum(marks) / len(marks))' }] }),
+      student('demo_kavin', '🦊', 640, 'Builder', ['Python', 'Maths', 'Robotics'], 21, 48, { certificates: [certificate(1, 'Python basics', 9)], posts: [{ text: 'Finished my first Python project today.', at: '2026-12-10T10:00:00Z' }], schoolPosts: [{ text: 'I explained fractions to my class at the maths club.', at: '2026-12-08T10:00:00Z' }], projects: [{ title: 'Marks calculator', about: 'Adds marks and shows the average.', language: 'Python', code: 'marks = [42, 45, 36]\nprint(sum(marks) / len(marks))' }] }),
       student('demo_nila', '🐼', 512, 'Learner', ['Web design', 'English', 'Drawing'], 12, 33, { certificates: [certificate(2, 'Web pages', 8)] }),
       student('demo_arjun', '🐯', 280, 'Starter', ['Science', 'Tamil'], 5, 14),
     ],
