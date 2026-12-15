@@ -7,8 +7,21 @@
 .hm-head-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'logo start' 'nav lang'; grid-template-rows: 4.25rem 3.25rem; align-items: center; column-gap: 0.5rem; }
 .hm-head-row > * { position: relative; z-index: 1; }
 .hm-logo { grid-area: logo; justify-self: start; }
-.hm-start { grid-area: start; }
-.hm-lang { grid-area: lang; justify-self: end; min-width: 0; max-width: 100%; min-height: 2.75rem; padding-inline: 0.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius-btn); background: #fff; color: var(--ink); font-size: 0.875rem; font-weight: 600; }
+/* The one call in the header: deep board green with a gold arrow. */
+.hm-start { grid-area: start; display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.9rem; padding: 0 0.4rem 0 1.15rem; border-radius: 999px; white-space: nowrap; background: linear-gradient(180deg, #1d5a4c, var(--board-deep)); box-shadow: 0 6px 16px rgb(16 58 47 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.18); color: var(--chalk); font-family: var(--font-display); font-weight: 600; font-size: 0.95rem; letter-spacing: 0.01em; transition: box-shadow 160ms var(--ease), translate 160ms var(--ease); }
+.hm-start > span { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: linear-gradient(180deg, var(--chalk-yellow), var(--marigold)); color: var(--ink); }
+.hm-start:hover { translate: 0 -1px; box-shadow: 0 10px 22px rgb(16 58 47 / 0.34), inset 0 1px 0 rgb(255 255 255 / 0.18); }
+.hm-start:active { translate: 0 1px; }
+.hm-start:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
+/* Language menu: a soft pill with a globe, holding a real select. */
+.hm-lang { grid-area: lang; justify-self: end; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; position: relative; color: var(--pen); }
+.hm-lang > svg { position: absolute; pointer-events: none; left: 0.85rem; }
+.hm-lang > svg.hm-lang-chevron { left: auto; right: 0.85rem; }
+.hm-lang select { appearance: none; min-width: 0; max-width: 100%; min-height: 2.75rem; padding: 0 2.35rem 0 2.45rem; border: 1px solid var(--line); border-radius: 999px; background: linear-gradient(180deg, #fff, #f4f6f1); box-shadow: 0 1px 2px rgb(16 38 31 / 0.08), inset 0 1px 0 #fff; color: var(--ink); font-family: var(--font-display); font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease); }
+.hm-lang select:hover { border-color: var(--pen); box-shadow: 0 4px 14px rgb(16 38 31 / 0.1), inset 0 1px 0 #fff; }
+.hm-lang select:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
+/* On a phone the menu row is narrow: keep the globe and arrow, not the words. */
+@media (max-width: 639px) { .hm-lang select { width: 4.5rem; color: transparent; padding-right: 1.75rem; } .hm-lang option { color: var(--ink); } }
 .hm-nav-links { grid-area: nav; display: flex; gap: 0.1rem; }
 .hm-nav-links a { position: relative; display: inline-flex; align-items: center; min-height: 3.25rem; padding-inline: 0.45rem; font-family: var(--font-display); font-weight: 600; font-size: 0.9rem; letter-spacing: 0.01em; color: rgb(245 248 242 / 0.78); transition: color 140ms var(--ease); }
 .hm-nav-links a::after { content: ''; position: absolute; left: 0.45rem; right: 0.45rem; bottom: 0.45rem; height: 3px; border-radius: 3px; background: var(--marigold); scale: 0 1; transition: scale 180ms var(--ease); }
@@ -36,6 +49,9 @@
 a.hm-way:hover { border-color: var(--pen); transform: translateY(-2px); }
 .hm-way-top { display: flex; align-items: center; gap: 0.9rem; }
 .hm-way-top h2, .hm-way-top h3 { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; line-height: 1.1; }
+/* Header is 7.5rem tall; the rest of the window belongs to the first screen, spread evenly. */
+.hm-screen { display: flex; flex-direction: column; }
+@media (min-width: 900px) { .hm-screen { min-height: calc(100svh - 7.5rem); justify-content: space-evenly; padding-bottom: 0.5rem; } }
 .hm-first { padding-top: clamp(1.25rem, 3vw, 2.25rem); }
 .hm-portals { padding-block: clamp(1.5rem, 3vw, 2.5rem) 0.5rem; }
 /* One box, one link: the icon and the name. */
@@ -51,6 +67,12 @@ a.hm-way:hover { border-color: var(--pen); transform: translateY(-2px); }
 .hm-way:hover .hm-way-go svg { transform: translateX(3px); }
 
 .hm-subjects { padding-block: clamp(2rem, 4vw, 3rem); }
+/* On a laptop, short windows close the gaps first so the whole first screen still fits. */
+@media (min-width: 900px) {
+  .hm-screen .hm-first { padding-top: clamp(0.75rem, 2.5vh, 2.25rem); }
+  .hm-screen .hm-portals { padding-block: clamp(0.75rem, 2.5vh, 2.5rem) 0; }
+  .hm-screen .hm-subjects { padding-block: clamp(0.75rem, 2.5vh, 3rem); }
+}
 .hm-title { font-family: var(--font-display); font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
 /* One row that is swiped or scrolled sideways, however many subjects there are. */
 .hm-strip { position: relative; margin-top: 1.25rem; }
