@@ -1,7 +1,7 @@
 # Portals: what works and what is a prototype (16 December 2026)
 
 ## Home page
-**Choose your portal** comes first: four boxes (Institution, My Study Room, Recruiters, Sponsors), each a single link. Login, registering and demos are chosen inside. The lesson board and learning cards follow. **Parent portal** and **Admin** are at the very bottom.
+**Choose your portal** comes first: four boxes (Institution, My Study Room, Recruiters, Sponsors), each a single link. My Study Room opens the student’s page (`/dashboard`) directly; a new device is asked for a nickname and class first. For the others, login, registering and demos are chosen inside. **Parent portal** and **Admin** are at the very bottom.
 
 ## One-click demos (`/demo`)
 No password. Everything is made up.

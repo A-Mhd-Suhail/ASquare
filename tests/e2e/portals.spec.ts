@@ -347,13 +347,11 @@ for (const [width, height] of [[1440, 900], [1000, 575]] as const) {
   });
 }
 
-test('the My Study Room box opens its own choices', async ({ page }) => {
+test('the My Study Room box goes straight to the student’s page', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('region', { name: 'Choose your portal' }).getByRole('link', { name: 'My Study Room' }).click();
-  await expect(page.getByRole('main').getByRole('link')).toHaveCount(3);
-  expect(await axe(page)).toEqual([]);
-  await page.getByRole('link', { name: /Try a demo/ }).click();
-  await expect(page.getByTestId('demo-bar')).toContainText('Demo');
+  // A device with no learner yet is asked for a nickname and class first.
+  await expect(page).toHaveURL(/\/(dashboard|onboarding)/);
 });
 
 test('a finished class holds its notes, doubts and posts are shared inside the school, and leagues move', async ({ page }) => {
