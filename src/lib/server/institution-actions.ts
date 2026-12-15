@@ -1,7 +1,7 @@
 /** What a logged-in person can ask the institution to do. Used by the real route and by the demo. */
 import { z } from 'zod';
 import { SchoolError, type Institutions, type Session } from './institution';
-import { DOCUMENTS, KINDS, type InstitutionKind } from '../institution';
+import { DOCUMENTS, KINDS, POST_KINDS, type InstitutionKind, type PostKind } from '../institution';
 
 const short = z.string().max(120);
 const id = z.string().max(64);
@@ -27,6 +27,8 @@ export const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('attendance'), date, className: z.string().max(20), absent: z.array(id).max(500) }),
   z.object({ action: z.literal('doubt'), to: id, text: z.string().max(1000) }),
   z.object({ action: z.literal('answer'), id, text: words }),
+  z.object({ action: z.literal('post'), kind: z.enum(Object.keys(POST_KINDS) as [PostKind, ...PostKind[]]), text: z.string().max(1000) }),
+  z.object({ action: z.literal('remove-post'), id }),
   z.object({ action: z.literal('mark'), studentId: id, subject: short, title: short, score: z.number(), outOf: z.number(), remark: z.string().max(400), date }),
   z.object({ action: z.literal('monitor'), enabled: z.boolean(), agree: z.boolean().default(false) }),
   z.object({ action: z.literal('parent-consent'), granted: z.boolean(), agree: z.boolean().default(false) }),
@@ -53,6 +55,8 @@ export async function act(site: Institutions, me: Session, body: Action): Promis
     case 'doubt': await site.askDoubt(me, body.to, body.text); break;
     case 'answer': await site.answerDoubt(me, body.id, body.text); break;
     case 'mark': await site.addMark(me, body); break;
+    case 'post': await site.addPost(me, body.kind, body.text); break;
+    case 'remove-post': await site.removePost(me, body.id); break;
     case 'monitor':
       if (body.enabled && !body.agree) throw new SchoolError('Read the notice and tick that you agree first.');
       await site.setMonitor(me, body.enabled); break;

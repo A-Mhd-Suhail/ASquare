@@ -3,7 +3,7 @@
  * and is never read from or written to the site's storage, so a demo cannot reach a real institution. What a
  * visitor changes is kept in their own browser and replayed here.
  */
-import { addDays, weekday, type DemoRole } from '../institution';
+import { addDays, classesOn, weekday, type DemoRole } from '../institution';
 import { act, type Action } from './institution-actions';
 import { Institutions, SchoolError, type DocStore, type Institution, type Session } from './institution';
 
@@ -56,7 +56,9 @@ export function demoSchool(today: string): Institution {
     attendance: past.flatMap((date, i) => ['8-A', '9-B'].map((className) => ({ date, className, absent: className === '8-A' ? (i % 5 === 2 ? ['S-0001'] : i % 3 === 0 ? ['S-0004'] : []) : i % 4 === 0 ? ['S-0008'] : [], by: 'Demo Teacher Arun', at }))),
     doubts: [
       { id: 'doubt-1', className: '8-A', fromId: 'S-0001', fromName: 'Demo Kavin', toId: 'T-001', toName: 'Demo Teacher Arun', text: 'Why do we change the sign when a number moves across?', at },
-      { id: 'doubt-2', className: '8-A', fromId: 'S-0001', fromName: 'Demo Kavin', toId: 'T-002', toName: 'Demo Teacher Priya', text: 'Is a virus a cell?', answer: 'No. A virus is not made of cells; it can only grow inside one.', at, answeredAt: at },
+      { id: 'doubt-2', className: '8-A', fromId: 'S-0001', fromName: 'Demo Kavin', toId: 'T-002', toName: 'Demo Teacher Priya', text: 'Is a virus a cell?', answer: 'No. A virus is not made of cells; it can only grow inside one.', answeredById: 'T-002', answeredByName: 'Demo Teacher Priya', at, answeredAt: at },
+      { id: 'doubt-4', className: '8-A', fromId: 'S-0002', fromName: 'Demo Nila', toId: 'all', toName: 'Everyone', text: 'How is a square different from a rhombus?', at },
+      { id: 'doubt-5', className: '8-A', fromId: 'S-0003', fromName: 'Demo Arjun', toId: 'all', toName: 'Everyone', text: 'Why does the moon change its shape?', answer: 'We see a different part of its sunlit half as it goes round the Earth.', answeredById: 'T-002', answeredByName: 'Demo Teacher Priya', at, answeredAt: at },
       { id: 'doubt-3', className: '8-A', fromId: 'T-001', fromName: 'Demo Teacher Arun', toId: 'S-0001', toName: 'Demo Kavin', text: 'Can you explain how you got x = 4?', at },
     ],
     marks: [['Mathematics', 'Unit test 1', 42, 50, 'Good steps.'], ['Mathematics', 'Unit test 2', 45, 50, ''], ['Science', 'Unit test 1', 36, 50, 'Draw the diagrams too.'], ['English', 'Unit test 1', 40, 50, '']]
@@ -66,16 +68,37 @@ export function demoSchool(today: string): Institution {
       report(2, past[1], 'T-001', 'Demo Teacher Arun', 'Mathematics', 'Rational numbers', 43, 39, 100, []),
       report(3, past[0], 'T-002', 'Demo Teacher Priya', 'Science', 'Cell structure and functions', 25, 20, 67, ['Class ran 25 of 45 planned minutes.']),
     ],
+    posts: [
+      { id: 'post-1', kind: 'event', text: 'Science exhibition on Friday in the school hall. Parents are welcome.', byId: 'HM-01', byName: 'Demo HM Lakshmi', role: 'hm', at },
+      { id: 'post-2', kind: 'activity', text: 'Class 8-A planted twelve saplings behind the library today.', byId: 'T-002', byName: 'Demo Teacher Priya', role: 'teacher', at },
+      { id: 'post-3', kind: 'learnt', text: 'I learnt to check an equation by putting the answer back in.', byId: 'S-0001', byName: 'Demo Kavin', role: 'student', at },
+    ],
     monitor: { enabled: true, by: 'Demo HM Lakshmi', at, noticeVersion: '2026-12-16' },
     counters: { hm: 1, teacher: 2, student: STUDENTS.length },
   };
+}
+
+/** Every finished demo class gets sample notes, the way the classroom camera would make them. */
+function withSampleNotes(school: Institution, today: string): Institution {
+  for (let back = 1; back <= 14; back++) {
+    const date = addDays(today, -back);
+    if (weekday(date) === 0) continue;
+    for (const c of classesOn(date, school)) {
+      if (school.notes.some((n) => n.date === date && n.className === c.className && n.subject === c.subject)) continue;
+      school.notes.push({
+        id: `auto-${date}-${c.periodId}`, date, className: c.className, subject: c.subject, teacherId: c.teacherId, teacherName: c.teacherName, source: 'camera-ai', at: `${date}T12:00:00.000Z`,
+        title: `${c.topic} (class notes)`, text: `Topic: ${c.topic}\n• What the topic means, with one example from the board.\n• The steps the teacher worked through.\n• One question to try at home.\nRemember: read the example again before the next class.`,
+      });
+    }
+  }
+  return school;
 }
 
 export interface DemoStep { as: DemoRole; body: Action }
 
 /** Replays the visitor's earlier changes on a fresh demo school, then the new one, and shows it to `as`. */
 export async function runDemo(as: DemoRole, today: string, steps: DemoStep[], next?: Action) {
-  let doc: Institution | null = demoSchool(today);
+  let doc: Institution | null = withSampleNotes(demoSchool(today), today);
   const store: DocStore<Institution> = {
     transact: async (_key, work) => work(doc, (n) => { doc = n; }),
     keys: async () => [DEMO_CODE],

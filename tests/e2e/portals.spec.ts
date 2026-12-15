@@ -21,11 +21,13 @@ for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['deskto
     await expect(portals.getByRole('heading', { level: 3 })).toHaveText(['Institution', 'My Study Room', 'Recruiters', 'Sponsors']);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Home', 'About', 'Privacy']);
     const language = page.getByRole('banner').getByRole('combobox', { name: 'Select language' });
-    await expect(language.locator('option')).toHaveText(['Select language', 'English', 'தமிழ்', 'తెలుగు', 'हिन्दी (Soon)']);
+    await expect(language.locator('option')).toHaveText(['Select language', 'English', 'தமிழ் (Soon)', 'తెలుగు (Soon)', 'हिन्दी (Soon)']);
     // Nothing in the top bars is cut off, also on the narrowest phone.
     for (const item of await page.getByRole('banner').locator('a, select').all()) await expect(item).toBeInViewport({ ratio: 1 });
-    // The portals come before the lesson board.
-    expect((await portals.boundingBox())!.y).toBeLessThan((await page.getByRole('heading', { level: 1 }).boundingBox())!.y);
+    // Learning cards, then portals, then subjects, then the lesson board.
+    const order = [page.getByRole('region', { name: 'Ways to learn' }), portals, page.getByRole('region', { name: 'Browse by Subject' }), page.getByRole('heading', { level: 1 })];
+    const tops = await Promise.all(order.map(async (part) => (await part.boundingBox())!.y));
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
     const ledge = page.getByRole('contentinfo').getByRole('navigation', { name: 'Parents and admin' });
     await expect(ledge.getByRole('link')).toHaveCount(2);
     if (size === 'desktop') {
@@ -180,8 +182,8 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   if (day !== 0) await expect(learner.getByTestId('note').filter({ hasText: 'Copied from the class board' })).toContainText('1/2 = 2/4');
   await learner.getByRole('tab', { name: 'Attendance' }).click();
   await expect(learner.getByTestId('attendance-percent')).toHaveText('0%');
-  await learner.getByRole('tab', { name: 'Doubts' }).click();
-  await learner.getByLabel('Teacher').selectOption({ index: 1 });
+  await learner.getByRole('tab', { name: 'Doubt Media' }).click();
+  await learner.getByLabel('Who should see it').selectOption({ index: 1 });
   await learner.getByLabel('Your doubt').fill('Why is 2/4 the same as 1/2?');
   await learner.getByRole('button', { name: 'Send' }).click();
   await expect(learner.getByTestId('doubt')).toContainText('Waiting for an answer');
@@ -194,7 +196,7 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await expect(learner.getByRole('link', { name: /Campus/ })).toHaveCount(0);
 
   // The teacher answers; the Head Master sees the report under the teacher's name.
-  await teach.getByRole('tab', { name: 'Doubts' }).click();
+  await teach.getByRole('tab', { name: 'Doubt Media' }).click();
   await teach.getByLabel('Answer to Kavi').fill('Both are half of the whole.');
   await teach.getByRole('button', { name: 'Answer' }).click();
   await expect(teach.getByTestId('doubt')).toContainText('Both are half');
@@ -352,4 +354,50 @@ test('the My Study Room box opens its own choices', async ({ page }) => {
   expect(await axe(page)).toEqual([]);
   await page.getByRole('link', { name: /Try a demo/ }).click();
   await expect(page.getByTestId('demo-bar')).toContainText('Demo');
+});
+
+test('a finished class holds its notes, doubts and posts are shared inside the school, and leagues move', async ({ page }) => {
+  test.setTimeout(120_000);
+  const tab = (name: string) => page.getByRole('tab', { name });
+  const roles = page.getByRole('navigation', { name: 'Demo roles' });
+  await page.goto('/institution?demo=student');
+
+  // Calendar: an earlier school day, then the class, then its notes.
+  await tab('Calendar and topics').click();
+  const back = new Date();
+  do { back.setDate(back.getDate() - 1); } while (back.getDay() === 0);
+  if (back.getMonth() !== new Date().getMonth()) await page.getByRole('button', { name: 'Previous month' }).click();
+  await page.getByRole('button', { name: new RegExp(`^\\w+day, ${back.getDate()} `) }).click();
+  const done = page.getByTestId('day-class').first();
+  await done.locator('summary').first().click();
+  await expect(done.getByTestId('note')).toBeVisible();
+  await page.screenshot({ path: 'test-results/sweep/demo-class-notes.png', fullPage: true });
+
+  // The student posts a doubt for everyone and something learnt.
+  await tab('Doubt Media').click();
+  await page.getByLabel('Your doubt').fill('What is the difference between area and volume?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByTestId('doubt').filter({ hasText: 'area and volume' })).toContainText('Waiting for an answer');
+  await tab('School Media').click();
+  await page.getByLabel('Your post').fill('I learnt how to draw a bar chart today.');
+  await page.getByRole('button', { name: 'Post', exact: true }).click();
+  await expect(page.getByTestId('post').filter({ hasText: 'bar chart' })).toContainText('Demo Kavin');
+  await page.screenshot({ path: 'test-results/sweep/demo-school-media.png', fullPage: true });
+  await tab('My profile').click();
+  await expect(page.getByTestId('league')).toHaveText(/Bronze|Silver|Gold/);
+  expect(await axe(page)).toEqual([]);
+
+  // The teacher solves it and earns points.
+  await roles.getByRole('link', { name: 'Teacher' }).click();
+  await tab('My profile').click();
+  const before = Number((await page.getByTestId('points').textContent())!.split(' ')[0]);
+  await tab('Doubt Media').click();
+  const doubt = page.getByTestId('doubt').filter({ hasText: 'area and volume' });
+  await doubt.getByRole('textbox').fill('Area covers a flat shape; volume fills a solid.');
+  await doubt.getByRole('button', { name: 'Answer' }).click();
+  await expect(doubt).toContainText('Demo Teacher Arun: Area covers');
+  await tab('My profile').click();
+  await expect(page.getByTestId('points')).toHaveText(`${before + 10} points`);
+  await page.screenshot({ path: 'test-results/sweep/demo-profile.png', fullPage: true });
+  expect(await axe(page)).toEqual([]);
 });

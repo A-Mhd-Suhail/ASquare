@@ -1,7 +1,7 @@
 # Portals: what works and what is a prototype (16 December 2026)
 
 ## Home page
-A light page: the lesson board at the top, four learning cards, then **Choose your portal** with four small cards (Institution, My Study Room, Recruiters, Sponsors). **Parent portal** and **Admin** are at the very bottom.
+**Choose your portal** comes first: four boxes (Institution, My Study Room, Recruiters, Sponsors), each a single link. Login, registering and demos are chosen inside. The lesson board and learning cards follow. **Parent portal** and **Admin** are at the very bottom.
 
 ## One-click demos (`/demo`)
 No password. Everything is made up.
@@ -25,7 +25,10 @@ The institution login page (`/institution`) shows one card per role; registering
 | Calendar: tap a date to see classes, topics and notes | Works for HM, teachers, students and parents. |
 | Notes by date and class | Works. |
 | Attendance (teacher marks, student and parent see %) | Works. |
-| Doubts: student to teacher, and teacher to student | Works. |
+| Doubt Media: a student posts to the class or asks one teacher; teachers solve and can ask students | Works. Text only. |
+| School Media: learnt, activity and event posts inside one institution | Works. Text only, no photos. Writer, teacher or HM can remove. |
+| Profiles with Bronze, Silver (50) and Gold (150) leagues | Works. Points come from doubts, posts, notes and days present, never marks. |
+| Calendar: open a class to see its notes | Works. Notes are AI-made only where the local AI runs; on the live site they are the teacher's words. |
 | G-Book: marks, subject averages, attendance | Works. |
 | Student assistant from their own records | Works. Uses the local Qwen model when it is running, otherwise rule-based answers. |
 | Parent login (child's student ID and password) | Works. Read-only, plus the camera permission. |

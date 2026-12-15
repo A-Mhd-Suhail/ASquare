@@ -55,7 +55,36 @@ export default function Home() {
       </header>
 
       <main id="main">
+        <section aria-label="Ways to learn" className="lp-wrap hm-first">
+          <div className="hm-ways-grid">
+            {WAYS.map((w) => (
+              <Link key={w.title} href={w.href} className="hm-way">
+                <span className="hm-way-top">
+                  <span className="hm-icon" style={{ background: subjectWash(w.tone), color: subjectTint(w.tone) }}><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={w.icon} /></svg></span>
+                  <h2>{w.title}</h2>
+                </span>
+                <span className="hm-way-go">{w.go}<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
         <Portals />
+
+        <section aria-labelledby="subjects" className="lp-wrap hm-subjects">
+          <h2 id="subjects" className="hm-title">Browse by Subject</h2>
+          <SubjectStrip>
+            {SUBJECT_IDS.map((id) => (
+              <li key={id}>
+                <Link href={`/curriculum?subject=${id}`} className="hm-tile">
+                  <span className="hm-icon" style={{ background: subjectWash(id), color: subjectTint(id) }}><SubjectIcon id={id} className="h-8 w-8" /></span>
+                  {SUBJECT_TITLES[id]}
+                </Link>
+              </li>
+            ))}
+          </SubjectStrip>
+          <div className="hm-more"><Link href="/curriculum" className="btn btn-primary btn-big">See all lessons</Link></div>
+        </section>
 
         <section aria-labelledby="hero" className="lp-wrap hm-hero">
           <div>
@@ -76,35 +105,6 @@ export default function Home() {
           <div className="hm-board lp-rise lp-rise-2">
             <LiveDemo />
           </div>
-        </section>
-
-        <section aria-label="Ways to learn" className="lp-wrap">
-          <div className="hm-ways-grid">
-            {WAYS.map((w) => (
-              <Link key={w.title} href={w.href} className="hm-way">
-                <span className="hm-way-top">
-                  <span className="hm-icon" style={{ background: subjectWash(w.tone), color: subjectTint(w.tone) }}><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={w.icon} /></svg></span>
-                  <h2>{w.title}</h2>
-                </span>
-                <span className="hm-way-go">{w.go}<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        <section aria-labelledby="subjects" className="lp-wrap hm-subjects">
-          <h2 id="subjects" className="hm-title">Browse by Subject</h2>
-          <SubjectStrip>
-            {SUBJECT_IDS.map((id) => (
-              <li key={id}>
-                <Link href={`/curriculum?subject=${id}`} className="hm-tile">
-                  <span className="hm-icon" style={{ background: subjectWash(id), color: subjectTint(id) }}><SubjectIcon id={id} className="h-8 w-8" /></span>
-                  {SUBJECT_TITLES[id]}
-                </Link>
-              </li>
-            ))}
-          </SubjectStrip>
-          <div className="hm-more"><Link href="/curriculum" className="btn btn-primary btn-big">See all lessons</Link></div>
         </section>
 
         {/* How an interruption works: one board, four moments. */}
