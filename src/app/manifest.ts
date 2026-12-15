@@ -4,7 +4,7 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'Nebula: AI Visual Teacher',
+    name: 'Nebula Super Intelligence',
     short_name: 'Nebula',
     description: 'An AI teacher on a living chalkboard, for Pre-KG to Class 12.',
     start_url: '/',

@@ -21,7 +21,7 @@ for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['deskto
     expect(await page.evaluate(fits)).toBe(true);
     await page.locator('.hm-subjects').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `test-results/sweep/${size}-home-subjects.png` });
-    await page.getByRole('link', { name: 'Recruiters: Talent Hub' }).click();
+    await page.getByRole('link', { name: 'Recruiters' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Nebula Talent Hub' })).toBeVisible();
   });
 }
