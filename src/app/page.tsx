@@ -11,7 +11,6 @@ import { SUBJECT_IDS } from '@/lib/curriculum/types';
 import { SUBJECT_TITLES } from '@/lib/curriculum';
 import { subjectTint, subjectWash } from '@/lib/subject-tint';
 import './landing.css';
-import './portals.css';
 
 const MOMENTS = [
   { say: 'Nebula teaches', board: '4 + 3 = ?', note: 'She speaks and draws, one small step at a time.' },
@@ -41,32 +40,43 @@ const Tick = () => (
 export default function Home() {
   return (
     <div className="lp">
-      <header>
-      <div className="hm-id">
-        <div className="lp-wrap hm-id-row">
+      <header className="hm-head">
+        <div className="lp-wrap hm-head-row">
           <Logo />
-          <p className="hm-id-note"><strong>An AI teacher on a living chalkboard</strong>Pre-KG to Class 12</p>
-          <p className="hm-langs"><span lang="en">English</span><span aria-hidden="true">·</span><span lang="ta">தமிழ்</span><span aria-hidden="true">·</span><span lang="te">తెలుగు</span></p>
-        </div>
-      </div>
-      <div className="hm-nav">
-        <div className="lp-wrap hm-nav-row">
           <nav aria-label="Main" className="hm-nav-links">
             <Link href="/" aria-current="page">Home</Link>
             <Link href="/about">About</Link>
-            <Link href="/privacy" className="hm-opt">Privacy</Link>
-            <Link href="/parent" className="hm-opt">Parent area</Link>
+            <Link href="/privacy">Privacy</Link>
           </nav>
-          <Link href="/dashboard" className="btn btn-primary !min-h-11 whitespace-nowrap">Start learning</Link>
+          <p className="hm-langs"><span lang="en">English</span><span lang="ta">தமிழ்</span><span lang="te">తెలుగు</span></p>
+          <Link href="/dashboard" className="btn btn-primary hm-start !min-h-11 whitespace-nowrap">Start learning</Link>
         </div>
-      </div>
       </header>
 
       <main id="main">
-        <Portals />
+        <section aria-labelledby="hero" className="lp-wrap hm-hero">
+          <div>
+            <h1 id="hero" className="hm-h1 lp-rise font-display">
+              A teacher who stops when you{' '}
+              <span className="relative inline-block whitespace-nowrap">
+                ask why.
+                <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true" height="12"><path className="lp-chalk-line hm-underline" d="M3 9c60-6 150-8 294-3" /></svg>
+              </span>
+            </h1>
+            <p className="lp-lead lp-rise lp-rise-2 mt-6 text-soft">Nebula teaches Pre-KG to Class 12 on a live chalkboard. Stop her in the middle of a sentence, ask your doubt, and the lesson picks up exactly where it paused.</p>
+            <div className="lp-rise lp-rise-3 mt-8 flex flex-wrap items-center gap-3">
+              <Link href="/dashboard" className="btn btn-primary btn-big">Learn</Link>
+              <Link href="/test" className="btn btn-quiet btn-big">Take a test</Link>
+              <Link href="/curriculum" className="inline-flex min-h-14 items-center px-2 font-display text-lg font-semibold underline decoration-2 underline-offset-[6px]">See the lessons</Link>
+            </div>
+          </div>
+          <div className="hm-board lp-rise lp-rise-2">
+            <LiveDemo />
+          </div>
+        </section>
 
-        <section aria-label="Ways to learn" className="hm-ways">
-          <div className="lp-wrap hm-ways-grid">
+        <section aria-label="Ways to learn" className="lp-wrap">
+          <div className="hm-ways-grid">
             {WAYS.map((w) => (
               <Link key={w.title} href={w.href} className="hm-way">
                 <span className="hm-way-top">
@@ -79,8 +89,10 @@ export default function Home() {
           </div>
         </section>
 
+        <Portals />
+
         <section aria-labelledby="subjects" className="lp-wrap hm-subjects">
-          <h2 id="subjects">Browse by Subject</h2>
+          <h2 id="subjects" className="hm-title">Browse by Subject</h2>
           <SubjectStrip>
             {SUBJECT_IDS.map((id) => (
               <li key={id}>
@@ -93,34 +105,6 @@ export default function Home() {
           </SubjectStrip>
           <div className="hm-more"><Link href="/curriculum" className="btn btn-primary btn-big">See all lessons</Link></div>
         </section>
-
-        {/* The first screen is the board itself: the promise in chalk, and the real lesson beside it. */}
-        <div className="lp-hero on-board">
-          <section aria-labelledby="hero" className="lp-wrap grid items-center gap-12 pt-12 pb-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14 lg:pt-20 lg:pb-20">
-            <div>
-              <h1 id="hero" className="lp-h1 lp-rise font-display">
-                A teacher who stops when you{' '}
-                <span className="relative inline-block whitespace-nowrap">
-                  ask why.
-                  <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true" height="12"><path className="lp-chalk-line" d="M3 9c60-6 150-8 294-3" /></svg>
-                </span>
-              </h1>
-              <p className="lp-lead lp-rise lp-rise-2 mt-7 text-chalk/85">Nebula teaches Pre-KG to Class 12 on a live chalkboard. Stop her in the middle of a sentence, ask your doubt, and the lesson picks up exactly where it paused.</p>
-              <div className="lp-rise lp-rise-3 mt-9 flex flex-wrap items-center gap-3">
-                <Link href="/dashboard" className="btn btn-sun btn-big">Learn</Link>
-                <Link href="/test" className="btn btn-quiet btn-big">Take a test</Link>
-                <Link href="/curriculum" className="inline-flex min-h-14 items-center px-2 font-display text-lg font-semibold underline decoration-2 underline-offset-[6px]">See the lessons</Link>
-              </div>
-              <p className="lp-rise lp-rise-3 mt-8 flex flex-wrap items-center gap-x-4 gap-y-1 text-chalk/75">
-                <span lang="en">English</span><span aria-hidden="true">·</span><span lang="ta">தமிழ்</span><span aria-hidden="true">·</span><span lang="te">తెలుగు</span>
-              </p>
-            </div>
-            <div className="lp-rise lp-rise-2">
-              <LiveDemo />
-            </div>
-          </section>
-          <div className="lp-ledge" aria-hidden="true" />
-        </div>
 
         {/* How an interruption works: one board, four moments. */}
         <section aria-labelledby="how" className="lp-wrap lp-section">
@@ -245,12 +229,14 @@ export default function Home() {
           <nav aria-label="Footer" className="flex flex-wrap gap-x-2">
             <Link href="/about" className="grownup-link">About this app</Link>
             <Link href="/privacy" className="grownup-link">Privacy</Link>
-            <Link href="/parent" className="grownup-link">Parent area</Link>
             <Link href="/curriculum" className="grownup-link">Lessons</Link>
-            <Link href="/admin" className="grownup-link">Admin access</Link>
           </nav>
         </div>
         <p className="mt-6 max-w-3xl">AI explanations can be wrong. A grown-up should stay involved, especially with young children.</p>
+        <nav aria-label="Parents and admin" className="hm-ledge">
+          <Link href="/parent" className="hm-small"><strong>Parent portal</strong><span>Your child’s progress, school reports and permissions</span></Link>
+          <Link href="/admin" className="hm-small"><strong>Admin</strong><span>For the people who run this site</span></Link>
+        </nav>
       </footer>
     </div>
   );

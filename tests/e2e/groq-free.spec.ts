@@ -34,7 +34,7 @@ test('a parent gives permission, and a child asks typed and spoken doubts one af
 
     // The clicks the owner is told to make.
     await page.goto('/');
-    await page.getByRole('link', { name: 'Parent area' }).first().click();
+    await page.getByRole('link', { name: /Parent portal/ }).click();
     await page.getByLabel('PIN', { exact: true }).fill('2468');
     await page.getByLabel('PIN again').fill('2468');
     await page.getByRole('button', { name: 'Create PIN' }).click();

@@ -130,7 +130,7 @@ test('two students use Nebula Campus: project, exam, connect, like, comment, cha
   const owner = await browser.newContext({ baseURL });
   const admin = await owner.newPage();
   await admin.goto('/');
-  await admin.getByRole('link', { name: 'Admin access' }).click();
+  await admin.getByRole('link', { name: /^Admin/ }).click();
   await admin.getByLabel('Admin password').fill('wrong');
   await admin.getByRole('button', { name: 'Log in' }).click();
   await expect(admin.getByRole('alert').filter({ hasText: 'not right' })).toBeVisible();

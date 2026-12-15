@@ -220,3 +220,26 @@ export function Today() {
     </div>
   );
 }
+
+/** A parent's one-screen answer to "how is my child doing?". */
+export function Progress() {
+  const { view } = useSchool();
+  const att = attendanceOf(view.me.id, view.me.className ?? '', view.attendance);
+  const subjects = gradeBook(view.marks);
+  const overall = subjects.length ? Math.round(subjects.reduce((sum, g) => sum + g.average, 0) / subjects.length) : null;
+  const remarks = view.marks.filter((m) => m.remark).slice(0, 4);
+  return (
+    <div className="space-y-4">
+      <div className="inst-stats">
+        <div className="inst-stat"><strong className="tnum">{att.days ? `${att.percent}%` : '-'}</strong><span>Attendance</span></div>
+        <div className="inst-stat"><strong className="tnum">{overall === null ? '-' : `${overall}%`}</strong><span>Average mark</span></div>
+        <div className="inst-stat"><strong className="tnum">{view.doubts.filter((d) => d.fromId === view.me.id).length}</strong><span>Doubts asked</span></div>
+      </div>
+      <section className="panel space-y-2" aria-labelledby="by-subject">
+        <h3 id="by-subject" className="text-lg font-bold">Marks by subject</h3>
+        {subjects.length ? <ul className="flex flex-wrap gap-2">{subjects.map((g) => <li key={g.subject} className="inst-badge">{g.subject}: {g.average}%</li>)}</ul> : <p className="text-soft">No marks yet.</p>}
+        {remarks.map((m) => <p key={m.id} className="text-sm"><strong>{m.subject}, {m.title}:</strong> {m.remark}</p>)}
+      </section>
+    </div>
+  );
+}

@@ -98,7 +98,7 @@ export default function ParentPage() {
     <>
       <SiteHeader plain title="Parent area" />
       <main id="main" className="page">
-        <p className="notice mb-5">Is your child in a school or college that uses Nebula? <a className="link" href="/institution?as=parent">Open the school parent login</a> to see their classes, notes, attendance, marks and the classroom camera permission.</p>
+        <p className="notice mb-5">Is your child in a school or college that uses Nebula? <a className="link" href="/institution?as=parent">Open the school parent login</a> to see their classes, notes, attendance, marks and the classroom camera permission, or <a className="link" href="/institution?demo=parent">try the demo</a>.</p>
         <Suspense fallback={null}><Door /></Suspense>
       </main>
     </>

@@ -43,6 +43,8 @@ export interface Application {
 export interface InstitutionView {
   institution: { code: string; name: string; kind: InstitutionKind; city: string; termStart: string };
   me: Person & { parent: boolean };
+  /** Only for the institution admin. */
+  application?: Application;
   monitor: Monitor;
   people: Person[];
   classes: string[];
@@ -169,3 +171,7 @@ export function gradeBook(marks: Mark[]) {
   for (const m of marks) by.set(m.subject, [...(by.get(m.subject) ?? []), m]);
   return [...by.entries()].map(([subject, list]) => ({ subject, tests: list.length, average: Math.round(list.reduce((s, m) => s + (m.score / m.outOf) * 100, 0) / list.length) })).sort((a, b) => a.subject.localeCompare(b.subject));
 }
+
+/** Who a visitor can look around as in the one-click demo. */
+export const DEMO_ROLES = { student: 'Student', teacher: 'Teacher', hm: 'Head Master', parent: 'Parent', admin: 'Institution admin' } as const;
+export type DemoRole = keyof typeof DEMO_ROLES;

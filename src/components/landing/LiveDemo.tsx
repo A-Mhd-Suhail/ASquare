@@ -45,7 +45,7 @@ export function LiveDemo() {
 
   return (
     <figure className="on-board flex flex-col gap-3" data-testid="demo">
-      <div className="flex h-[26rem] flex-col">
+      <div className="flex h-[26rem] flex-col lg:h-[21rem]">
         <Board tracks={state.tracks} activeId={director.active()?.id} animator={animator}
           empty={<div><p className="text-2xl">What is 4 + 3?</p><button type="button" className="btn btn-sun btn-big mt-4" onClick={start}>Watch Nebula explain</button></div>} />
       </div>

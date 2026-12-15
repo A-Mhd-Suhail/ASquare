@@ -12,14 +12,15 @@ const axe = async (page: Page) => (await new AxeBuilder({ page }).analyze()).vio
 const fresh = async (browser: Browser, baseURL?: string) => (await browser.newContext({ baseURL })).newPage();
 
 for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['desktop', { width: 1280, height: 800 }]] as const) {
-  test(`home: four portals, with Parent and Admin side by side below (${size})`, async ({ page }) => {
+  test(`home: four small portal cards, with Parent and Admin at the very bottom (${size})`, async ({ page }) => {
     await page.setViewportSize(viewport);
     // The hero fades in; colours are measured once it has settled.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     const portals = page.getByRole('region', { name: 'Choose your portal' });
-    await expect(portals.getByRole('heading', { level: 3 })).toHaveText(['Institution', 'Student', 'Recruiters and companies', 'Sponsors and investors']);
-    const ledge = portals.getByRole('navigation', { name: 'Parents and admin' });
+    await expect(portals.getByRole('heading', { level: 3 })).toHaveText(['Institution', 'My Study Room', 'Recruiters', 'Sponsors']);
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Home', 'About', 'Privacy']);
+    const ledge = page.getByRole('contentinfo').getByRole('navigation', { name: 'Parents and admin' });
     await expect(ledge.getByRole('link')).toHaveCount(2);
     if (size === 'desktop') {
       const [parent, admin] = await Promise.all([ledge.getByRole('link', { name: /Parent portal/ }).boundingBox(), ledge.getByRole('link', { name: /Admin/ }).boundingBox()]);
@@ -28,7 +29,7 @@ for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['deskto
     expect(await page.evaluate(fits)).toBe(true);
     expect(await axe(page)).toEqual([]);
     await portals.screenshot({ path: `test-results/sweep/${size}-home-portals.png` });
-    await portals.getByRole('link', { name: 'Open Sponsors' }).click();
+    await portals.getByRole('link', { name: 'Sponsors: Open' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Nebula Sponsors' })).toBeVisible();
   });
 }
@@ -40,7 +41,7 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
 
   // Register.
   await page.goto('/');
-  await page.getByRole('link', { name: 'Register an institution' }).click();
+  await page.getByRole('region', { name: 'Choose your portal' }).getByRole('link', { name: 'Register' }).click();
   await page.getByLabel('Institution name').fill(`Green Valley ${tag}`);
   await page.getByLabel('City or town').fill('Madurai');
   await page.getByLabel(/Board or university/).fill('CBSE');
@@ -58,10 +59,10 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await page.screenshot({ path: 'test-results/sweep/institution-registered.png', fullPage: true });
 
   const logIn = async (p: Page, id: string, password: string, parent = false) => {
-    await p.goto('/institution');
-    if (parent) await p.getByRole('button', { name: 'Parent', exact: true }).click();
+    const role = parent ? 'parent' : id === 'ADMIN' ? 'admin' : id.startsWith('HM') ? 'hm' : id.startsWith('T') ? 'teacher' : 'student';
+    await p.goto(`/institution?as=${role}`);
     await p.getByLabel('Institution ID').fill(code);
-    await p.getByLabel(parent ? 'Your child’s student ID' : 'Your ID').fill(id);
+    if (id !== 'ADMIN') await p.getByLabel(parent ? 'Your child’s student ID' : 'Your ID').fill(id);
     await p.getByLabel(parent ? 'Your child’s password' : 'Password', { exact: true }).fill(password);
     await p.getByRole('button', { name: parent ? 'Open my child’s school page' : 'Log in to my institution' }).click();
   };
@@ -84,7 +85,7 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   // The institution admin gives IDs.
   await page.getByRole('button', { name: 'Log in to my institution' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'R Kumar' })).toBeVisible();
-  await page.getByRole('tab', { name: 'People and IDs' }).click();
+  await page.getByRole('tab', { name: 'Teacher and student IDs' }).click();
   const issue = async (role: string, name: string, cls = '', subjects = '') => {
     await page.getByLabel('Role').selectOption({ label: role });
     await page.getByLabel('Full name').fill(name);
@@ -109,7 +110,7 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await logIn(head, hm.id, hm.password);
   await expect(head.getByTestId('stat-Teachers')).toContainText('1');
   await expect(head.getByTestId('stat-Students')).toContainText('2');
-  await head.getByRole('tab', { name: 'Timetable and syllabus' }).click();
+  await head.getByRole('tab', { name: 'Build timetable' }).click();
   const period = head.locator('form', { has: head.getByRole('heading', { name: 'Add a period' }) });
   await period.getByLabel('Day').selectOption(String(schoolDay));
   await period.getByLabel('Starts').fill('09:00');
@@ -125,7 +126,7 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await syllabus.getByLabel(/Topics, one on each line/).fill('Fractions\nDecimals\nRatios');
   await syllabus.getByRole('button', { name: 'Save syllabus' }).click();
   await expect(syllabus).toContainText('3 topics');
-  await head.getByRole('tab', { name: 'SI-Monitor' }).click();
+  await head.getByRole('tab', { name: 'Camera settings' }).click();
   await expect(head.getByTestId('monitor-notice')).toContainText('No video or photo is saved');
   await head.getByLabel(/We have read this/).check();
   await head.getByRole('button', { name: 'Switch on the classroom camera' }).click();
@@ -228,3 +229,98 @@ test('distraction-free lessons list opens a lesson on the board', async ({ page 
   await expect(page.getByTestId('watch-topic').first()).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
+
+test('every institution role opens in one click as a demo, without a password or a session', async ({ page, context }) => {
+  await page.goto('/institution');
+  // Each role is named on the login page, and registering is a separate link below.
+  await expect(page.getByRole('main').getByRole('heading', { level: 3 })).toHaveText(['Student', 'Teacher', 'Parent', 'Head Master', 'Institution admin']);
+  await expect(page.getByRole('link', { name: 'Register your institution' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/sweep/desktop-institution-roles.png', fullPage: true });
+  const bar = page.getByTestId('demo-bar');
+  const tab = (name: string) => page.getByRole('tab', { name });
+
+  await page.getByRole('link', { name: 'Teacher demo' }).click();
+  await expect(bar).toContainText('made-up school');
+  await expect(page.getByTestId('today-class').first()).toContainText('Mathematics');
+  await tab('Calendar and topics').click();
+  await expect(page.getByTestId('day-class').first()).toContainText(/topic \d+ of/);
+  await page.screenshot({ path: 'test-results/sweep/demo-teacher-calendar.png', fullPage: true });
+  // A change made as the teacher shows up for the student in the same demo.
+  await tab('Notes').click();
+  await page.getByLabel('Title').fill('Demo note from the teacher');
+  await page.getByLabel('Notes for students').fill('Practise two sums tonight.');
+  await page.getByRole('button', { name: 'Save notes' }).click();
+  await expect(page.getByTestId('note').filter({ hasText: 'Demo note from the teacher' })).toBeVisible();
+
+  const roles = page.getByRole('navigation', { name: 'Demo roles' });
+  await roles.getByRole('link', { name: 'Student' }).click();
+  await tab('Notes').click();
+  await expect(page.getByTestId('note').filter({ hasText: 'Demo note from the teacher' })).toBeVisible();
+  await tab('Attendance').click();
+  await expect(page.getByTestId('attendance-percent')).toContainText('%');
+
+  await roles.getByRole('link', { name: 'Head Master' }).click();
+  await expect(page.getByTestId('stat-Teachers')).toContainText('2');
+  await expect(page.getByTestId('stat-Students')).toContainText('9');
+  await page.screenshot({ path: 'test-results/sweep/demo-hm.png', fullPage: true });
+  await tab('Classroom reports').click();
+  await expect(page.getByRole('region', { name: 'Reports for Demo Teacher Arun' })).toContainText('average match');
+
+  await roles.getByRole('link', { name: 'Parent' }).click();
+  await expect(page.getByRole('main')).toContainText('Average mark');
+  await roles.getByRole('link', { name: 'Institution admin' }).click();
+  await tab('Documents').click();
+  await expect(page.getByRole('main')).toContainText('Verification: approved');
+
+  // The demo gave no way into any real institution.
+  expect(await context.cookies()).toEqual([]);
+  expect((await context.request.get('/api/institution')).status()).toBe(401);
+});
+
+for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['mac', { width: 1440, height: 800 }]] as const) {
+  test(`the other demos open in one click and fit the screen (${size})`, async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const asked: string[] = [];
+    page.on('request', (r) => { if (/\/api\/(scout|campus-admin)/.test(r.url())) asked.push(r.url()); });
+    const look = async (name: string) => {
+      await expect(page.getByTestId('demo-bar')).toContainText('Demo');
+      expect(await page.evaluate(fits)).toBe(true);
+      expect(await axe(page)).toEqual([]);
+      await page.screenshot({ path: `test-results/sweep/${size}-${name}.png`, fullPage: true });
+    };
+    const open = async (name: string) => { await page.goto('/demo'); await page.getByRole('link', { name: `Open the ${name} demo` }).click(); };
+
+    await page.goto('/demo');
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(9);
+    await page.screenshot({ path: `test-results/sweep/${size}-demos.png`, fullPage: true });
+    await open('My Study Room');
+    await look('demo-study');
+    await open('Recruiters');
+    await expect(page.getByTestId('talent')).toHaveCount(3);
+    await page.getByTestId('talent').first().getByText('Show interest').click();
+    await page.getByRole('button', { name: 'Send to the parent' }).click();
+    await expect(page.getByTestId('talent').first()).toContainText('Interest sent');
+    await look('demo-recruiter');
+    await open('Sponsors');
+    await expect(page.getByTestId('talent')).toHaveCount(3);
+    await look('demo-sponsor');
+    await open('Site admin');
+    await page.getByRole('button', { name: 'Approve Demo Matriculation School' }).click();
+    await look('demo-admin');
+    await open('Teacher');
+    await look('demo-teacher');
+
+    expect(asked).toEqual([]);
+    expect(await context.cookies()).toEqual([]);
+    // The login pages, for the eye.
+    for (const [name, path] of [['login-roles', '/institution'], ['login-teacher', '/institution?as=teacher'], ['login-company', '/talent'], ['login-sponsor', '/sponsor'], ['home', '/']]) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await page.waitForTimeout(400);
+      expect(await page.evaluate(fits)).toBe(true);
+      await page.screenshot({ path: `test-results/sweep/${size}-${name}.png`, fullPage: true });
+    }
+  });
+}

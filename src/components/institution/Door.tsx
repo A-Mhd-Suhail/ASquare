@@ -1,44 +1,71 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { DOCUMENTS, KINDS, type InstitutionKind } from '@/lib/institution';
+import { DEMO_ROLES, DOCUMENTS, KINDS, type DemoRole, type InstitutionKind } from '@/lib/institution';
 import { send } from './api';
 
-type Mode = 'login' | 'parent' | 'register';
+const ROLE_INFO: Record<DemoRole, { does: string; id: string }> = {
+  student: { does: 'Today’s classes, notes by date, attendance, doubts and marks.', id: 'S-0001' },
+  teacher: { does: 'Your calendar with each day’s topics, notes, attendance and doubts.', id: 'T-001' },
+  parent: { does: 'Your child’s progress, attendance, marks and camera permission.', id: 'S-0001' },
+  hm: { does: 'Teacher and student counts, the timetable and classroom reports.', id: 'HM-01' },
+  admin: { does: 'Give teacher and student IDs, and see your documents.', id: 'ADMIN' },
+};
+const GROUPS = [['Learning and teaching', ['student', 'teacher', 'parent']], ['Running the institution', ['hm', 'admin']]] as const;
 
-/** Log in with the IDs the institution gave, log in as a parent, or register a new institution. */
-export function Door({ start, done }: { start: Mode; done(): void }) {
-  const [mode, setMode] = useState<Mode>(start);
+/** Who are you? Each role has its own login and demo. Registering a new institution is kept apart, below. */
+export function Door({ start, done }: { start: DemoRole | 'register' | null; done(): void }) {
+  if (start === 'register') return <div className="mx-auto w-full max-w-xl space-y-4"><Back /><Register /></div>;
+  if (start) return <div className="mx-auto w-full max-w-xl space-y-4"><Back /><Login key={start} role={start} done={done} /></div>;
   return (
-    <div className="mx-auto w-full max-w-xl space-y-4">
-      <div className="seg w-full" role="group" aria-label="What do you want to do">
-        {([['login', 'Log in'], ['parent', 'Parent'], ['register', 'Register institution']] as const).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
-        ))}
-      </div>
-      {mode === 'register' ? <Register /> : <Login parent={mode === 'parent'} done={done} />}
+    <div className="space-y-8">
+      {GROUPS.map(([title, roles]) => (
+        <section key={title} aria-label={title} className="space-y-3">
+          <h2 className="text-xl font-bold">{title}</h2>
+          <ul className="inst-roles">
+            {roles.map((r) => (
+              <li key={r} data-testid={`role-${r}`}>
+                <h3>{DEMO_ROLES[r]}</h3>
+                <p>{ROLE_INFO[r].does}</p>
+                <div>
+                  <Link href={`/institution?as=${r}`} className="btn btn-primary" aria-label={`${DEMO_ROLES[r]} login`}>Log in</Link>
+                  <Link href={`/institution?demo=${r}`} className="btn btn-quiet" aria-label={`${DEMO_ROLES[r]} demo`}>Try demo</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p className="inst-new">Is your school, college or coaching centre new here? <Link href="/institution?register=1" className="link">Register your institution</Link></p>
     </div>
   );
 }
 
-function Login({ parent, done }: { parent: boolean; done(): void }) {
-  const [form, setForm] = useState({ institution: '', id: '', password: '' });
+const Back = () => <Link href="/institution" className="link">Choose a different role</Link>;
+
+function Login({ role, done }: { role: DemoRole; done(): void }) {
+  const parent = role === 'parent';
+  const admin = role === 'admin';
+  const [form, setForm] = useState({ institution: '', id: admin ? 'ADMIN' : '', password: '' });
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <form className="panel space-y-3" onSubmit={async (e) => {
+    <form className="panel space-y-3" aria-labelledby="login-title" onSubmit={async (e) => {
       e.preventDefault();
       setBusy(true);
       const sent = await send({ action: 'login', ...form, parent });
       setBusy(false);
       if (sent.ok) done(); else setProblem(sent.error);
     }}>
-      <p className="text-soft">{parent ? 'Use your child’s student ID and password from the school. You will see their classes, notes, attendance and marks, and decide about the classroom camera.' : 'Use the IDs your institution gave you. Teachers and students cannot sign up on their own: ask your institution’s office for your ID.'}</p>
+      <h2 id="login-title" className="text-2xl font-bold">{DEMO_ROLES[role]} login</h2>
+      <p className="text-soft">{parent ? 'Use your child’s student ID and password from the school.' : admin ? 'Use the institution ID and the admin password you chose when you registered.' : 'Use the ID your institution gave you. You cannot sign up on your own: ask the office for your ID.'}</p>
       <label className="block font-bold">Institution ID<input className="field mt-1 block w-full uppercase" placeholder="INS-XXXXXX" value={form.institution} autoComplete="organization" onChange={(e) => setForm({ ...form, institution: e.target.value })} /></label>
-      <label className="block font-bold">{parent ? 'Your child’s student ID' : 'Your ID'}<input className="field mt-1 block w-full uppercase" placeholder={parent ? 'S-0001' : 'ADMIN, HM-01, T-001 or S-0001'} value={form.id} autoComplete="username" onChange={(e) => setForm({ ...form, id: e.target.value })} /></label>
+      {!admin && <label className="block font-bold">{parent ? 'Your child’s student ID' : 'Your ID'}<input className="field mt-1 block w-full uppercase" placeholder={ROLE_INFO[role].id} value={form.id} autoComplete="username" onChange={(e) => setForm({ ...form, id: e.target.value })} /></label>}
       <label className="block font-bold">{parent ? 'Your child’s password' : 'Password'}<input type="password" className="field mt-1 block w-full" value={form.password} autoComplete="current-password" onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
       {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
       <button type="submit" className="btn btn-primary w-full" disabled={busy || !form.institution || !form.id || !form.password}>{parent ? 'Open my child’s school page' : 'Log in to my institution'}</button>
+      <p className="text-sm"><Link href={`/institution?demo=${role}`} className="link">No ID yet? Try the demo</Link></p>
     </form>
   );
 }
