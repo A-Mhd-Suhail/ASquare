@@ -2,19 +2,24 @@
  * Plain CSS on the shared tokens so it never collides with the app stylesheet. */
 /* Two bars: the logo, language and start button; under them a slim menu. A grid, so a phone can move the language down. */
 .hm-head { position: relative; background: #fff; border-bottom: 1px solid var(--line); }
-.hm-head::after { content: ''; position: absolute; inset: auto 0 0; height: 3.25rem; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--board) 5%, #fff); }
+/* The menu band: deep board green on a thin wooden edge. */
+.hm-head::after { content: ''; position: absolute; inset: auto 0 0; height: 3.25rem; background: linear-gradient(180deg, var(--board), var(--board-deep)); border-bottom: 3px solid var(--wood); }
 .hm-head-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'logo start' 'nav lang'; grid-template-rows: 4.25rem 3.25rem; align-items: center; column-gap: 0.5rem; }
 .hm-head-row > * { position: relative; z-index: 1; }
 .hm-logo { grid-area: logo; justify-self: start; }
 .hm-start { grid-area: start; }
 .hm-lang { grid-area: lang; justify-self: end; min-width: 0; max-width: 100%; min-height: 2.75rem; padding-inline: 0.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius-btn); background: #fff; color: var(--ink); font-size: 0.875rem; font-weight: 600; }
 .hm-nav-links { grid-area: nav; display: flex; gap: 0.1rem; }
-.hm-nav-links a { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.45rem; border-radius: 0.6rem; font-weight: 600; font-size: 0.9rem; color: var(--ink); transition: background-color 140ms var(--ease); }
-.hm-nav-links a:hover { background: color-mix(in srgb, var(--board) 9%, transparent); }
-.hm-nav-links a[aria-current="page"] { background: color-mix(in srgb, var(--board) 13%, transparent); color: var(--pen-deep); }
+.hm-nav-links a { position: relative; display: inline-flex; align-items: center; min-height: 3.25rem; padding-inline: 0.45rem; font-family: var(--font-display); font-weight: 600; font-size: 0.9rem; letter-spacing: 0.01em; color: rgb(245 248 242 / 0.78); transition: color 140ms var(--ease); }
+.hm-nav-links a::after { content: ''; position: absolute; left: 0.45rem; right: 0.45rem; bottom: 0.45rem; height: 3px; border-radius: 3px; background: var(--marigold); scale: 0 1; transition: scale 180ms var(--ease); }
+.hm-nav-links a:hover { color: var(--chalk); }
+.hm-nav-links a:hover::after, .hm-nav-links a[aria-current="page"]::after { scale: 1 1; }
+.hm-nav-links a[aria-current="page"] { color: var(--chalk); }
+.hm-nav-links a:focus-visible { outline: 3px solid var(--chalk-yellow); outline-offset: -3px; }
 @media (min-width: 640px) {
   .hm-head-row { grid-template-areas: 'logo lang start' 'nav nav nav'; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 1rem; }
-  .hm-nav-links a { padding-inline: 1rem; font-size: 0.95rem; }
+  .hm-nav-links a { padding-inline: 1.1rem; font-size: 0.95rem; }
+  .hm-nav-links a::after { left: 1.1rem; right: 1.1rem; }
 }
 
 .hm-hero { display: grid; align-items: center; gap: 2.5rem; padding-block: clamp(2rem, 4.5vw, 3.5rem); }
@@ -31,11 +36,13 @@
 a.hm-way:hover { border-color: var(--pen); transform: translateY(-2px); }
 .hm-way-top { display: flex; align-items: center; gap: 0.9rem; }
 .hm-way-top h2, .hm-way-top h3 { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; line-height: 1.1; }
-.hm-portals { padding-block: clamp(1.25rem, 3vw, 2.5rem) 0.5rem; }
+.hm-first { padding-top: clamp(1.25rem, 3vw, 2.25rem); }
+.hm-portals { padding-block: clamp(1.5rem, 3vw, 2.5rem) 0.5rem; }
 /* One box, one link: the icon and the name. */
 .hm-portal { flex: 1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.9rem; min-height: 6rem; }
 .hm-portal h3 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; line-height: 1.15; }
 /* All four side by side on a small laptop window too. */
+@media (min-width: 900px) { .hm-first .hm-ways-grid { grid-template-columns: repeat(4, 1fr); gap: 1rem; } .hm-first .hm-way { padding: 1rem; min-height: 7rem; } .hm-first .hm-way-top h2 { font-size: 1.25rem; } }
 @media (min-width: 900px) { .hm-portals .hm-ways-grid { grid-template-columns: repeat(4, 1fr); gap: 1rem; } .hm-portal { padding: 1.1rem 1rem; gap: 0.75rem; } }
 
 .hm-icon { display: grid; place-items: center; flex: none; width: 3.25rem; height: 3.25rem; border-radius: 0.8rem; }

@@ -1,23 +1,13 @@
-'use client';
-
-import { useState } from 'react';
 import { LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
-import { PICKED_LANGUAGE } from '@/lib/picked-language';
 
-/** The language a new student will be set up with. The app's screens themselves are in English. */
+/** The site's language menu. Only English is offered for now; the others are marked as coming. */
 export function LanguagePick() {
-  const [picked, setPicked] = useState('');
+  const coming = [...LANGUAGE_IDS.filter((id) => id !== 'en').map((id) => LANGUAGES[id].own), 'हिन्दी'];
   return (
-    <>
-      <select className="hm-lang" aria-label="Select language" value={picked} onChange={(e) => {
-        setPicked(e.target.value);
-        try { localStorage.setItem(PICKED_LANGUAGE, e.target.value); } catch { /* private mode */ }
-      }}>
-        <option value="" disabled>Select language</option>
-        {LANGUAGE_IDS.map((id) => <option key={id} value={id}>{LANGUAGES[id].own}</option>)}
-        <option value="hi" disabled>हिन्दी (Soon)</option>
-      </select>
-      <span role="status" className="sr-only">{picked ? `Lessons for a new student will start in ${LANGUAGES[picked as keyof typeof LANGUAGES].name}.` : ''}</span>
-    </>
+    <select className="hm-lang" aria-label="Select language" defaultValue="">
+      <option value="" disabled>Select language</option>
+      <option value="en">English</option>
+      {coming.map((name) => <option key={name} disabled>{name} (Soon)</option>)}
+    </select>
   );
 }

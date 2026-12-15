@@ -65,28 +65,39 @@ export function DayPanel({ date }: { date: string }) {
   const { view, reload } = useSchool();
   const classes = useDay(date);
   const notes = view.notes.filter((n) => n.date === date && myClasses(view).includes(n.className));
+  const other = notes.filter((n) => !classes.some((c) => c.className === n.className && c.subject === n.subject));
   const canPlan = (c: DayClass) => !view.me.parent && (view.me.role === 'admin' || view.me.role === 'hm' || c.teacherId === view.me.id);
   return (
     <section className="inst-dayp" aria-labelledby="day-title">
       <h3 id="day-title" className="text-xl font-bold">{longDate(date)}</h3>
       {classes.length ? (
         <ol className="inst-periods">
-          {classes.map((c) => (
-            <li key={c.periodId} data-testid="day-class">
-              <span className="inst-time tnum">{c.start}–{c.end}</span>
-              <div className="min-w-0 flex-1">
-                <p className="font-bold">{c.subject} <span className="font-normal text-soft">for {c.className}, {c.teacherName}</span></p>
-                <p className="inst-topic">{c.topic}{c.totalTopics > 0 && !c.planned && <span className="text-soft"> (topic {c.topicNumber} of {c.totalTopics})</span>}</p>
-                {canPlan(c) && <PlanTopic date={date} c={c} done={reload} />}
-              </div>
-            </li>
-          ))}
+          {classes.map((c) => {
+            const its = notes.filter((n) => n.className === c.className && n.subject === c.subject);
+            const over = date < dateKey(new Date());
+            return (
+              <li key={c.periodId} data-testid="day-class">
+                <span className="inst-time tnum">{c.start}–{c.end}</span>
+                <details className="min-w-0 flex-1">
+                  <summary className="cursor-pointer">
+                    <span className="font-bold">{c.subject}</span> <span className="text-soft">for {c.className}, {c.teacherName}</span>
+                    <span className="inst-topic block">{c.topic}{c.totalTopics > 0 && !c.planned && <span className="text-soft"> (topic {c.topicNumber} of {c.totalTopics})</span>}</span>
+                    <span className="inst-badge">{its.length ? 'Open class notes' : over ? 'Class over, no notes yet' : 'Notes come after class'}</span>
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    {its.length ? its.map((n) => <NoteCard key={n.id} note={n} />) : <p className="text-sm text-soft">No notes yet. They appear here when the teacher ends the class with the classroom camera, or adds them.</p>}
+                    {canPlan(c) && <PlanTopic date={date} c={c} done={reload} />}
+                  </div>
+                </details>
+              </li>
+            );
+          })}
         </ol>
       ) : <p className="text-soft">No classes on this day.</p>}
-      {notes.length > 0 && (
+      {other.length > 0 && (
         <div className="space-y-2">
-          <h4 className="font-bold">Notes from this day</h4>
-          {notes.map((n) => <NoteCard key={n.id} note={n} />)}
+          <h4 className="font-bold">Other notes from this day</h4>
+          {other.map((n) => <NoteCard key={n.id} note={n} />)}
         </div>
       )}
     </section>
@@ -113,7 +124,7 @@ function PlanTopic({ date, c, done }: { date: string; c: DayClass; done(): Promi
   );
 }
 
-const SOURCE = { teacher: 'Written by the teacher', 'camera-ai': 'Made by the local AI from the class board. Check with your teacher.', 'camera-basic': 'Copied from the class board. Check with your teacher.' } as const;
+const SOURCE = { teacher: 'Written by the teacher', 'camera-ai': 'AI-generated notes from the class board. Check with your teacher.', 'camera-basic': 'Copied from the class board. Check with your teacher.' } as const;
 
 export function NoteCard({ note }: { note: import('@/lib/institution').SchoolNote }) {
   return (

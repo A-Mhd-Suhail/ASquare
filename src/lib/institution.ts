@@ -27,7 +27,12 @@ export interface DayClass { periodId: string; date: string; start: string; end: 
 export type NoteSource = 'teacher' | 'camera-ai' | 'camera-basic';
 export interface SchoolNote { id: string; date: string; className: string; subject: string; teacherId: string; teacherName: string; title: string; text: string; source: NoteSource; at: string }
 export interface Attendance { date: string; className: string; absent: string[]; by: string; at: string }
-export interface Doubt { id: string; className: string; fromId: string; fromName: string; toId: string; toName: string; text: string; answer?: string; at: string; answeredAt?: string }
+export interface Doubt { id: string; className: string; fromId: string; fromName: string; toId: string; toName: string; text: string; answer?: string; at: string; answeredAt?: string; answeredById?: string; answeredByName?: string }
+/** A doubt with this as its receiver is open: the whole class sees it and any of their teachers may answer. */
+export const EVERYONE = 'all';
+export const POST_KINDS = { learnt: 'What I learnt', activity: 'Something we did', event: 'Event' } as const;
+export type PostKind = keyof typeof POST_KINDS;
+export interface SchoolPost { id: string; kind: PostKind; text: string; byId: string; byName: string; role: SchoolRole; at: string }
 export interface Mark { id: string; studentId: string; subject: string; title: string; score: number; outOf: number; remark: string; date: string; by: string }
 export interface ClassReport {
   id: string; date: string; periodId: string; teacherId: string; teacherName: string; className: string; subject: string; plannedTopic: string;
@@ -43,6 +48,9 @@ export interface Application {
 export interface InstitutionView {
   institution: { code: string; name: string; kind: InstitutionKind; city: string; termStart: string };
   me: Person & { parent: boolean };
+  posts: SchoolPost[];
+  /** A teacher's or student's own league. Parents see their child's. */
+  standing: Standing | null;
   /** Only for the institution admin. */
   application?: Application;
   monitor: Monitor;
@@ -175,3 +183,29 @@ export function gradeBook(marks: Mark[]) {
 /** Who a visitor can look around as in the one-click demo. */
 export const DEMO_ROLES = { student: 'Student', teacher: 'Teacher', hm: 'Head Master', parent: 'Parent', admin: 'Institution admin' } as const;
 export type DemoRole = keyof typeof DEMO_ROLES;
+
+/* ------------------------------------------------------------ Leagues */
+
+export const LEAGUES = [{ name: 'Bronze', from: 0 }, { name: 'Silver', from: 50 }, { name: 'Gold', from: 150 }] as const;
+export interface Standing { points: number; league: (typeof LEAGUES)[number]['name']; next: { name: string; need: number } | null; parts: { label: string; count: number; each: number }[] }
+
+/**
+ * Points come from helping and taking part, never from marks, so a child is not ranked by scores. Doubts and
+ * posts count at most three a day, so pressing Send again and again earns nothing.
+ */
+export function standingOf(person: Person, all: { doubts: Doubt[]; notes: SchoolNote[]; posts: SchoolPost[]; attendance: Attendance[] }): Standing | null {
+  if (person.role !== 'teacher' && person.role !== 'student') return null;
+  const daily = (items: { at: string }[]) => {
+    const days = new Map<string, number>();
+    for (const item of items) days.set(item.at.slice(0, 10), Math.min(3, (days.get(item.at.slice(0, 10)) ?? 0) + 1));
+    return [...days.values()].reduce((sum, n) => sum + n, 0);
+  };
+  const posts = { label: 'School Media posts', count: daily(all.posts.filter((p) => p.byId === person.id)), each: 2 };
+  const parts = person.role === 'teacher'
+    ? [{ label: 'Doubts solved', count: all.doubts.filter((d) => d.answeredById === person.id).length, each: 10 }, { label: 'Class notes added', count: all.notes.filter((n) => n.teacherId === person.id && n.source === 'teacher').length, each: 5 }, posts]
+    : [{ label: 'Doubts asked', count: daily(all.doubts.filter((d) => d.fromId === person.id)), each: 5 }, { label: 'Days present', count: all.attendance.filter((a) => a.className === person.className && !a.absent.includes(person.id)).length, each: 3 }, posts];
+  const points = parts.reduce((sum, p) => sum + p.count * p.each, 0);
+  const league = [...LEAGUES].reverse().find((l) => points >= l.from)!;
+  const next = LEAGUES.find((l) => l.from > points);
+  return { points, league: league.name, next: next ? { name: next.name, need: next.from - points } : null, parts };
+}

@@ -7,9 +7,9 @@ import { createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeE
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  DATE, DOCUMENTS, INSTITUTION_PATTERN, KINDS, LIMITS, MONITOR_NOTICE_VERSION, ROLES, TIME, basicNotes, clash, classesOn, minutesOf, planKey, reportSignals,
+  DATE, DOCUMENTS, EVERYONE, POST_KINDS, INSTITUTION_PATTERN, KINDS, LIMITS, MONITOR_NOTICE_VERSION, ROLES, TIME, basicNotes, clash, classesOn, minutesOf, planKey, reportSignals, standingOf,
   type Application, type Attendance, type ClassReport, type Doubt, type InstitutionKind, type InstitutionView, type Mark, type Monitor, type NoteSource,
-  type Period, type Person, type SchoolNote, type SchoolRole, type Syllabus,
+  type Period, type Person, type PostKind, type SchoolNote, type SchoolPost, type SchoolRole, type Syllabus,
 } from '../institution';
 import { redactPersonal } from '../teaching/safety';
 import { textProblem } from './club';
@@ -30,11 +30,13 @@ export interface Institution {
   doubts: Doubt[];
   marks: Mark[];
   reports: ClassReport[];
+  /** School Media. Missing on institutions made before it existed. */
+  posts?: SchoolPost[];
   monitor: Monitor;
   counters: Record<string, number>;
 }
 
-const KEPT = { notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000 } as const;
+const KEPT = { notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000, posts: 500 } as const;
 const SESSION_SECONDS = 12 * 60 * 60;
 
 export interface DocStore<T> {
@@ -144,7 +146,7 @@ export class Institutions {
         if (doc) return false;
         set({
           application: { ...application, code }, admin: secretFor(input.password), termStart: now.toISOString().slice(0, 10), people: [], periods: [], syllabus: [], plans: {},
-          notes: [], attendance: [], doubts: [], marks: [], reports: [], monitor: { enabled: false }, counters: {},
+          notes: [], attendance: [], doubts: [], marks: [], reports: [], posts: [], monitor: { enabled: false }, counters: {},
         });
         return true;
       }, true);
@@ -361,18 +363,24 @@ export class Institutions {
     if (s.parent) throw new SchoolError('Parents cannot send doubts here.', 403);
     const words = said(text, LIMITS.doubt);
     await this.change(s.code, (inst) => {
-      const to = inst.people.find((p) => p.id === toId);
-      if (!to) throw new SchoolError('No one has that ID.', 404);
+      const to = toId === EVERYONE ? undefined : inst.people.find((p) => p.id === toId);
+      if (!to && toId !== EVERYONE) throw new SchoolError('No one has that ID.', 404);
       let cls: string | undefined;
+      if (toId === EVERYONE) {
+        cls = s.person.className;
+        if (s.person.role !== 'student' || !cls) throw new SchoolError('Only a student can post to Doubt Media.', 403);
+        inst.doubts = [{ id: this.newId(), className: cls, fromId: s.person.id, fromName: s.person.name, toId: EVERYONE, toName: 'Everyone', text: words, at: new Date().toISOString() }, ...inst.doubts].slice(0, KEPT.doubts);
+        return;
+      }
       if (s.person.role === 'student') {
         cls = s.person.className;
-        if (!['teacher', 'hm'].includes(to.role) || !cls || !Institutions.taught(inst, to.id).has(cls)) throw new SchoolError('Ask a teacher who teaches your class.', 403);
+        if (!to || !['teacher', 'hm'].includes(to.role) || !cls || !Institutions.taught(inst, to.id).has(cls)) throw new SchoolError('Ask a teacher who teaches your class.', 403);
       } else {
-        if (to.role !== 'student' || !to.className) throw new SchoolError('Choose a student.', 400);
+        if (!to || to.role !== 'student' || !to.className) throw new SchoolError('Choose a student.', 400);
         cls = to.className;
         Institutions.mayTeach(inst, s, cls);
       }
-      inst.doubts = [{ id: this.newId(), className: cls, fromId: s.person.id, fromName: s.person.name, toId: to.id, toName: to.name, text: words, at: new Date().toISOString() }, ...inst.doubts].slice(0, KEPT.doubts);
+      inst.doubts = [{ id: this.newId(), className: cls, fromId: s.person.id, fromName: s.person.name, toId: to!.id, toName: to!.name, text: words, at: new Date().toISOString() }, ...inst.doubts].slice(0, KEPT.doubts);
     });
   }
 
@@ -381,9 +389,16 @@ export class Institutions {
     const words = said(text, LIMITS.note);
     await this.change(s.code, (inst) => {
       const doubt = inst.doubts.find((d) => d.id === id);
-      if (!doubt || doubt.toId !== s.person.id) throw new SchoolError('That doubt was not sent to you.', 404);
+      if (!doubt || (doubt.toId !== s.person.id && doubt.toId !== EVERYONE)) throw new SchoolError('That doubt was not sent to you.', 404);
+      if (doubt.toId === EVERYONE) {
+        Institutions.staff(s);
+        Institutions.mayTeach(inst, s, doubt.className);
+        if (doubt.answer) throw new SchoolError('That doubt is already answered.', 409);
+      }
       doubt.answer = words;
       doubt.answeredAt = new Date().toISOString();
+      doubt.answeredById = s.person.id;
+      doubt.answeredByName = s.person.name;
     });
   }
 
@@ -400,6 +415,32 @@ export class Institutions {
         score: Math.round(input.score * 10) / 10, outOf: Math.round(input.outOf * 10) / 10, remark: input.remark.trim() ? said(input.remark, 300) : '', date: input.date, by: s.person.name,
       };
       inst.marks = [mark, ...inst.marks].slice(0, KEPT.marks);
+    });
+  }
+
+  /* ------------------------------------------------------------ School Media */
+
+  /** A short post everyone in the institution can read: something learnt, something done, or an event. */
+  async addPost(s: Session, kind: PostKind, text: string) {
+    if (s.parent) throw new SchoolError('Parents can read School Media but not post.', 403);
+    if (!(kind in POST_KINDS)) throw new SchoolError('Choose what the post is about.');
+    if (kind === 'event') Institutions.staff(s);
+    const words = said(text, LIMITS.doubt);
+    await this.change(s.code, (inst) => {
+      inst.posts = [{ id: this.newId(), kind, text: words, byId: s.person.id, byName: s.person.name, role: s.person.role, at: new Date().toISOString() }, ...(inst.posts ?? [])].slice(0, KEPT.posts);
+    });
+  }
+
+  /** The writer, a teacher or a leader can take a post down. A teacher cannot remove another adult's post. */
+  async removePost(s: Session, id: string) {
+    if (s.parent) throw new SchoolError('Parents cannot remove posts.', 403);
+    await this.change(s.code, (inst) => {
+      const post = (inst.posts ?? []).find((p) => p.id === id);
+      if (!post) throw new SchoolError('That post is gone already.', 404);
+      const mine = post.byId === s.person.id;
+      const leader = s.person.role === 'admin' || s.person.role === 'hm';
+      if (!mine && !leader && !(s.person.role === 'teacher' && post.role === 'student')) throw new SchoolError('You cannot remove that post.', 403);
+      inst.posts = inst.posts!.filter((p) => p.id !== id);
     });
   }
 
@@ -442,7 +483,7 @@ export class Institutions {
     const board = input.boardText.trim() ? said(input.boardText, LIMITS.note) : '';
     const minutes = Math.max(0, Math.min(600, Math.round(input.minutes)));
     const presentMinutes = Math.max(0, Math.min(minutes, Math.round(input.presentMinutes)));
-    const forPeriod = inst.doubts.filter((d) => d.toId === period.teacherId && d.className === period.className);
+    const forPeriod = inst.doubts.filter((d) => (d.toId === period.teacherId || d.answeredById === period.teacherId) && d.className === period.className);
     const doubtsAnswered = forPeriod.filter((d) => d.answeredAt?.startsWith(input.date)).length;
     const doubtsWaiting = forPeriod.filter((d) => !d.answer).length;
     const scheduledMinutes = minutesOf(period.end) - minutesOf(period.start);
@@ -525,7 +566,8 @@ export class Institutions {
         periods: inst.periods.filter((p) => mine.has(p.className) || p.teacherId === s.person.id),
         notes: inst.notes.filter((n) => mine.has(n.className)),
         attendance: inst.attendance.filter((a) => mine.has(a.className)).map((a) => (student ? { ...a, absent: a.absent.filter((id) => id === s.person.id) } : a)),
-        doubts: inst.doubts.filter((d) => (s.parent ? d.fromId === s.person.id || d.toId === s.person.id : d.fromId === s.person.id || d.toId === s.person.id)),
+        // Open doubts reach the whole class and its teachers. Parents see only their own child's.
+        doubts: inst.doubts.filter((d) => d.fromId === s.person.id || d.toId === s.person.id || (!s.parent && d.toId === EVERYONE && mine.has(d.className))),
         marks: inst.marks.filter((m) => (student ? m.studentId === s.person.id : mine.has(people.find((p) => p.id === m.studentId)?.className ?? ''))),
         // Reports about teachers are for the Head Master, and a teacher's own.
         reports: role === 'teacher' && !s.parent ? inst.reports.filter((r) => r.teacherId === s.person.id) : [],
@@ -537,6 +579,9 @@ export class Institutions {
       // The admin sees what was sent for verification.
       ...(role === 'admin' && !s.parent ? { application: inst.application } : {}),
       me: { ...s.person, parent: s.parent }, monitor: inst.monitor, classes, syllabus: inst.syllabus, plans: inst.plans, cameraConsent, localAI, ...visible,
+      posts: inst.posts ?? [],
+      // Worked out from the whole record, so it is the same whoever asks.
+      standing: standingOf(s.person, { doubts: inst.doubts, notes: inst.notes, posts: inst.posts ?? [], attendance: inst.attendance }),
     };
   }
 }

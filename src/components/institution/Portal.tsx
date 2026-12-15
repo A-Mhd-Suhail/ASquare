@@ -7,7 +7,7 @@ import { Logo } from '@/components/ui/SiteHeader';
 import { DEMO_ROLES, KINDS, ROLES, type DemoRole, type InstitutionView } from '@/lib/institution';
 import { School, demoCall, resetDemo, send, setDemo } from './api';
 import { Calendar } from './Calendar';
-import { AttendanceTab, Doubts, GBook, Notes, Progress, Today } from './Classwork';
+import { AttendanceTab, Doubts, GBook, Media, MyProfile, Notes, Progress, Today } from './Classwork';
 import { Door } from './Door';
 import { Documents, Overview, People, Timetable } from './Leader';
 import { Assistant, ClassroomCamera, MonitorSettings, ParentConsent, Reports } from './Monitor';
@@ -17,17 +17,17 @@ type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: str
 const TABS = {
   overview: ['Counts and classes', Overview], people: ['Teacher and student IDs', People], documents: ['Documents', Documents], timetable: ['Build timetable', Timetable], calendar: ['Calendar and topics', Calendar],
   reports: ['Classroom reports', Reports], monitor: ['Camera settings', MonitorSettings], today: ['Today’s classes', Today], notes: ['Notes', Notes], attendance: ['Attendance', AttendanceTab],
-  doubts: ['Doubts', Doubts], gbook: ['G-Book (marks)', GBook], camera: ['Classroom camera', ClassroomCamera], assistant: ['My assistant', Assistant], progress: ['Child’s progress', Progress], consent: ['Camera permission', ParentConsent],
+  doubts: ['Doubt Media', Doubts], media: ['School Media', Media], profile: ['My profile', MyProfile], gbook: ['G-Book (marks)', GBook], camera: ['Classroom camera', ClassroomCamera], assistant: ['My assistant', Assistant], progress: ['Child’s progress', Progress], consent: ['Camera permission', ParentConsent],
 } as const;
 type Tab = keyof typeof TABS;
 
 function tabsFor(view: InstitutionView): Tab[] {
-  if (view.me.parent) return ['progress', 'today', 'calendar', 'notes', 'attendance', 'gbook', 'doubts', 'consent'];
+  if (view.me.parent) return ['progress', 'today', 'calendar', 'notes', 'attendance', 'gbook', 'doubts', 'media', 'consent'];
   switch (view.me.role) {
-    case 'admin': return ['overview', 'people', 'documents', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook'];
-    case 'hm': return ['overview', 'people', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook', 'camera'];
-    case 'teacher': return ['today', 'calendar', 'notes', 'doubts', 'attendance', 'gbook', 'camera', 'reports'];
-    default: return ['today', 'calendar', 'notes', 'attendance', 'doubts', 'gbook', 'assistant'];
+    case 'admin': return ['overview', 'people', 'media', 'documents', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook'];
+    case 'hm': return ['overview', 'people', 'media', 'doubts', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook', 'camera'];
+    case 'teacher': return ['today', 'calendar', 'notes', 'doubts', 'media', 'profile', 'attendance', 'gbook', 'camera', 'reports'];
+    default: return ['today', 'calendar', 'notes', 'doubts', 'media', 'profile', 'attendance', 'gbook', 'assistant'];
   }
 }
 

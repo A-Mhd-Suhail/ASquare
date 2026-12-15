@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { attendanceOf, dateKey, gradeBook } from '@/lib/institution';
+import { EVERYONE, LEAGUES, POST_KINDS, ROLES, attendanceOf, dateKey, gradeBook, type PostKind } from '@/lib/institution';
 import { myClasses, personName, send, studentsOf, useSchool } from './api';
 import { NoteCard, longDate, useDay } from './Calendar';
 
@@ -100,24 +100,25 @@ export function AttendanceTab() {
   );
 }
 
-/** Students ask their teachers; teachers ask their students. Each sees what was sent to them and by them. */
+/** Doubt Media: a student posts a doubt for the class, or asks one teacher; teachers solve them and may ask a student. */
 export function Doubts() {
   const { view, reload } = useSchool();
   const student = view.me.role === 'student';
   const targets = student ? [...new Set(view.periods.filter((p) => p.className === view.me.className).map((p) => p.teacherId))].map((id) => ({ id, label: `${personName(view, id)} (${view.periods.filter((p) => p.teacherId === id && p.className === view.me.className).map((p) => p.subject).filter((v, i, a) => a.indexOf(v) === i).join(', ')})` }))
     : view.people.filter((p) => p.role === 'student' && myClasses(view).includes(p.className ?? '')).map((p) => ({ id: p.id, label: `${p.name}, ${p.className}` }));
-  const [to, setTo] = useState('');
+  const [to, setTo] = useState(student ? EVERYONE : '');
   const [text, setText] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState('');
   const act = async (body: object) => { const sent = await send(body); setProblem(sent.ok ? '' : sent.error); if (sent.ok) await reload(); return sent.ok; };
   const doubts = [...view.doubts].sort((a, b) => b.at.localeCompare(a.at));
+  const mayAnswer = (d: (typeof doubts)[number]) => !view.me.parent && (d.toId === view.me.id || (d.toId === EVERYONE && view.me.role !== 'student'));
   return (
     <div className="space-y-5">
       {!view.me.parent && (
         <form className="panel space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'doubt', to, text })) setText(''); }}>
-          <h3 className="text-lg font-bold">{student ? 'Ask your teacher a doubt' : 'Ask a student'}</h3>
-          <label className="block font-bold">{student ? 'Teacher' : 'Student'}<select className="field mt-1 block w-full" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+          <h3 className="text-lg font-bold">{student ? 'Post a doubt' : 'Ask a student'}</h3>
+          <label className="block font-bold">{student ? 'Who should see it' : 'Student'}<select className="field mt-1 block w-full" value={to} onChange={(e) => setTo(e.target.value)}>{student ? <option value={EVERYONE}>Everyone in my class and my teachers</option> : <option value="">Choose</option>}{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
           <label className="block font-bold">{student ? 'Your doubt' : 'Your question'}<textarea className="field mt-1 block w-full" rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} /></label>
           <button type="submit" className="btn btn-primary" disabled={!to || !text.trim()}>Send</button>
         </form>
@@ -127,9 +128,9 @@ export function Doubts() {
         <ul className="space-y-3">
           {doubts.map((d) => (
             <li key={d.id} className="inst-note" data-testid="doubt">
-              <p className="text-sm text-soft">{d.fromId === view.me.id ? `You asked ${d.toName}` : `${d.fromName} asked you`}, {longDate(d.at.slice(0, 10))}</p>
+              <p className="text-sm text-soft">{d.toId === EVERYONE ? `${d.fromId === view.me.id ? 'You' : d.fromName} posted to ${d.className}` : d.fromId === view.me.id ? `You asked ${d.toName}` : `${d.fromName} asked you`}, {longDate(d.at.slice(0, 10))}</p>
               <p className="mt-1 font-bold">{d.text}</p>
-              {d.answer ? <p className="mt-2 whitespace-pre-wrap"><span className="text-soft">Answer: </span>{d.answer}</p> : d.toId === view.me.id && !view.me.parent ? (
+              {d.answer ? <p className="mt-2 whitespace-pre-wrap"><span className="text-soft">{d.answeredByName ? `${d.answeredByName}: ` : 'Answer: '}</span>{d.answer}</p> : mayAnswer(d) ? (
                 <form className="mt-2 flex flex-wrap gap-2" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'answer', id: d.id, text: answers[d.id] ?? '' })) setAnswers({ ...answers, [d.id]: '' }); }}>
                   <input className="field min-w-0 flex-1" aria-label={`Answer to ${d.fromName}`} value={answers[d.id] ?? ''} onChange={(e) => setAnswers({ ...answers, [d.id]: e.target.value })} />
                   <button type="submit" className="btn btn-quiet" disabled={!(answers[d.id] ?? '').trim()}>Answer</button>
@@ -239,6 +240,70 @@ export function Progress() {
         <h3 id="by-subject" className="text-lg font-bold">Marks by subject</h3>
         {subjects.length ? <ul className="flex flex-wrap gap-2">{subjects.map((g) => <li key={g.subject} className="inst-badge">{g.subject}: {g.average}%</li>)}</ul> : <p className="text-soft">No marks yet.</p>}
         {remarks.map((m) => <p key={m.id} className="text-sm"><strong>{m.subject}, {m.title}:</strong> {m.remark}</p>)}
+      </section>
+    </div>
+  );
+}
+
+/** School Media: what was learnt or done, and coming events. Only people of this institution can read it. */
+export function Media() {
+  const { view, reload } = useSchool();
+  const { me } = view;
+  const staff = !me.parent && me.role !== 'student';
+  const [kind, setKind] = useState<PostKind>(staff ? 'activity' : 'learnt');
+  const [text, setText] = useState('');
+  const [problem, setProblem] = useState('');
+  const act = async (body: object) => { const sent = await send(body); setProblem(sent.ok ? '' : sent.error); if (sent.ok) await reload(); return sent.ok; };
+  const posts = [...view.posts].sort((a, b) => b.at.localeCompare(a.at));
+  const mayRemove = (p: (typeof posts)[number]) => !me.parent && (p.byId === me.id || me.role === 'admin' || me.role === 'hm' || (me.role === 'teacher' && p.role === 'student'));
+  return (
+    <div className="space-y-5">
+      {!me.parent && (
+        <form className="panel space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await act({ action: 'post', kind, text })) setText(''); }}>
+          <h3 className="text-lg font-bold">Share with your school</h3>
+          <label className="block max-w-xs font-bold">About<select className="field mt-1 block w-full" value={kind} onChange={(e) => setKind(e.target.value as PostKind)}>{Object.entries(POST_KINDS).filter(([id]) => staff || id !== 'event').map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label className="block font-bold">Your post<textarea className="field mt-1 block w-full" rows={3} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <button type="submit" className="btn btn-primary" disabled={!text.trim()}>Post</button>
+        </form>
+      )}
+      {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
+      {posts.length ? (
+        <ul className="space-y-3">
+          {posts.map((p) => (
+            <li key={p.id} className="inst-note" data-testid="post" data-kind={p.kind}>
+              <p className="flex flex-wrap items-center gap-2 text-sm text-soft"><span className="inst-badge">{POST_KINDS[p.kind]}</span><strong className="text-ink">{p.byName}</strong><span>{ROLES[p.role]}, {longDate(p.at.slice(0, 10))}</span></p>
+              <p className="mt-2 whitespace-pre-wrap">{p.text}</p>
+              {mayRemove(p) && <button type="button" className="link mt-1 min-h-11 text-sm" aria-label={`Remove the post by ${p.byName}`} onClick={() => void act({ action: 'remove-post', id: p.id })}>Remove</button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-soft">No posts yet.</p>}
+    </div>
+  );
+}
+
+/** A teacher's or student's own profile and league. */
+export function MyProfile() {
+  const { view } = useSchool();
+  const { me, standing } = view;
+  if (!standing) return null;
+  const top = LEAGUES[LEAGUES.length - 1].from;
+  return (
+    <div className="space-y-4">
+      <section className="panel flex flex-wrap items-center gap-5" aria-labelledby="profile-name">
+        <span className="inst-league" data-league={standing.league} data-testid="league">{standing.league}</span>
+        <div className="min-w-0 flex-1">
+          <h3 id="profile-name" className="text-2xl font-bold">{me.name}</h3>
+          <p className="text-soft">{ROLES[me.role]}{me.className ? `, ${me.className}` : ''}{me.subjects?.length ? `, ${me.subjects.join(', ')}` : ''} ({me.id})</p>
+          <p className="mt-1 font-bold tnum" data-testid="points">{standing.points} points</p>
+          <progress className="inst-progress" max={top} value={Math.min(standing.points, top)} aria-label="Points towards Gold" />
+          <p className="text-sm text-soft">{standing.next ? `${standing.next.need} more points for ${standing.next.name}.` : 'You are in the top league.'}</p>
+        </div>
+      </section>
+      <section className="panel space-y-2" aria-labelledby="earned">
+        <h3 id="earned" className="text-lg font-bold">How your points were earned</h3>
+        <ul className="divide-y divide-line">{standing.parts.map((p) => <li key={p.label} className="flex justify-between gap-3 py-2"><span>{p.label} <span className="text-soft">({p.each} points each)</span></span><strong className="tnum">{p.count}</strong></li>)}</ul>
+        <p className="text-sm text-soft">Bronze from the start, Silver at {LEAGUES[1].from} points, Gold at {LEAGUES[2].from}. Marks are not counted.</p>
       </section>
     </div>
   );
