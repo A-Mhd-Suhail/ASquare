@@ -110,7 +110,7 @@ const ADMIN_PERSON = (inst: Institution): Person => ({ id: 'ADMIN', role: 'admin
 const PREFIX: Record<Exclude<SchoolRole, 'admin'>, [string, number]> = { hm: ['HM-', 2], teacher: ['T-', 3], student: ['S-', 4] };
 
 export class Institutions {
-  constructor(private readonly store: DocStore<Institution>, private readonly secret: string, private readonly askAI?: (system: string, prompt: string) => Promise<string | null>) {}
+  constructor(private readonly store: DocStore<Institution>, private readonly secret: string, private readonly askAI?: (system: string, prompt: string) => Promise<string | null>, private readonly newId: () => string = randomUUID) {}
 
   private read(code: string) { return INSTITUTION_PATTERN.test(code) ? this.store.transact(code, (doc) => doc, false) : Promise.resolve(null); }
 
@@ -301,7 +301,7 @@ export class Institutions {
       if (!teacher || !['teacher', 'hm'].includes(teacher.role)) throw new SchoolError('Choose a teacher.');
       const other = clash(inst.periods, next);
       if (other) throw new SchoolError(`That time clashes with ${other.subject} for ${other.className} (${other.start} to ${other.end}).`, 409);
-      const period = { id: randomUUID().slice(0, 8), ...next };
+      const period = { id: this.newId().slice(0, 8), ...next };
       inst.periods.push(period);
       return period;
     });
@@ -337,7 +337,7 @@ export class Institutions {
     const note = { title: said(input.title, LIMITS.topic, 'Give the notes a title.').replace(/\n/g, ' '), text: said(input.text, LIMITS.note) };
     return this.change(s.code, (inst) => {
       Institutions.mayTeach(inst, s, cls);
-      const made: SchoolNote = { id: randomUUID(), date: input.date, className: cls, subject: name(input.subject, 'the subject'), teacherId: s.person.id, teacherName: s.person.name, ...note, source, at: new Date().toISOString() };
+      const made: SchoolNote = { id: this.newId(), date: input.date, className: cls, subject: name(input.subject, 'the subject'), teacherId: s.person.id, teacherName: s.person.name, ...note, source, at: new Date().toISOString() };
       inst.notes = [made, ...inst.notes].slice(0, KEPT.notes);
       return made;
     });
@@ -372,7 +372,7 @@ export class Institutions {
         cls = to.className;
         Institutions.mayTeach(inst, s, cls);
       }
-      inst.doubts = [{ id: randomUUID(), className: cls, fromId: s.person.id, fromName: s.person.name, toId: to.id, toName: to.name, text: words, at: new Date().toISOString() }, ...inst.doubts].slice(0, KEPT.doubts);
+      inst.doubts = [{ id: this.newId(), className: cls, fromId: s.person.id, fromName: s.person.name, toId: to.id, toName: to.name, text: words, at: new Date().toISOString() }, ...inst.doubts].slice(0, KEPT.doubts);
     });
   }
 
@@ -396,7 +396,7 @@ export class Institutions {
       if (!student?.className) throw new SchoolError('Choose a student.');
       Institutions.mayTeach(inst, s, student.className);
       const mark: Mark = {
-        id: randomUUID(), studentId: student.id, subject: name(input.subject, 'the subject'), title: said(input.title, 80, 'Name the test.').replace(/\n/g, ' '),
+        id: this.newId(), studentId: student.id, subject: name(input.subject, 'the subject'), title: said(input.title, 80, 'Name the test.').replace(/\n/g, ' '),
         score: Math.round(input.score * 10) / 10, outOf: Math.round(input.outOf * 10) / 10, remark: input.remark.trim() ? said(input.remark, 300) : '', date: input.date, by: s.person.name,
       };
       inst.marks = [mark, ...inst.marks].slice(0, KEPT.marks);
@@ -464,13 +464,13 @@ export class Institutions {
     const teacher = inst.people.find((p) => p.id === period.teacherId);
     return this.change(s.code, (live) => {
       const report: ClassReport = {
-        id: randomUUID(), date: input.date, periodId: period.id, teacherId: period.teacherId, teacherName: teacher?.name ?? s.person.name, className: period.className, subject: period.subject,
+        id: this.newId(), date: input.date, periodId: period.id, teacherId: period.teacherId, teacherName: teacher?.name ?? s.person.name, className: period.className, subject: period.subject,
         plannedTopic, minutes, scheduledMinutes, presentMinutes, topicMatch, doubtsAnswered, signals, summary, made, at: new Date().toISOString(),
       };
       live.reports = [report, ...live.reports.filter((r) => !(r.date === report.date && r.periodId === report.periodId))].slice(0, KEPT.reports);
       if (board) {
         const note: SchoolNote = {
-          id: randomUUID(), date: input.date, className: period.className, subject: period.subject, teacherId: period.teacherId, teacherName: report.teacherName,
+          id: this.newId(), date: input.date, className: period.className, subject: period.subject, teacherId: period.teacherId, teacherName: report.teacherName,
           title: `${plannedTopic} (class notes)`, text, source: made === 'local-ai' ? 'camera-ai' : 'camera-basic', at: report.at,
         };
         live.notes = [note, ...live.notes.filter((n) => !(n.date === note.date && n.className === note.className && n.subject === note.subject && n.source !== 'teacher'))].slice(0, KEPT.notes);
@@ -534,6 +534,8 @@ export class Institutions {
     const cameraConsent = inst.people.filter((p) => p.role === 'student' && p.parentConsent?.granted && (leader || visible.people.some((v) => v.id === p.id))).map((p) => p.id);
     return {
       institution: { code: inst.application.code, name: inst.application.name, kind: inst.application.kind, city: inst.application.city, termStart: inst.termStart },
+      // The admin sees what was sent for verification.
+      ...(role === 'admin' && !s.parent ? { application: inst.application } : {}),
       me: { ...s.person, parent: s.parent }, monitor: inst.monitor, classes, syllabus: inst.syllabus, plans: inst.plans, cameraConsent, localAI, ...visible,
     };
   }

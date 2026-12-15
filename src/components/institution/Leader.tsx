@@ -24,7 +24,7 @@ export function Overview() {
               const list = studentsOf(view, c);
               return (
                 <li key={c} className="py-2">
-                  <details>
+                  <details open>
                     <summary className="flex cursor-pointer justify-between gap-3"><strong>{c}</strong><span className="tnum text-soft">{list.length} student{list.length === 1 ? '' : 's'}</span></summary>
                     <p className="mt-1 text-sm text-soft">{list.map((s) => `${s.name} (${s.id})`).join(', ') || 'No students yet.'}</p>
                   </details>
@@ -158,5 +158,26 @@ export function Timetable() {
       </form>
       {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
     </div>
+  );
+}
+
+/** What was sent for verification, for the institution admin. */
+export function Documents() {
+  const { view } = useSchool();
+  const a = view.application;
+  if (!a) return null;
+  return (
+    <section className="panel space-y-3" aria-labelledby="docs">
+      <h3 id="docs" className="text-lg font-bold">Verification: {a.status === 'approved' ? 'approved' : a.status}</h3>
+      <dl className="verify-facts">
+        <dt>Registration number</dt><dd>{a.registration}</dd>
+        <dt>Board</dt><dd>{a.board}</dd>
+        <dt>Contact</dt><dd>{a.contactName}, {a.phone}</dd>
+        <dt>Email</dt><dd className="break-all">{a.email}</dd>
+      </dl>
+      <h4 className="font-bold">Documents you said you will show</h4>
+      <ul className="list-disc pl-5">{a.documents.map((d) => <li key={d}>{d}</li>)}</ul>
+      <p className="text-sm text-soft">Files are not uploaded to this site. The site owner asks for them on your official email and checks them there.</p>
+    </section>
   );
 }

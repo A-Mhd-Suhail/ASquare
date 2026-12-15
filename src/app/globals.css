@@ -526,10 +526,6 @@ details > summary { cursor: pointer; }
 .lp-hero ::selection { background: var(--chalk-yellow); color: var(--ink); }
 /* The chalk tray under the board. */
 .lp-ledge { height: 0.9rem; background: var(--wood); box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.28), inset 0 -3px 0 rgb(0 0 0 / 0.18); }
-/* The live lesson sits in a framed board of its own. */
-.lp-frame { padding: 0.7rem; border-radius: 1.1rem; background: var(--wood); box-shadow: inset 0 0 0 2px #8f6136, var(--shadow-float); }
-.lp-frame > .lp-board-inner { border-radius: 0.65rem; overflow: hidden; background: var(--board-deep); padding: 0.75rem; }
-.lp-frame figcaption { color: var(--chalk); opacity: 0.9; padding-top: 0.25rem; font-size: 0.95rem; }
 .lp-chalk-line { stroke: var(--chalk-yellow); stroke-width: 5; stroke-linecap: round; fill: none; }
 @media (prefers-reduced-motion: no-preference) {
   .lp-chalk-line { stroke-dasharray: 400; stroke-dashoffset: 400; animation: draw 900ms 500ms var(--ease) forwards; }

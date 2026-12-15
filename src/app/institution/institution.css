@@ -11,7 +11,7 @@
 .inst-id { font-family: var(--font-board); font-size: 1.4rem; letter-spacing: 0.04em; background: var(--marigold-soft); padding: 0.1rem 0.5rem; border-radius: 0.4rem; }
 .inst-me { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .inst-role { margin-top: 0.15rem; font-weight: 700; color: var(--pen); }
-.inst-tabs { display: flex; gap: 0.35rem; margin-top: 1.25rem; padding-bottom: 0.5rem; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.inst-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 1.25rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
 .inst-tabs > button { flex: none; min-height: 2.75rem; padding-inline: 0.9rem; border-radius: var(--radius-btn); font-weight: 700; color: var(--ink-soft); }
 .inst-tabs > button:hover { background: var(--surface); color: var(--ink); }
 .inst-tabs > button[aria-selected="true"] { background: var(--pen); color: var(--chalk); }
@@ -64,3 +64,18 @@
 .inst-meters { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); margin-block: 0.4rem; }
 .inst-meters dt { font-size: 0.8rem; color: var(--ink-soft); }
 .inst-meters dd { font-weight: 700; font-size: 1.15rem; }
+
+/* Logged out: one card for each kind of person. */
+.inst-roles { display: grid; gap: 0.75rem; }
+@media (min-width: 40rem) { .inst-roles { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 64rem) { .inst-roles { grid-template-columns: repeat(3, 1fr); } }
+.inst-roles > li { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.inst-roles h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; }
+.inst-roles p { color: var(--ink-soft); }
+.inst-roles > li > div { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: auto; padding-top: 0.25rem; }
+.inst-new { padding-top: 1.25rem; border-top: 1px solid var(--line-strong); }
+.inst-demo { margin-bottom: 1.25rem; padding: 0.75rem 1rem; background: var(--marigold-soft); border: 2px dashed var(--marigold-deep); border-radius: var(--radius-card); }
+.inst-demo nav { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.5rem; }
+.inst-demo a { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.8rem; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-btn); font-weight: 700; }
+.inst-demo a[aria-current="page"] { background: var(--pen); border-color: var(--pen); color: var(--chalk); }
+.inst-cal .text-soft { color: rgb(245 248 242 / 0.78); }

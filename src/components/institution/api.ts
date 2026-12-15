@@ -1,11 +1,31 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { InstitutionView } from '@/lib/institution';
+import { dateKey, type DemoRole, type InstitutionView } from '@/lib/institution';
 
 export type Sent<T = Record<string, unknown>> = { ok: true; data: T } | { ok: false; error: string };
 
+/** Set while looking around the demo: everything then goes to the made-up school. */
+let demo: DemoRole | null = null;
+export const setDemo = (role: DemoRole | null) => { demo = role; };
+const KEY = 'avt:demo-school';
+const steps = (): { as: DemoRole; body: object }[] => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]'); } catch { return []; } };
+export const resetDemo = () => { try { sessionStorage.removeItem(KEY); } catch { /* private mode */ } };
+
+export async function demoCall(as: DemoRole, next?: object): Promise<{ view: InstitutionView; result: unknown; problem: string } | null> {
+  const response = await fetch('/api/institution/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ as, today: dateKey(new Date()), steps: steps(), next }) }).catch(() => null);
+  return response?.ok ? await response.json() : null;
+}
+
 export async function send<T = Record<string, unknown>>(body: object): Promise<Sent<T>> {
+  if (demo) {
+    const done = await demoCall(demo, body);
+    if (!done) return { ok: false, error: 'The demo could not be reached.' };
+    if (done.problem) return { ok: false, error: done.problem };
+    // Asking the assistant changes nothing, so it is not replayed.
+    if ((body as { action: string }).action !== 'assistant') try { sessionStorage.setItem(KEY, JSON.stringify([...steps(), { as: demo, body }].slice(-30))); } catch { /* private mode */ }
+    return { ok: true, data: done.result as T };
+  }
   const response = await fetch('/api/institution', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   const data = await response?.json().catch(() => null);
   if (response?.ok) return { ok: true, data: data as T };

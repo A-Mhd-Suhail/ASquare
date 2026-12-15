@@ -3,14 +3,20 @@
 /** The page for verified recruiters (Talent Hub) and for verified sponsors. */
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Logo } from '@/components/ui/SiteHeader';
 import { SKILLS } from '@/lib/club';
 import { ORG, roleFit, type InterestKind, type OrgKind, type Role, type ScoutView, type Talent } from '@/lib/talent';
+import { demoScout } from './demo';
 
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: string } | { kind: 'in'; view: ScoutView };
 
+/** Set while showing the demo: buttons then change only what is on screen. */
+let demoChange: ((body: Record<string, unknown>) => void) | null = null;
+
 async function send(body: object): Promise<string> {
+  if (demoChange) { demoChange(body as Record<string, unknown>); return ''; }
   const response = await fetch('/api/scout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   if (response?.ok) return '';
   return (await response?.json().catch(() => null))?.error ?? 'That did not work. Check the internet connection.';
@@ -35,10 +41,7 @@ function Door({ kind, done }: { kind: OrgKind; done(): void }) {
       setProblem(failed);
       if (!failed) done();
     }}>
-      <div className="seg w-full" role="group" aria-label="Log in or apply">
-        <button type="button" aria-pressed={!join} onClick={() => { setJoin(false); setProblem(''); }}>Log in</button>
-        <button type="button" aria-pressed={join} onClick={() => { setJoin(true); setProblem(''); }}>Apply for access</button>
-      </div>
+      <h2 className="text-2xl font-bold">{join ? 'Apply for access' : kind === 'sponsor' ? 'Sponsor login' : 'Company login'}</h2>
       {join && field('company', 'Company or organisation', 'text', 'organization')}
       {join && field('person', 'Your name', 'text', 'name')}
       {join && field('website', 'Website', 'text', 'url')}
@@ -54,6 +57,10 @@ function Door({ kind, done }: { kind: OrgKind; done(): void }) {
       {join && <p className="text-sm text-soft">Password: 8 letters or more. To keep out fake {kind === 'sponsor' ? 'offers' : 'jobs'}, the site owner checks your website and registration number before any student can be seen.</p>}
       {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
       <button type="submit" className="btn btn-primary w-full" disabled={busy}>{join ? 'Send application' : 'Log in'}</button>
+      <p className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-sm">
+        <button type="button" className="link min-h-11" onClick={() => { setJoin(!join); setProblem(''); }}>{join ? 'I already have access' : 'Apply for access'}</button>
+        <Link href={`${ORG[kind].path}?demo=1`} className="link">Try the demo</Link>
+      </p>
     </form>
   );
 }
@@ -132,7 +139,9 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
   const [roleId, setRoleId] = useState('');
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [find, setFind] = useState('');
+  const demo = useSearchParams().has('demo');
   const load = useCallback(async () => {
+    if (demo) return;
     try {
       const response = await fetch('/api/scout');
       if (response.ok) return setState({ kind: 'in', view: await response.json() as ScoutView });
@@ -141,10 +150,18 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
     } catch {
       setState({ kind: 'off', message: 'No internet connection.' });
     }
-  }, []);
+  }, [demo]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the recruiter's page from the server after mounting.
   useEffect(() => { void load(); }, [load]);
-  const view = state.kind === 'in' ? state.view : null;
+  const [sample, setSample] = useState(() => demoScout(kind));
+  useEffect(() => {
+    if (!demo) return;
+    demoChange = (body) => setSample((v) => (body.action === 'interest'
+      ? { ...v, students: v.students.map((s) => (s.username === body.username ? { ...s, interested: true } : s)) }
+      : body.action === 'role' ? { ...v, me: { ...v.me, roles: [...v.me.roles, { id: `demo-${v.me.roles.length}`, title: String(body.title), skills: body.skills as string[], minScore: Number(body.minScore) }] } } : v));
+    return () => { demoChange = null; };
+  }, [demo]);
+  const view = demo ? sample : state.kind === 'in' ? state.view : null;
   const wanted = find.trim().toLowerCase();
   const role = view?.me.roles.find((r) => r.id === roleId);
   const found = view?.students.filter((s) => !wanted || [s.username, ...s.skills, ...s.certificates.map((c) => c.title), ...s.projects.map((p) => p.language)].some((t) => t.toLowerCase().includes(wanted))) ?? [];
@@ -154,7 +171,8 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
       <header className="talent-head">
         <div className="talent-wrap flex items-center justify-between gap-3">
           <Logo light />
-          {view && <button type="button" className="talent-out" onClick={async () => { await send({ action: 'logout' }); await load(); }}>Log out</button>}
+          {demo && <Link href={ORG[kind].path} className="talent-out inline-flex items-center">Leave demo</Link>}
+          {view && !demo && <button type="button" className="talent-out" onClick={async () => { await send({ action: 'logout' }); await load(); }}>Log out</button>}
         </div>
         <div className="talent-wrap">
           <h1>{org.title}</h1>
@@ -162,9 +180,10 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
         </div>
       </header>
       <main id="main" className="talent-wrap py-8">
-        {state.kind === 'loading' && <p role="status">Loading…</p>}
-        {state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
-        {state.kind === 'out' && <Door kind={kind} done={() => void load()} />}
+        {!demo && state.kind === 'loading' && <p role="status">Loading…</p>}
+        {!demo && state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
+        {demo && <p className="notice mb-5 !p-4" data-testid="demo-bar"><strong>Demo.</strong> These students and this {kind === 'sponsor' ? 'sponsor' : 'company'} are made up. Nothing you press is saved or sent.</p>}
+        {!demo && (state.kind === 'out' || state.kind === 'off') && <Door kind={kind} done={() => void load()} />}
         {view && view.me.kind !== kind && <p className="notice !p-5">This is a {view.me.kind} account. <Link className="link" href={ORG[view.me.kind].path}>Open {ORG[view.me.kind].title}</Link>.</p>}
         {view && view.me.kind === kind && !view.me.approved && <p className="notice !p-5" data-testid="talent-waiting">Thank you, {view.me.person}. Your application for {view.me.company} is being checked: we look at your website and registration number. Students appear here once it is approved.</p>}
         {view?.me.approved && view.me.kind === kind && (

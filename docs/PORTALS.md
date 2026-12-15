@@ -1,7 +1,18 @@
 # Portals: what works and what is a prototype (16 December 2026)
 
 ## Home page
-The home page opens with **Choose your portal**: Institution, Student, Recruiters and companies, Sponsors and investors. Below them, side by side: **Parent portal** and **Admin**.
+A light page: the lesson board at the top, four learning cards, then **Choose your portal** with four small cards (Institution, My Study Room, Recruiters, Sponsors). **Parent portal** and **Admin** are at the very bottom.
+
+## One-click demos (`/demo`)
+No password. Everything is made up.
+
+| Demo | What it is |
+|---|---|
+| Student, Teacher, Head Master, Parent, Institution admin | The real institution screens on a made-up school. Changes stay in the visitor's browser tab and show up in the other demo roles. No cookie, no database, no AI. |
+| Recruiters, Sponsors | The real screens with made-up students, all inside the browser. |
+| My Study Room, Site admin | Fixed sample screens, not the real ones. Buttons cannot change anything. |
+
+The institution login page (`/institution`) shows one card per role; registering is a separate link below.
 
 ## Institution portal (`/institution`)
 | Part | Status |
