@@ -9,7 +9,7 @@ let club: Club;
 beforeAll(async () => { dir = await mkdtemp(path.join(tmpdir(), 'talent-')); club = new Club(fileStore(dir), 'secret'); });
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
-const apply = async (email: string) => club.whoScout((await club.applyScout({ company: 'Acme', person: 'Priya', email, password: 'long-enough' })).token);
+const apply = async (email: string) => club.whoScout((await club.applyScout({ company: 'Acme', person: 'Priya', email, password: 'long-enough', website: 'acme.example', registration: 'U12345TN2020PTC1', city: 'Chennai', about: 'We build apps and hire Python interns.' })).token);
 
 describe('Talent Hub keeps students safe', () => {
   it('shows nobody until the parent switches it on and the recruiter is approved', async () => {
@@ -43,7 +43,7 @@ describe('Talent Hub keeps students safe', () => {
 
   it('needs the student’s password, and switching off removes the student and the offers', async () => {
     await expect(club.list('asha_1', 'wrong', false)).rejects.toThrow('do not match');
-    expect(await club.list('asha_1', 'pw', false)).toEqual({ listed: false, interests: [] });
+    expect(await club.list('asha_1', 'pw', false)).toEqual({ listed: false, sponsorable: false, interests: [] });
     const scout = await club.whoScout((await club.scoutLogIn('hr@acme.example', 'long-enough')).token);
     expect((await club.talent(scout)).students).toEqual([]);
     await club.approveScout(scout.id, false);

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { LiveDemo } from '@/components/landing/LiveDemo';
+import { Portals } from '@/components/landing/Portals';
 import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { CHARACTER_IDS, CHARACTERS } from '@/lib/characters/registry';
 import { Logo } from '@/components/ui/SiteHeader';
@@ -10,6 +11,7 @@ import { SUBJECT_IDS } from '@/lib/curriculum/types';
 import { SUBJECT_TITLES } from '@/lib/curriculum';
 import { subjectTint, subjectWash } from '@/lib/subject-tint';
 import './landing.css';
+import './portals.css';
 
 const MOMENTS = [
   { say: 'Nebula teaches', board: '4 + 3 = ?', note: 'She speaks and draws, one small step at a time.' },
@@ -61,11 +63,7 @@ export default function Home() {
       </header>
 
       <main id="main">
-        <nav aria-label="Who is using Nebula" className="lp-wrap hm-doors">
-          <Link href="/dashboard" className="hm-door" data-door="student"><span aria-hidden="true">🎒</span><span><strong>I am a student</strong>Log in and learn</span></Link>
-          <Link href="/parent" className="hm-door" data-door="parent"><span aria-hidden="true">👨‍👩‍👧</span><span><strong>I am a parent</strong>Open the parent portal</span></Link>
-          <Link href="/talent" className="hm-door" data-door="talent"><span aria-hidden="true">🚀</span><span><strong>I am a recruiter</strong>Nebula Talent Hub</span></Link>
-        </nav>
+        <Portals />
 
         <section aria-label="Ways to learn" className="hm-ways">
           <div className="lp-wrap hm-ways-grid">

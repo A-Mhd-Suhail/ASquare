@@ -118,8 +118,10 @@ test('each student has their own PIN, wrong tries lock, and a parent can reset i
 
 test('Learn and Test are the two main actions', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('main').getByRole('link', { name: /^Learn\s*Start a lesson/ })).toBeInViewport();
-  await expect(page.getByRole('main').getByRole('link', { name: /^Tests\s*Take a test/ })).toBeInViewport();
+  // The portals come first; a student's way in is on the first screen, and Learn and Tests follow below them.
+  await expect(page.getByRole('region', { name: 'Choose your portal' }).getByRole('link', { name: 'Start learning' })).toBeInViewport();
+  await expect(page.getByRole('main').getByRole('link', { name: /^Learn\s*Start a lesson/ })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: /^Tests\s*Take a test/ })).toBeVisible();
   await withLearners(page, [{ grade: 'c2' }]);
   await page.goto('/dashboard');
   const both = page.getByTestId('learn-test').getByRole('link');

@@ -1,0 +1,188 @@
+'use client';
+
+/** The page for verified recruiters (Talent Hub) and for verified sponsors. */
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { Logo } from '@/components/ui/SiteHeader';
+import { SKILLS } from '@/lib/club';
+import { ORG, roleFit, type InterestKind, type OrgKind, type Role, type ScoutView, type Talent } from '@/lib/talent';
+
+type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: string } | { kind: 'in'; view: ScoutView };
+
+async function send(body: object): Promise<string> {
+  const response = await fetch('/api/scout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+  if (response?.ok) return '';
+  return (await response?.json().catch(() => null))?.error ?? 'That did not work. Check the internet connection.';
+}
+
+function Door({ kind, done }: { kind: OrgKind; done(): void }) {
+  const [join, setJoin] = useState(false);
+  const [form, setForm] = useState({ company: '', person: '', email: '', password: '', website: '', registration: '', city: '', about: '' });
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const field = (key: keyof typeof form, label: string, type = 'text', auto = 'off') => (
+    <label className="block font-bold">{label}
+      <input type={type} className="field mt-1 block w-full" value={form[key]} maxLength={type === 'password' ? 200 : 120} autoComplete={auto} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+    </label>
+  );
+  return (
+    <form className="panel mx-auto w-full max-w-md space-y-3" onSubmit={async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      const failed = await send(join ? { action: 'apply', kind, ...form } : { action: 'login', kind, email: form.email, password: form.password || ' ' });
+      setBusy(false);
+      setProblem(failed);
+      if (!failed) done();
+    }}>
+      <div className="seg w-full" role="group" aria-label="Log in or apply">
+        <button type="button" aria-pressed={!join} onClick={() => { setJoin(false); setProblem(''); }}>Log in</button>
+        <button type="button" aria-pressed={join} onClick={() => { setJoin(true); setProblem(''); }}>Apply for access</button>
+      </div>
+      {join && field('company', 'Company or organisation', 'text', 'organization')}
+      {join && field('person', 'Your name', 'text', 'name')}
+      {join && field('website', 'Website', 'text', 'url')}
+      {join && field('registration', 'Company registration number (CIN, LLPIN, GSTIN or trust number)')}
+      {join && field('city', 'City of your office', 'text', 'address-level2')}
+      {join && (
+        <label className="block font-bold">{kind === 'sponsor' ? 'Why you want to support students' : 'What your organisation does and the roles you hire for'}
+          <textarea className="field mt-1 block w-full" rows={3} maxLength={400} value={form.about} onChange={(e) => setForm({ ...form, about: e.target.value })} />
+        </label>
+      )}
+      {field('email', 'Work email', 'email', 'email')}
+      {field('password', 'Password', 'password', join ? 'new-password' : 'current-password')}
+      {join && <p className="text-sm text-soft">Password: 8 letters or more. To keep out fake {kind === 'sponsor' ? 'offers' : 'jobs'}, the site owner checks your website and registration number before any student can be seen.</p>}
+      {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
+      <button type="submit" className="btn btn-primary w-full" disabled={busy}>{join ? 'Send application' : 'Log in'}</button>
+    </form>
+  );
+}
+
+function Card({ student, sent, org, fit }: { student: Talent; sent(): void; org: OrgKind; fit?: { shared: number; ready: boolean } }) {
+  const offers = ORG[org].offers as Record<string, string>;
+  const [kind, setKind] = useState<InterestKind>(Object.keys(offers)[0] as InterestKind);
+  const [message, setMessage] = useState('');
+  const [problem, setProblem] = useState('');
+  return (
+    <li className="talent-card" data-testid="talent">
+      <div className="flex items-center gap-3">
+        <span className="talent-face" aria-hidden="true">{student.avatar}</span>
+        <div className="min-w-0 flex-1"><h3 className="truncate text-lg font-bold">{student.username}</h3><p className="text-sm text-soft">{student.level}</p></div>
+        <p className="text-right"><strong className="block font-display text-2xl tnum">{student.score}</strong><span className="text-xs text-soft">Nebula Score</span></p>
+      </div>
+      {fit && <p className="mt-2 text-sm font-bold" data-testid="fit">{fit.ready ? `Good fit: ${fit.shared} matching skill${fit.shared === 1 ? '' : 's'}` : 'Does not meet this role yet'}</p>}
+      {student.skills.length > 0 && <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Skills">{student.skills.map((s) => <li key={s} className="talent-skill">{s}</li>)}</ul>}
+      <p className="mt-3 text-sm text-soft tnum">{student.certificates.length} certificates, {student.projects.length} projects, {student.lessons} lessons, {student.streak} day streak</p>
+      {student.certificates.length > 0 && (
+        <details className="talent-more"><summary>Certificates</summary>
+          <ul>{student.certificates.map((c) => <li key={c.id}><strong>{c.title}</strong>: {c.right} of {c.total}. Number {c.id}</li>)}</ul>
+        </details>
+      )}
+      {student.projects.length > 0 && (
+        <details className="talent-more"><summary>Projects</summary>
+          <ul>{student.projects.map((p, i) => <li key={i}><strong>{p.title}</strong> ({p.language})<p>{p.about}</p>{p.code && <pre tabIndex={0}>{p.code}</pre>}</li>)}</ul>
+        </details>
+      )}
+      <details className="talent-more"><summary>{student.interested ? 'Interest sent. Send again' : 'Show interest'}</summary>
+        <form className="mt-2 space-y-2" onSubmit={async (e) => {
+          e.preventDefault();
+          const failed = await send({ action: 'interest', username: student.username, kind, message });
+          setProblem(failed);
+          if (!failed) { setMessage(''); sent(); }
+        }}>
+          <label className="block font-bold">Offer<select className="field mt-1 block w-full" value={kind} onChange={(e) => setKind(e.target.value as InterestKind)}>{Object.entries(offers).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label className="block font-bold">Message to the parent<textarea className="field mt-1 block w-full" rows={3} maxLength={400} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
+          <p className="text-sm text-soft">The student’s parent sees this with your company, name and email. No links or phone numbers.</p>
+          {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
+          <button type="submit" className="btn btn-primary">Send to the parent</button>
+        </form>
+      </details>
+    </li>
+  );
+}
+
+function Roles({ roles, changed }: { roles: Role[]; changed(): void }) {
+  const [title, setTitle] = useState('');
+  const [skills, setSkills] = useState<string[]>([]);
+  const [minScore, setMinScore] = useState('0');
+  const [problem, setProblem] = useState('');
+  return (
+    <details className="talent-more panel !mt-0">
+      <summary>Roles you are hiring for ({roles.length})</summary>
+      <form className="mt-3 space-y-3" onSubmit={async (e) => {
+        e.preventDefault();
+        const failed = await send({ action: 'role', title, skills, minScore: Number(minScore) || 0 });
+        setProblem(failed);
+        if (!failed) { setTitle(''); setSkills([]); changed(); }
+      }}>
+        <label className="block font-bold">Role<input className="field mt-1 block w-full" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Python intern" /></label>
+        <fieldset><legend className="font-bold">Skills needed</legend>
+          <div className="mt-1 flex flex-wrap gap-2">{SKILLS.map((s) => <label key={s} className="talent-skill flex items-center gap-1"><input type="checkbox" checked={skills.includes(s)} onChange={(e) => setSkills(e.target.checked ? [...skills, s] : skills.filter((x) => x !== s))} />{s}</label>)}</div>
+        </fieldset>
+        <label className="block font-bold">Lowest Nebula Score<input type="number" min={0} className="field mt-1 block w-40" value={minScore} onChange={(e) => setMinScore(e.target.value)} /></label>
+        {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
+        <button type="submit" className="btn btn-primary">Add role</button>
+      </form>
+    </details>
+  );
+}
+
+export function OrgPortal({ kind }: { kind: OrgKind }) {
+  const org = ORG[kind];
+  const [roleId, setRoleId] = useState('');
+  const [state, setState] = useState<State>({ kind: 'loading' });
+  const [find, setFind] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch('/api/scout');
+      if (response.ok) return setState({ kind: 'in', view: await response.json() as ScoutView });
+      if (response.status === 401) return setState({ kind: 'out' });
+      setState({ kind: 'off', message: (await response.json().catch(() => null))?.error ?? 'The server cannot be reached.' });
+    } catch {
+      setState({ kind: 'off', message: 'No internet connection.' });
+    }
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the recruiter's page from the server after mounting.
+  useEffect(() => { void load(); }, [load]);
+  const view = state.kind === 'in' ? state.view : null;
+  const wanted = find.trim().toLowerCase();
+  const role = view?.me.roles.find((r) => r.id === roleId);
+  const found = view?.students.filter((s) => !wanted || [s.username, ...s.skills, ...s.certificates.map((c) => c.title), ...s.projects.map((p) => p.language)].some((t) => t.toLowerCase().includes(wanted))) ?? [];
+  const students = role ? [...found].sort((a, b) => { const x = roleFit(role, a); const y = roleFit(role, b); return Number(y.ready) - Number(x.ready) || y.shared - x.shared || b.score - a.score; }) : found;
+  return (
+    <div className="talent">
+      <header className="talent-head">
+        <div className="talent-wrap flex items-center justify-between gap-3">
+          <Logo light />
+          {view && <button type="button" className="talent-out" onClick={async () => { await send({ action: 'logout' }); await load(); }}>Log out</button>}
+        </div>
+        <div className="talent-wrap">
+          <h1>{org.title}</h1>
+          <p>{kind === 'sponsor' ? 'Support students through what they have built and passed: certificates, projects and skills. Only verified sponsors see anything. Parents decide who is listed and who replies.' : 'Meet students through what they have built and passed: certificates, projects and skills. Only verified companies see anything. Parents decide who is listed and who replies.'}</p>
+        </div>
+      </header>
+      <main id="main" className="talent-wrap py-8">
+        {state.kind === 'loading' && <p role="status">Loading…</p>}
+        {state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
+        {state.kind === 'out' && <Door kind={kind} done={() => void load()} />}
+        {view && view.me.kind !== kind && <p className="notice !p-5">This is a {view.me.kind} account. <Link className="link" href={ORG[view.me.kind].path}>Open {ORG[view.me.kind].title}</Link>.</p>}
+        {view && view.me.kind === kind && !view.me.approved && <p className="notice !p-5" data-testid="talent-waiting">Thank you, {view.me.person}. Your application for {view.me.company} is being checked: we look at your website and registration number. Students appear here once it is approved.</p>}
+        {view?.me.approved && view.me.kind === kind && (
+          <>
+            {kind === 'recruiter' && (
+              <div className="mb-5 grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
+                <Roles roles={view.me.roles} changed={() => void load()} />
+                {view.me.roles.length > 0 && <label className="block font-bold">Rank students for<select className="field mt-1 block w-full" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">Highest score first</option>{view.me.roles.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
+              </div>
+            )}
+            <label className="block max-w-md font-bold">Search by skill, course or username<input type="search" className="field mt-1 block w-full" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+            <h2 className="sr-only">Students</h2>
+            {students.length ? <ul className="talent-grid">{students.map((s) => <Card key={s.username} student={s} org={kind} fit={role ? roleFit(role, s) : undefined} sent={() => void load()} />)}</ul>
+              : <p className="mt-6 text-soft">{wanted ? 'Nobody matches that.' : 'No student is listed yet.'}</p>}
+          </>
+        )}
+        <p className="mt-10 text-sm text-soft"><Link href="/privacy" className="link">How information is handled</Link></p>
+      </main>
+    </div>
+  );
+}

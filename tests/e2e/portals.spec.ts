@@ -1,0 +1,230 @@
+/**
+ * The portal home page and Nebula for Institutions, end to end: an institution registers, the site owner
+ * verifies it, it gives IDs, builds a timetable, and the teacher, student and parent each see their part.
+ * No AI is reached: this server has no local model, so notes are made from the board lines.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+const tag = Date.now().toString(36).slice(-6).toUpperCase();
+const fits = () => document.documentElement.scrollWidth <= window.innerWidth;
+const axe = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`);
+const fresh = async (browser: Browser, baseURL?: string) => (await browser.newContext({ baseURL })).newPage();
+
+for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['desktop', { width: 1280, height: 800 }]] as const) {
+  test(`home: four portals, with Parent and Admin side by side below (${size})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    // The hero fades in; colours are measured once it has settled.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const portals = page.getByRole('region', { name: 'Choose your portal' });
+    await expect(portals.getByRole('heading', { level: 3 })).toHaveText(['Institution', 'Student', 'Recruiters and companies', 'Sponsors and investors']);
+    const ledge = portals.getByRole('navigation', { name: 'Parents and admin' });
+    await expect(ledge.getByRole('link')).toHaveCount(2);
+    if (size === 'desktop') {
+      const [parent, admin] = await Promise.all([ledge.getByRole('link', { name: /Parent portal/ }).boundingBox(), ledge.getByRole('link', { name: /Admin/ }).boundingBox()]);
+      expect(Math.abs(parent!.y - admin!.y)).toBeLessThan(2);
+    }
+    expect(await page.evaluate(fits)).toBe(true);
+    expect(await axe(page)).toEqual([]);
+    await portals.screenshot({ path: `test-results/sweep/${size}-home-portals.png` });
+    await portals.getByRole('link', { name: 'Open Sponsors' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Nebula Sponsors' })).toBeVisible();
+  });
+}
+
+test('an institution is verified, gives IDs, and its HM, teacher, student and parent each see their part', async ({ page, browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const day = new Date().getDay();
+  const schoolDay = day === 0 ? 1 : day;
+
+  // Register.
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Register an institution' }).click();
+  await page.getByLabel('Institution name').fill(`Green Valley ${tag}`);
+  await page.getByLabel('City or town').fill('Madurai');
+  await page.getByLabel(/Board or university/).fill('CBSE');
+  await page.getByLabel(/Registration, affiliation/).fill(`UDISE${tag}`);
+  await page.getByLabel(/Your name/).fill('R Kumar');
+  await page.getByLabel('Office phone').fill('0452 123 4567');
+  await page.getByLabel('Official email').fill(`office_${tag}@gv.example`);
+  await page.getByLabel(/Admin password/).fill('admin-pass-1');
+  await page.getByLabel('Registration or affiliation certificate').check();
+  await page.getByLabel('ID proof of the principal or owner').check();
+  await page.getByLabel(/I am allowed to register/).check();
+  await page.getByRole('button', { name: 'Send for verification' }).click();
+  const code = (await page.getByTestId('registered').locator('.inst-id').textContent())!.trim();
+  expect(code).toMatch(/^INS-[A-Z0-9]{6}$/);
+  await page.screenshot({ path: 'test-results/sweep/institution-registered.png', fullPage: true });
+
+  const logIn = async (p: Page, id: string, password: string, parent = false) => {
+    await p.goto('/institution');
+    if (parent) await p.getByRole('button', { name: 'Parent', exact: true }).click();
+    await p.getByLabel('Institution ID').fill(code);
+    await p.getByLabel(parent ? 'Your child’s student ID' : 'Your ID').fill(id);
+    await p.getByLabel(parent ? 'Your child’s password' : 'Password', { exact: true }).fill(password);
+    await p.getByRole('button', { name: parent ? 'Open my child’s school page' : 'Log in to my institution' }).click();
+  };
+  await logIn(page, 'ADMIN', 'admin-pass-1');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('still being verified');
+
+  // The site owner checks and approves.
+  const owner = await fresh(browser, baseURL);
+  await owner.goto('/admin');
+  await owner.getByLabel('Admin password').fill('12345');
+  await owner.getByRole('button', { name: 'Log in' }).click();
+  await owner.getByRole('tab', { name: 'Verify' }).click();
+  const row = owner.getByTestId('admin-institution').filter({ hasText: code });
+  await expect(row).toContainText(`UDISE${tag}`);
+  await owner.getByLabel('Approval code').fill('e2e-recruiter-code');
+  await row.getByRole('button', { name: /^Approve/ }).click();
+  await expect(row.getByText('Approved')).toBeVisible();
+  await owner.screenshot({ path: 'test-results/sweep/admin-verify.png', fullPage: true });
+
+  // The institution admin gives IDs.
+  await page.getByRole('button', { name: 'Log in to my institution' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'R Kumar' })).toBeVisible();
+  await page.getByRole('tab', { name: 'People and IDs' }).click();
+  const issue = async (role: string, name: string, cls = '', subjects = '') => {
+    await page.getByLabel('Role').selectOption({ label: role });
+    await page.getByLabel('Full name').fill(name);
+    if (cls) await page.getByLabel(/Class/).first().fill(cls);
+    if (subjects) await page.getByLabel(/Subjects/).fill(subjects);
+    await page.getByRole('button', { name: 'Create ID' }).click();
+    const slip = page.getByTestId('issued');
+    await expect(slip).toContainText(name);
+    const id = (await slip.getByTestId('issued-id').textContent())!;
+    const password = (await slip.getByTestId('issued-password').textContent())!;
+    await slip.getByRole('button', { name: 'Done' }).click();
+    return { id, password };
+  };
+  const hm = await issue('Head Master', 'Lakshmi');
+  const teacher = await issue('Teacher', 'Meena', '', 'Maths');
+  const student = await issue('Student', 'Kavi', '8-A');
+  await issue('Student', 'Anu', '8-A');
+  expect([hm.id, teacher.id, student.id]).toEqual(['HM-01', 'T-001', 'S-0001']);
+
+  // The Head Master builds the timetable and syllabus, sees totals, and switches on the classroom camera.
+  const head = await fresh(browser, baseURL);
+  await logIn(head, hm.id, hm.password);
+  await expect(head.getByTestId('stat-Teachers')).toContainText('1');
+  await expect(head.getByTestId('stat-Students')).toContainText('2');
+  await head.getByRole('tab', { name: 'Timetable and syllabus' }).click();
+  const period = head.locator('form', { has: head.getByRole('heading', { name: 'Add a period' }) });
+  await period.getByLabel('Day').selectOption(String(schoolDay));
+  await period.getByLabel('Starts').fill('09:00');
+  await period.getByLabel('Ends').fill('09:45');
+  await period.getByLabel('Class').fill('8-A');
+  await period.getByLabel('Subject').fill('Maths');
+  await period.getByLabel('Teacher').selectOption({ label: 'Meena (T-001)' });
+  await period.getByRole('button', { name: 'Add period' }).click();
+  await expect(head.getByTestId('period')).toContainText('8-A Maths');
+  const syllabus = head.locator('form', { has: head.getByRole('heading', { name: /Syllabus/ }) });
+  await syllabus.getByLabel('Class').fill('8-A');
+  await syllabus.getByLabel('Subject').fill('Maths');
+  await syllabus.getByLabel(/Topics, one on each line/).fill('Fractions\nDecimals\nRatios');
+  await syllabus.getByRole('button', { name: 'Save syllabus' }).click();
+  await expect(syllabus).toContainText('3 topics');
+  await head.getByRole('tab', { name: 'SI-Monitor' }).click();
+  await expect(head.getByTestId('monitor-notice')).toContainText('No video or photo is saved');
+  await head.getByLabel(/We have read this/).check();
+  await head.getByRole('button', { name: 'Switch on the classroom camera' }).click();
+  await expect(head.getByTestId('monitor-state')).toContainText('On since');
+  expect(await head.evaluate(fits)).toBe(true);
+  await head.screenshot({ path: 'test-results/sweep/hm-monitor.png', fullPage: true });
+
+  // The teacher: today's class, attendance, notes and the classroom report.
+  const teach = await fresh(browser, baseURL);
+  await logIn(teach, teacher.id, teacher.password);
+  if (day !== 0) await expect(teach.getByTestId('today-class')).toContainText('8-A');
+  await teach.getByRole('tab', { name: 'Attendance' }).click();
+  await teach.getByRole('checkbox', { name: /Kavi/ }).check();
+  await teach.getByRole('button', { name: 'Save attendance' }).click();
+  await expect(teach.getByRole('status')).toContainText('1 present, 1 absent');
+  await teach.getByRole('tab', { name: 'Notes' }).click();
+  await teach.getByLabel('Title').fill('Fractions');
+  await teach.getByLabel('Notes for students').fill('A fraction is a part of a whole. 1/2 means one of two equal parts.');
+  await teach.getByRole('button', { name: 'Save notes' }).click();
+  await expect(teach.getByTestId('note')).toContainText('one of two equal parts');
+  if (day !== 0) {
+    await teach.getByRole('tab', { name: 'Classroom camera' }).click();
+    await teach.getByLabel('Today’s class').selectOption({ index: 1 });
+    await expect(teach.getByTestId('consent-count')).toContainText('0 of 2');
+    await teach.getByLabel('What was written on the board').fill('Fractions\nA fraction is a part of a whole\n1/2 = 2/4');
+    await teach.getByRole('button', { name: 'End class and send report' }).click();
+    await expect(teach.getByTestId('class-report')).toContainText('Fractions');
+    await expect(teach.getByTestId('topic-match')).toHaveText('100%');
+    await teach.screenshot({ path: 'test-results/sweep/teacher-report.png', fullPage: true });
+  }
+
+  // The student: calendar, notes, attendance, a doubt to the teacher and the assistant.
+  const learner = await fresh(browser, baseURL);
+  await learner.setViewportSize({ width: 390, height: 844 });
+  await logIn(learner, student.id, student.password);
+  await expect(learner.getByRole('heading', { level: 1, name: 'Kavi' })).toBeVisible();
+  if (day !== 0) await expect(learner.getByTestId('today-class')).toContainText('Fractions');
+  await learner.getByRole('tab', { name: 'Calendar' }).click();
+  await expect(learner.getByRole('heading', { name: /\d{4}$/ }).first()).toBeVisible();
+  if (day !== 0) await expect(learner.getByTestId('day-class')).toContainText('topic 1 of 3');
+  await learner.screenshot({ path: 'test-results/sweep/student-calendar.png', fullPage: true });
+  await learner.getByRole('tab', { name: 'Notes' }).click();
+  await expect(learner.getByTestId('note').first()).toBeVisible();
+  if (day !== 0) await expect(learner.getByTestId('note').filter({ hasText: 'Copied from the class board' })).toContainText('1/2 = 2/4');
+  await learner.getByRole('tab', { name: 'Attendance' }).click();
+  await expect(learner.getByTestId('attendance-percent')).toHaveText('0%');
+  await learner.getByRole('tab', { name: 'Doubts' }).click();
+  await learner.getByLabel('Teacher').selectOption({ index: 1 });
+  await learner.getByLabel('Your doubt').fill('Why is 2/4 the same as 1/2?');
+  await learner.getByRole('button', { name: 'Send' }).click();
+  await expect(learner.getByTestId('doubt')).toContainText('Waiting for an answer');
+  await learner.getByRole('tab', { name: 'My assistant' }).click();
+  await learner.getByLabel('Ask your assistant').fill('What are my classes today?');
+  await learner.getByRole('button', { name: 'Ask' }).click();
+  await expect(learner.getByTestId('assistant-answer')).toContainText(day === 0 ? 'no classes' : 'Maths');
+  expect(await learner.evaluate(fits)).toBe(true);
+  expect(await axe(learner)).toEqual([]);
+  await expect(learner.getByRole('link', { name: /Campus/ })).toHaveCount(0);
+
+  // The teacher answers; the Head Master sees the report under the teacher's name.
+  await teach.getByRole('tab', { name: 'Doubts' }).click();
+  await teach.getByLabel('Answer to Kavi').fill('Both are half of the whole.');
+  await teach.getByRole('button', { name: 'Answer' }).click();
+  await expect(teach.getByTestId('doubt')).toContainText('Both are half');
+  if (day !== 0) {
+    await head.getByRole('tab', { name: 'Classroom reports' }).click();
+    await expect(head.getByRole('region', { name: 'Reports for Meena' })).toContainText('average match 100%');
+  }
+
+  // The parent decides about the camera.
+  const parent = await fresh(browser, baseURL);
+  await logIn(parent, student.id, student.password, true);
+  await expect(parent.getByRole('heading', { level: 1, name: 'Kavi’s parent' })).toBeVisible();
+  await parent.getByRole('tab', { name: 'Camera permission' }).click();
+  await parent.getByLabel(/I am Kavi’s parent/).check();
+  await parent.getByRole('button', { name: 'I agree' }).click();
+  await expect(parent.getByTestId('parent-consent-state')).toContainText('You agreed');
+  await parent.getByRole('tab', { name: 'G-Book' }).click();
+  await expect(parent.getByTestId('gbook')).toContainText('Attendance 0%');
+});
+
+test('a sponsor applies with organisation details and waits for the site owner', async ({ page }) => {
+  await page.goto('/sponsor');
+  await page.getByRole('button', { name: 'Apply for access' }).click();
+  await page.getByLabel('Company or organisation').fill(`Hope Trust ${tag}`);
+  await page.getByLabel('Your name').fill('Arun');
+  await page.getByLabel('Website').fill('hope.example');
+  await page.getByLabel(/Company registration number/).fill('TRUST-2020-123');
+  await page.getByLabel('City of your office').fill('Coimbatore');
+  await page.getByLabel(/Why you want to support/).fill('We pay school fees for children who love science.');
+  await page.getByLabel('Work email').fill(`hope_${tag.toLowerCase()}@trust.example`);
+  await page.getByLabel('Password').fill('long-enough');
+  await page.getByRole('button', { name: 'Send application' }).click();
+  await expect(page.getByTestId('talent-waiting')).toContainText('registration number');
+});
+
+test('distraction-free lessons list opens a lesson on the board', async ({ page }) => {
+  await page.goto('/watch');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('without distractions');
+  await expect(page.getByTestId('watch-topic').first()).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});

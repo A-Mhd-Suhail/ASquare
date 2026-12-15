@@ -21,7 +21,7 @@ for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['deskto
     expect(await page.evaluate(fits)).toBe(true);
     await page.locator('.hm-subjects').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `test-results/sweep/${size}-home-subjects.png` });
-    await page.getByRole('link', { name: /I am a recruiter/ }).click();
+    await page.getByRole('link', { name: 'Open Talent Hub' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Nebula Talent Hub' })).toBeVisible();
   });
 }
@@ -45,6 +45,10 @@ test('a student is seen by a recruiter only after the parent and the site owner 
   await recruiter.getByRole('button', { name: 'Apply for access' }).click();
   await recruiter.getByLabel('Company or organisation').fill(`Acme ${tag}`);
   await recruiter.getByLabel('Your name').fill('Priya');
+  await recruiter.getByLabel('Website').fill('acme.example');
+  await recruiter.getByLabel(/Company registration number/).fill('U72900TN2020PTC1');
+  await recruiter.getByLabel('City of your office').fill('Chennai');
+  await recruiter.getByLabel(/What your organisation does/).fill('We build school apps and hire Python interns.');
   await recruiter.getByLabel('Work email').fill(`hr_${tag}@acme.example`);
   await recruiter.getByLabel('Password').fill('long-enough');
   await recruiter.getByRole('button', { name: 'Send application' }).click();
@@ -54,6 +58,7 @@ test('a student is seen by a recruiter only after the parent and the site owner 
   await owner.goto('/admin');
   await owner.getByLabel('Admin password').fill('12345');
   await owner.getByRole('button', { name: 'Log in' }).click();
+  await owner.getByRole('tab', { name: 'Verify' }).click();
   const row = owner.getByTestId('admin-scout').filter({ hasText: `Acme ${tag}` });
   await owner.getByLabel('Approval code').fill('12345');
   await row.getByRole('button', { name: 'Approve' }).click();
@@ -73,8 +78,9 @@ test('a student is seen by a recruiter only after the parent and the site owner 
   const child = page.getByRole('region', { name: `Recruiters and ${username}` });
   await child.getByLabel(`${username}’s password`).fill('a');
   await child.getByRole('button', { name: 'Open' }).click();
-  await child.getByRole('checkbox').check();
-  await child.getByRole('button', { name: 'Switch on' }).click();
+  await child.getByRole('checkbox').first().check();
+  await child.getByRole('button', { name: 'Switch on' }).first().click();
+  await expect(child.getByTestId('sponsor-state')).toContainText('Sponsors cannot see');
   await expect(child.getByTestId('listed-state')).toContainText('can see');
 
   await recruiter.reload();

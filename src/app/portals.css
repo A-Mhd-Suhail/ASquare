@@ -1,0 +1,54 @@
+/*
+ * The portal chooser: a band of board green with four slates in wooden frames. The slates are the one
+ * bold thing on the home page; the ledge below holds the parent portal and admin, smaller and quieter.
+ */
+.pt-band {
+  color: var(--chalk);
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(255 255 255 / 0.06), transparent 55%),
+    linear-gradient(180deg, var(--board-deep), var(--board));
+  padding-block: 2.25rem 1.75rem;
+}
+.pt-title { font-family: var(--font-board); font-size: clamp(1.6rem, 3.6vw, 2.4rem); font-weight: 700; color: var(--chalk); letter-spacing: 0.01em; }
+.pt-grid { display: grid; gap: 1rem; margin-top: 1.25rem; }
+@media (min-width: 40rem) { .pt-grid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 72rem) { .pt-grid { grid-template-columns: repeat(4, 1fr); } }
+
+.pt-slate {
+  position: relative; display: flex; flex-direction: column; gap: 0.6rem; min-height: 15.5rem;
+  padding: 1.25rem 1.25rem 1.1rem;
+  background: linear-gradient(160deg, #1b5446, #123d33 70%);
+  border: 0.55rem solid var(--wood);
+  border-radius: 0.6rem;
+  box-shadow: inset 0 0 0 1px var(--frame-edge, #8f6136), inset 0 2px 18px rgb(0 0 0 / 0.35), 0 10px 24px -14px rgb(0 0 0 / 0.6);
+}
+.pt-slate[data-portal="institution"] { border-color: #a7764a; }
+.pt-slate[data-portal="recruiter"] { border-color: #8d5a35; }
+.pt-slate[data-portal="sponsor"] { border-color: #b98a58; }
+.pt-art { width: 3rem; height: 2.7rem; fill: none; stroke: var(--chalk-yellow); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.95; }
+.pt-slate[data-portal="student"] .pt-art { stroke: var(--chalk-blue); }
+.pt-slate[data-portal="recruiter"] .pt-art { stroke: var(--chalk-orange); }
+.pt-slate[data-portal="sponsor"] .pt-art { stroke: var(--chalk-pink); }
+.pt-slate h3 { font-family: var(--font-board); font-size: 1.45rem; font-weight: 700; line-height: 1.15; color: var(--chalk); }
+.pt-slate p { color: rgb(245 248 242 / 0.82); font-size: 0.97rem; line-height: 1.45; max-width: 34ch; }
+.pt-links { margin-top: auto; display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.5rem; }
+.pt-go, .pt-alt { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; border-radius: var(--radius-btn); font-weight: 700; }
+.pt-go { background: var(--marigold); color: var(--pen-deep); }
+.pt-go:hover { background: var(--chalk-yellow); }
+.pt-alt { color: var(--chalk); border: 1.5px dashed rgb(245 248 242 / 0.55); }
+.pt-alt:hover { border-style: solid; }
+.pt-go:focus-visible, .pt-alt:focus-visible, .pt-small:focus-visible { outline: 3px solid var(--chalk-yellow); outline-offset: 3px; }
+
+.pt-ledge {
+  display: grid; gap: 0.75rem; margin-top: 1.25rem; padding-top: 1rem;
+  border-top: 0.45rem solid var(--wood);
+}
+@media (min-width: 40rem) { .pt-ledge { grid-template-columns: 1fr 1fr; } }
+.pt-small { display: block; min-height: 3.5rem; padding: 0.7rem 1rem; border-radius: var(--radius-btn); background: rgb(255 255 255 / 0.07); border: 1px solid rgb(255 255 255 / 0.16); }
+.pt-small:hover { background: rgb(255 255 255 / 0.12); }
+.pt-small strong { display: block; font-family: var(--font-display); font-size: 1.1rem; }
+.pt-small span { font-size: 0.875rem; color: rgb(245 248 242 / 0.75); }
+@media (prefers-reduced-motion: no-preference) {
+  .pt-slate { transition: transform 180ms var(--ease); }
+  .pt-slate:hover { transform: translateY(-3px); }
+}
