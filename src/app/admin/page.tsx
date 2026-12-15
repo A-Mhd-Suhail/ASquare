@@ -4,13 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { Setup } from '@/components/admin/Setup';
 import { Students } from '@/components/admin/Students';
 import { Usage } from '@/components/admin/Usage';
+import { Verify } from '@/components/admin/Verify';
 import { useServerStatus } from '@/lib/client/status';
 import { SiteHeader } from '@/components/ui/SiteHeader';
 import type { AdminOverview } from '@/lib/admin';
+import '../institution/institution.css';
 
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: string } | { kind: 'in'; overview: AdminOverview };
 
-const TABS = [['campus', 'Campus'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['students', 'Students']] as const;
+const TABS = [['campus', 'Campus'], ['verify', 'Verify'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['students', 'Students']] as const;
 type Tab = (typeof TABS)[number][0];
 /** A link such as /admin?tab=setup opens that section. Read after mounting. */
 const linked = (): Tab => TABS.find(([id]) => id === new URLSearchParams(window.location.search).get('tab'))?.[0] ?? 'campus';
@@ -24,7 +26,6 @@ export default function AdminPage() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState('');
-  const [code, setCode] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -62,8 +63,8 @@ export default function AdminPage() {
         {tab === 'students' && (!status ? <p role="status">Checking the server…</p>
           : status.admin.signedIn || (!status.admin.configured && state.kind === 'in') ? <Students />
           : <p className="panel">{status.admin.configured ? 'Sign in under Usage and limits first.' : 'Log in under Campus first.'}</p>)}
-        {tab === 'campus' && (
-        <div className="max-w-3xl space-y-5">
+        {(tab === 'campus' || tab === 'verify') && (
+        <div className={`${tab === 'campus' ? 'max-w-3xl ' : ''}space-y-5`}>
         {state.kind === 'loading' && <p role="status">Loading…</p>}
         {state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
         {state.kind === 'out' && (
@@ -73,7 +74,8 @@ export default function AdminPage() {
           </form>
         )}
         {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
-        {state.kind === 'in' && (
+        {state.kind === 'in' && tab === 'verify' && <Verify overview={state.overview} send={send} />}
+        {state.kind === 'in' && tab === 'campus' && (
           <>
             <div className="fill-row [--min:10rem]">
               {([['Members', state.overview.members.length], ['Chats', state.overview.chats], ['Reports', state.overview.reports.length]] as const).map(([label, n]) => <div key={label} className="panel text-center"><p className="font-display text-4xl font-bold tnum">{n}</p><p className="text-soft">{label}</p></div>)}
@@ -110,22 +112,7 @@ export default function AdminPage() {
                 ))}
               </ul>
             </section>
-            <section aria-labelledby="scouts">
-              <h2 id="scouts" className="text-xl font-bold">Recruiters</h2>
-              <p className="mt-1 text-sm text-soft">Approve only people and companies you have checked yourself. They see the work of students whose parents switched it on.</p>
-              {!state.overview.canApprove && <p className="notice mt-2">To approve recruiters, set RECRUITER_APPROVAL_CODE (8 letters or more) on the server.</p>}
-              {state.overview.scouts.length > 0 && state.overview.canApprove && <label className="mt-3 block max-w-sm font-bold">Approval code<input type="password" className="field mt-1 block w-full" value={code} autoComplete="off" onChange={(e) => setCode(e.target.value)} /></label>}
-              {state.overview.scouts.length ? (
-                <ul className="mt-3 divide-y divide-line border-y border-line">
-                  {state.overview.scouts.map((s) => (
-                    <li key={s.id} className="flex min-h-14 flex-wrap items-center gap-3 py-2" data-testid="admin-scout">
-                      <span className="min-w-0 flex-1 break-words"><strong>{s.company}</strong><span className="block text-sm text-soft">{s.person}, {s.email}. {s.approved ? 'Approved' : 'Waiting'}</span></span>
-                      <button type="button" className="btn btn-quiet" disabled={!s.approved && !state.overview.canApprove} onClick={() => void send({ action: 'scout', id: s.id, approved: !s.approved, code })}>{s.approved ? 'Remove access' : 'Approve'}</button>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="mt-2 text-soft">No recruiter has applied.</p>}
-            </section>
+            <p className="text-soft">Institutions, companies and sponsors are checked under <button type="button" className="link" onClick={() => setTab('verify')}>Verify</button>.</p>
             <button type="button" className="btn btn-quiet" onClick={() => void send({ action: 'logout' })}>Log out</button>
           </>
         )}

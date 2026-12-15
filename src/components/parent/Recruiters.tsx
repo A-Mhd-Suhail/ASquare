@@ -3,14 +3,28 @@
 import { useState } from 'react';
 import { isDemo } from '@/lib/client/demo';
 import { formatWhen } from '@/lib/client/useLearningData';
-import { INTERESTS, type GuardianView } from '@/lib/talent';
+import { offerName, type GuardianView } from '@/lib/talent';
 import type { Profile } from '@/lib/storage/types';
 
-/** Whether recruiters may see one child's work, and what they have sent. */
+function Switch({ on, testId, busy, onText, offText, agree, stop, set }: { on: boolean; testId: string; busy: boolean; name: string; onText: string; offText: string; agree: string; stop: string; set(on: boolean): void }) {
+  const [agreed, setAgreed] = useState(false);
+  return (
+    <div className="space-y-2 border-t border-line pt-3">
+      <p data-testid={testId}>{on ? onText : offText}</p>
+      {on ? <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => set(false)}>{stop}</button> : (
+        <>
+          <label className="flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>{agree}</span></label>
+          <button type="button" className="btn btn-primary" disabled={busy || !agreed} onClick={() => set(true)}>Switch on</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Whether recruiters and sponsors may see one child's work, and what they have sent. */
 function Child({ username }: { username: string }) {
   const [password, setPassword] = useState('');
   const [view, setView] = useState<GuardianView | null>(null);
-  const [agreed, setAgreed] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -33,25 +47,25 @@ function Child({ username }: { username: string }) {
         </form>
       ) : (
         <>
-          <p data-testid="listed-state">{view.listed ? `Approved recruiters can see ${username}’s score, skills, certificates and projects.` : `Recruiters cannot see ${username}.`}</p>
-          {view.listed ? <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void ask({ action: 'list', listed: false, guardian: true })}>Stop showing {username}</button> : (
-            <>
-              <label className="flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-                <span>I am {username}’s parent or guardian. Show their work to approved recruiters.</span></label>
-              <button type="button" className="btn btn-primary" disabled={busy || !agreed} onClick={() => void ask({ action: 'list', listed: true, guardian: true })}>Switch on</button>
-            </>
-          )}
-          {view.listed && (view.interests.length ? (
+          <Switch on={view.listed} testId="listed-state" busy={busy} name={username}
+            onText={`Approved recruiters can see ${username}’s score, skills, certificates and projects.`} offText={`Recruiters cannot see ${username}.`}
+            agree={`I am ${username}’s parent or guardian. Show their work to approved recruiters.`} stop={`Stop showing ${username}`}
+            set={(listed) => void ask({ action: 'list', listed, guardian: true, who: 'recruiter' })} />
+          <Switch on={view.sponsorable} testId="sponsor-state" busy={busy} name={username}
+            onText={`Verified sponsors can see ${username}’s score, skills, certificates and projects, and offer support to you.`} offText={`Sponsors cannot see ${username}.`}
+            agree={`I am ${username}’s parent or guardian. Show their work to verified sponsors who may offer fees, a device or mentoring.`} stop={`Stop showing ${username} to sponsors`}
+            set={(listed) => void ask({ action: 'list', listed, guardian: true, who: 'sponsor' })} />
+          {(view.listed || view.sponsorable) && (view.interests.length ? (
             <ul className="space-y-3">
               {view.interests.map((i) => (
                 <li key={i.id} className="rounded-xl bg-paper p-3" data-testid="interest">
-                  <p className="font-bold">{INTERESTS[i.kind]} from {i.company}</p>
+                  <p className="font-bold">{offerName(i.kind)} from {i.company}{i.from === 'sponsor' ? ' (sponsor)' : ''}</p>
                   <p className="break-words">{i.message}</p>
                   <p className="break-words text-sm text-soft">{i.person}, {i.email}, {formatWhen(i.at)}</p>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-soft">No recruiter has written yet.</p>)}
+          ) : <p className="text-soft">No recruiter or sponsor has written yet.</p>)}
         </>
       )}
       {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
@@ -62,7 +76,7 @@ function Child({ username }: { username: string }) {
 export function Recruiters({ child }: { child: Profile }) {
   return (
     <div className="space-y-5">
-      <p className="text-soft">Recruiters in the Nebula Talent Hub cannot see your child unless you switch it on here, and they cannot message your child. Their offers come to you. Check who they are before you reply.</p>
+      <p className="text-soft">Recruiters in the Nebula Talent Hub and sponsors cannot see your child unless you switch it on here, and they cannot message your child. Their offers come to you. Check who they are before you reply.</p>
       {isDemo(child) ? <p className="panel">The demo student has no Campus profile.</p> : <Child username={child.nickname} />}
     </div>
   );

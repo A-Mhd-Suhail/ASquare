@@ -1,0 +1,66 @@
+/*
+ * Nebula for Institutions. A calm, office-like workspace: deep board-green header with a wooden ledge, white
+ * work surfaces, and the calendar as the main tool. No Campus colours or links appear here.
+ */
+.inst { min-height: 100dvh; background: var(--paper); }
+.inst-wrap { width: 100%; max-width: 74rem; margin-inline: auto; padding-inline: 1rem; }
+.inst-head { color: var(--chalk); padding-block: 1rem 2rem; background: linear-gradient(180deg, var(--board-deep), var(--board)); border-bottom: 0.45rem solid var(--wood); }
+.inst-home { min-height: 2.75rem; display: inline-flex; align-items: center; padding-inline: 1rem; border: 1px solid rgb(255 255 255 / 0.45); border-radius: 999px; font-weight: 700; }
+.inst-title { margin-top: 1.5rem; font-family: var(--font-board); font-size: clamp(1.9rem, 5vw, 3rem); font-weight: 700; line-height: 1.1; }
+.inst-lead { margin-top: 0.6rem; max-width: 40rem; color: rgb(245 248 242 / 0.85); }
+.inst-id { font-family: var(--font-board); font-size: 1.4rem; letter-spacing: 0.04em; background: var(--marigold-soft); padding: 0.1rem 0.5rem; border-radius: 0.4rem; }
+.inst-me { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.inst-role { margin-top: 0.15rem; font-weight: 700; color: var(--pen); }
+.inst-tabs { display: flex; gap: 0.35rem; margin-top: 1.25rem; padding-bottom: 0.5rem; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.inst-tabs > button { flex: none; min-height: 2.75rem; padding-inline: 0.9rem; border-radius: var(--radius-btn); font-weight: 700; color: var(--ink-soft); }
+.inst-tabs > button:hover { background: var(--surface); color: var(--ink); }
+.inst-tabs > button[aria-selected="true"] { background: var(--pen); color: var(--chalk); }
+.inst-stats { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.inst-stat { padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.inst-stat strong { display: block; font-family: var(--font-display); font-size: 2.25rem; line-height: 1; color: var(--pen); }
+.inst-stat span { color: var(--ink-soft); font-size: 0.9rem; }
+.inst-badge { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 0.45rem; background: var(--leaf-soft); color: var(--pen-deep); font-weight: 700; font-size: 0.85rem; }
+.inst-slip { padding: 1rem 1.25rem; background: var(--marigold-soft); border: 2px dashed var(--marigold-deep); border-radius: var(--radius-card); }
+.verify-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; font-size: 0.95rem; }
+.verify-facts dt { color: var(--ink-soft); }
+.verify-status { padding: 0.2rem 0.65rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; background: var(--warn-soft); }
+.verify-status[data-status="approved"] { background: var(--leaf-soft); color: var(--leaf); }
+.verify-status[data-status="rejected"] { background: var(--danger-soft); color: var(--danger); }
+
+/* Calendar: the main tool. The month on the left, the chosen day on the right. */
+.inst-cal-wrap { display: grid; gap: 1.25rem; }
+@media (min-width: 60rem) { .inst-cal-wrap { grid-template-columns: minmax(20rem, 26rem) 1fr; align-items: start; } }
+.inst-cal { padding: 1rem; color: var(--chalk); background: linear-gradient(160deg, #1b5446, var(--board-deep)); border: 0.45rem solid var(--wood); border-radius: 0.6rem; }
+.inst-cal-head { display: flex; align-items: center; justify-content: space-between; }
+.inst-cal-head h3 { font-family: var(--font-board); font-size: 1.35rem; font-weight: 700; }
+.inst-cal-head .btn { color: var(--chalk); background: transparent; border-color: rgb(255 255 255 / 0.35); min-width: 2.75rem; }
+.inst-cal-grid { width: 100%; margin-top: 0.5rem; border-collapse: separate; border-spacing: 0.2rem; table-layout: fixed; }
+.inst-cal-grid th { font-size: 0.75rem; font-weight: 700; color: rgb(245 248 242 / 0.7); padding-bottom: 0.25rem; }
+.inst-day { position: relative; width: 100%; aspect-ratio: 1; min-height: 2.5rem; border-radius: 0.5rem; color: rgb(245 248 242 / 0.6); font-family: var(--font-board); font-size: 1rem; }
+.inst-day[data-classes] { color: var(--chalk); font-weight: 700; background: rgb(255 255 255 / 0.06); }
+.inst-day[data-today] { box-shadow: inset 0 0 0 2px var(--chalk-yellow); }
+.inst-day[aria-pressed="true"] { background: var(--marigold); color: var(--pen-deep); }
+.inst-day:hover { background: rgb(255 255 255 / 0.14); }
+.inst-day[aria-pressed="true"]:hover { background: var(--chalk-yellow); }
+.inst-day:focus-visible { outline: 3px solid var(--chalk-yellow); outline-offset: 1px; }
+.inst-dot { position: absolute; bottom: 0.3rem; left: 50%; width: 0.35rem; height: 0.35rem; margin-left: -0.175rem; border-radius: 50%; background: var(--chalk-pink); }
+.inst-dayp { padding: 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); display: grid; gap: 1rem; }
+.inst-periods { display: grid; gap: 0.5rem; }
+.inst-periods > li { display: flex; gap: 1rem; padding: 0.75rem; background: var(--surface); border: 1px solid var(--line); border-left: 0.3rem solid var(--pen); border-radius: 0.6rem; }
+.inst-time { flex: none; width: 6.5rem; font-weight: 700; color: var(--pen); }
+.inst-topic { margin-top: 0.15rem; font-family: var(--font-board); font-size: 1.1rem; }
+.inst-note { padding: 0.9rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.6rem; }
+.inst-notice { padding: 0.9rem 1rem; background: var(--info-soft); border-radius: 0.6rem; }
+.inst-roll { display: grid; gap: 0.25rem; }
+.inst-roll > li { padding-inline: 0.5rem; border-radius: 0.5rem; }
+.inst-roll > li:has(input:checked) { background: var(--danger-soft); }
+.inst-week { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.inst-week-day { padding: 0.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.6rem; display: grid; align-content: start; gap: 0.4rem; }
+.inst-week-day h4 { font-weight: 700; color: var(--pen); }
+.inst-cell { position: relative; display: grid; padding: 0.4rem 1.6rem 0.4rem 0.5rem; background: var(--leaf-soft); border-radius: 0.45rem; }
+.inst-x { position: absolute; top: 0.15rem; right: 0.15rem; width: 1.6rem; height: 1.6rem; border-radius: 0.4rem; font-size: 1.1rem; line-height: 1; }
+.inst-x:hover { background: var(--danger-soft); color: var(--danger); }
+.inst-camera video { width: 100%; max-width: 22rem; border-radius: 0.6rem; background: #000; }
+.inst-meters { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); margin-block: 0.4rem; }
+.inst-meters dt { font-size: 0.8rem; color: var(--ink-soft); }
+.inst-meters dd { font-weight: 700; font-size: 1.15rem; }

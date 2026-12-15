@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { ADMIN_COOKIE, clientKey, cookieValue, sameOrigin, sessionCookie, verifyToken } from '@/lib/server/auth';
 import { ClubError } from '@/lib/server/club';
 import { campusSecret, club } from '@/lib/server/club-site';
+import { institutions } from '@/lib/server/institution-site';
+import { SchoolError } from '@/lib/server/institution';
 import { json, runtime, withStorage } from '@/lib/server/runtime';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +24,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('suspend'), username: z.string().max(40), suspended: z.boolean() }),
   z.object({ action: z.literal('remove'), username: z.string().max(40) }),
   z.object({ action: z.literal('scout'), id: z.string().regex(/^scout-[a-f0-9]{32}$/), approved: z.boolean(), code: z.string().max(200).default('') }),
+  z.object({ action: z.literal('institution'), institution: z.string().regex(/^INS-[A-Z0-9]{6}$/), status: z.enum(['approved', 'rejected', 'pending']), code: z.string().max(200).default('') }),
 ]);
 
 /** Letting an adult see students' work needs its own secret: the simple moderation password is not enough. */
@@ -39,7 +42,7 @@ async function handleGET(request: Request) {
   const site = club();
   if (!site) return OFF();
   if (!signedIn(request)) return json({ error: 'Log in as admin.' }, 401);
-  return json({ ...await site.overview(), canApprove: Boolean(approvalCode()) });
+  return json({ ...await site.overview(), institutions: await institutions()?.applications() ?? [], canApprove: Boolean(approvalCode()) });
 }
 
 async function handlePOST(request: Request) {
@@ -61,8 +64,8 @@ async function handlePOST(request: Request) {
   }
   if (!signedIn(request)) return json({ error: 'Log in as admin.' }, 401);
   try {
-    if (body.action === 'scout') {
-      if (body.approved) {
+    if (body.action === 'scout' || body.action === 'institution') {
+      if (body.action === 'scout' ? body.approved : body.status === 'approved') {
         if (!approvalCode()) return json({ error: 'Set RECRUITER_APPROVAL_CODE (8 letters or more) on the server to approve recruiters.' }, 503);
         const { config, attempts } = runtime();
         const key = `scout-approve|${clientKey(config, request)}`;
@@ -70,7 +73,8 @@ async function handlePOST(request: Request) {
         if (!same(body.code, approvalCode())) return json({ error: 'That approval code is not right.' }, 401);
         attempts.succeeded(key);
       }
-      await site.approveScout(body.id, body.approved);
+      if (body.action === 'scout') await site.approveScout(body.id, body.approved);
+      else await institutions()?.decide(body.institution, body.status);
     } else if (body.action === 'remove') {
       // Deleting cannot be undone, so the simple moderation password is not enough here either.
       const { config } = runtime();
@@ -79,7 +83,7 @@ async function handlePOST(request: Request) {
     } else if (body.action === 'hide') await site.hidePost(body.username, body.id, body.hidden);
     else await site.suspend(body.username, body.suspended);
   } catch (error) {
-    if (!(error instanceof ClubError)) throw error;
+    if (!(error instanceof ClubError) && !(error instanceof SchoolError)) throw error;
     return json({ error: error.message }, error.status);
   }
   return json({ ok: true });

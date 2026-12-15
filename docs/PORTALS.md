@@ -1,0 +1,56 @@
+# Portals: what works and what is a prototype (16 December 2026)
+
+## Home page
+The home page opens with **Choose your portal**: Institution, Student, Recruiters and companies, Sponsors and investors. Below them, side by side: **Parent portal** and **Admin**.
+
+## Institution portal (`/institution`)
+| Part | Status |
+|---|---|
+| Register (name, kind, city, board, registration number, contact, documents ticked) | Works. Documents are **not uploaded**: the owner checks them by email. |
+| Owner verifies in Admin, then the ID works (`INS-XXXXXX`) | Works (Admin, **Verify** tab, needs `RECRUITER_APPROVAL_CODE`). |
+| Roles: Institution admin (`ADMIN`), Head Master (`HM-01`), Teacher (`T-001`), Student (`S-0001`) | Works. Only the institution gives IDs, with a first password shown once. |
+| HM totals and students in each class | Works. |
+| Weekly timetable, clash check, syllabus in order, topic for each date | Works. |
+| Calendar: tap a date to see classes, topics and notes | Works for HM, teachers, students and parents. |
+| Notes by date and class | Works. |
+| Attendance (teacher marks, student and parent see %) | Works. |
+| Doubts: student to teacher, and teacher to student | Works. |
+| G-Book: marks, subject averages, attendance | Works. |
+| Student assistant from their own records | Works. Uses the local Qwen model when it is running, otherwise rule-based answers. |
+| Parent login (child's student ID and password) | Works. Read-only, plus the camera permission. |
+| No link to Nebula Campus | Works (tested). |
+
+### SI-Monitor (classroom camera): prototype
+* The institution must switch it on after a notice. A parent decides for their own child.
+* The camera picture stays in the browser. Only numbers are sent: class minutes and minutes someone moved in view.
+* **Not built:** reading board writing from the camera, checking teacher behaviour, face recognition, attendance by camera. The teacher types or pastes the board words.
+* The report (time taught, time in view, syllabus match, doubts) shows under each teacher's name for the HM. These are rough measurements, not judgments.
+* The parent agreement is a recorded declaration. It is **not** verified parental consent under DPDP Act 2023 s.9.
+
+## Recruiters, companies and sponsors
+* Companies and sponsors must give a website, registration number (CIN, LLPIN, GSTIN or trust number), city and a description. The owner checks these and approves them in **Admin, Verify**.
+* Recruiters can add roles (title, skills, lowest Nebula Score) and rank students by them.
+* Sponsors (`/sponsor`) see students only if a parent switched on **sponsors** separately. Offers go to the parent.
+
+## Local Qwen model
+* Your model: `~/Desktop/Rosatom/models/Qwen2.5-0.5B-Instruct`, served by `~/Desktop/Rosatom/start.sh` at `http://127.0.0.1:8000`.
+* The app uses it only for institution notes and the student assistant. It is on by itself in `npm run dev`. A live site uses it only if `LOCAL_AI_URL` is a private address. The Groq teacher is unchanged.
+* Checked on 16 Dec 2026: it answered in about 11 seconds. It is a very small model: it rambled and gave one wrong fact. The app keeps only the first 10 lines and labels the notes "check with your teacher". A bigger Qwen model would be better.
+
+## The 14 problems
+| Problem | Where it is |
+|---|---|
+| Affordable teaching with animated explanations | AI teacher on the board (existing) |
+| Live one-to-one doubts with animations | Ask why in the classroom (existing), plus institution doubts (new) |
+| Skill-based learning | Courses and tests (existing) |
+| Skill Score, Skill Locker, completed skills | Nebula Score, certificates and projects on Campus (existing) |
+| Companies give roles and pick by skill score | Talent Hub roles and ranking (new) |
+| Verified companies only | Organisation details, owner approval (new) |
+| G-Book and SI-Monitor | Institution portal (new; SI-Monitor is a prototype) |
+| Sponsorship | Sponsors portal (new) |
+| Teacher performance monitoring | Classroom reports for the HM (new, prototype) |
+| Parent portal | Parent area (existing), school parent login (new) |
+| Study and game | Games (existing) |
+| Distraction-free videos | `/watch`: Nebula's own board lessons, no ads or suggestions (new). No outside videos. |
+| Personal AI assistant with records | Student assistant (new) |
+| Like-minded students | Nebula Campus (existing) |

@@ -3,7 +3,7 @@ import { AttemptLimiter, clientKey, cookieValue, sameOrigin, sessionCookie } fro
 import { ClubError } from '@/lib/server/club';
 import { club } from '@/lib/server/club-site';
 import { json, runtime, withStorage } from '@/lib/server/runtime';
-import { INTERESTS, type InterestKind } from '@/lib/talent';
+import { INTERESTS, SUPPORT, type InterestKind } from '@/lib/talent';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,10 +11,15 @@ const COOKIE = 'avt_scout';
 const short = z.string().max(120);
 const password = z.string().min(1).max(200);
 const Body = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('apply'), company: short, person: short, email: short, password }),
-  z.object({ action: z.literal('login'), email: short, password }),
+  z.object({
+    action: z.literal('apply'), company: short, person: short, email: short, password, kind: z.enum(['recruiter', 'sponsor']).default('recruiter'),
+    website: short, registration: short, city: short, about: z.string().max(600),
+  }),
+  z.object({ action: z.literal('login'), email: short, password, kind: z.enum(['recruiter', 'sponsor']).default('recruiter') }),
+  z.object({ action: z.literal('role'), title: short, skills: z.array(z.string().max(40)).max(20), minScore: z.number() }),
+  z.object({ action: z.literal('remove-role'), id: z.string().max(20) }),
   z.object({ action: z.literal('logout') }),
-  z.object({ action: z.literal('interest'), username: z.string().max(40), kind: z.enum(Object.keys(INTERESTS) as [InterestKind, ...InterestKind[]]), message: z.string().max(2000) }),
+  z.object({ action: z.literal('interest'), username: z.string().max(40), kind: z.enum([...Object.keys(INTERESTS), ...Object.keys(SUPPORT)] as [InterestKind, ...InterestKind[]]), message: z.string().max(2000) }),
 ]);
 const applying = new AttemptLimiter(10, 60 * 60_000);
 const OFF = () => json({ error: 'The Talent Hub is not set up on this site yet.' }, 503);
@@ -50,13 +55,16 @@ async function handlePOST(request: Request) {
       return signedIn(await site.applyScout(body));
     }
     if (body.action === 'login') {
-      const key = `scout|${body.email.trim().toLowerCase()}`;
+      const key = `scout|${body.kind}|${body.email.trim().toLowerCase()}`;
       if (!attempts.allow(key)) return SLOW();
-      const made = await site.scoutLogIn(body.email, body.password);
+      const made = await site.scoutLogIn(body.email, body.password, body.kind);
       attempts.succeeded(key);
       return signedIn(made);
     }
-    await site.interest(await site.whoScout(cookieValue(request, COOKIE)), body.username, body.kind, body.message);
+    const scout = await site.whoScout(cookieValue(request, COOKIE));
+    if (body.action === 'role') await site.addRole(scout, body);
+    else if (body.action === 'remove-role') await site.removeRole(scout, body.id);
+    else await site.interest(scout, body.username, body.kind, body.message);
     return json({ ok: true });
   });
 }

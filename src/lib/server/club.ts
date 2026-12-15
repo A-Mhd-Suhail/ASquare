@@ -7,7 +7,7 @@ import {
   type Certificate, type ClubView, type Earned, type Exam, type ExamResult, type FeedItem, type Friend, type Message, type NoteKind, type PostKind, type Project,
 } from '../club';
 import type { AdminOverview, AdminReport } from '../admin';
-import type { GuardianView, Interest, InterestKind, ScoutAccount, ScoutView, Talent } from '../talent';
+import { ORG, type GuardianView, type Interest, type InterestKind, type OrgDetails, type OrgKind, type Role, type ScoutAccount, type ScoutView, type Talent } from '../talent';
 import { courseById, type CourseId } from '../courses';
 import { findTopic } from '../curriculum';
 import { redactPersonal, screenQuestion } from '../teaching/safety';
@@ -24,8 +24,10 @@ export interface Member {
   notes: StoredNote[]; seenAt: string; canChat: boolean; suspended?: boolean;
   /** A parent switched this on: recruiters may see certificates, projects and score. */
   listed?: boolean; interests?: Interest[];
+  /** A parent switched this on: verified sponsors may see the same things and offer support. */
+  sponsorable?: boolean;
 }
-export interface Scout { id: string; email: string; company: string; person: string; salt: string; hash: string; at: string; approved: boolean }
+export interface Scout extends Partial<OrgDetails> { id: string; email: string; company: string; person: string; salt: string; hash: string; at: string; approved: boolean; kind?: OrgKind; roles?: Role[] }
 interface StoredMessage { id: string; by: string; text: string; at: string }
 type Slot = { member: Member | null; chat?: StoredMessage[]; reportedBy?: string[]; scout?: Scout };
 
@@ -116,12 +118,13 @@ const earnedBy = (m: Member): Earned => ({
 const full = (m: Member): Member => ({
   ...m, skills: m.skills ?? [], friends: m.friends ?? [], incoming: m.incoming ?? [], outgoing: m.outgoing ?? [], blocked: m.blocked ?? [],
   streak: m.streak ?? 0, lessons: m.lessons ?? 0, posts: (m.posts ?? []).filter((p) => p.kind), certificates: m.certificates ?? [], examsTaken: m.examsTaken ?? [],
-  notes: m.notes ?? [], seenAt: m.seenAt ?? '', canChat: m.canChat ?? true, listed: m.listed ?? false, interests: m.interests ?? [],
+  notes: m.notes ?? [], seenAt: m.seenAt ?? '', canChat: m.canChat ?? true, listed: m.listed ?? false, interests: m.interests ?? [], sponsorable: m.sponsorable ?? false,
 });
 const without = (list: string[], key: string) => list.filter((k) => k !== key);
 const withOne = (list: string[], key: string) => [...without(list, key), key];
 const chatKey = (a: string, b: string) => `dm-${[a, b].sort().join('-')}`;
-const scoutKey = (email: string) => `scout-${createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 32)}`;
+/** Recruiters keep the key they always had; a sponsor with the same email is a separate account. */
+const scoutKey = (email: string, kind: OrgKind = 'recruiter') => `scout-${createHash('sha256').update(`${kind === 'sponsor' ? 'sponsor:' : ''}${email.trim().toLowerCase()}`).digest('hex').slice(0, 32)}`;
 const tidy = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 /** Words to be shown to another student, or the reason they may not be. */
@@ -470,37 +473,55 @@ export class Club {
 
   async guardian(username: string, password: string): Promise<GuardianView> {
     const member = await this.owner(username, password);
-    return { listed: Boolean(member.listed), interests: member.interests ?? [] };
+    return { listed: Boolean(member.listed), sponsorable: Boolean(member.sponsorable), interests: member.interests ?? [] };
   }
 
-  /** Switching off also throws away what recruiters had sent. */
-  async list(username: string, password: string, listed: boolean): Promise<GuardianView> {
+  /** Switching off also throws away what those organisations had sent. */
+  async list(username: string, password: string, listed: boolean, who: OrgKind = 'recruiter'): Promise<GuardianView> {
     const member = await this.owner(username, password);
-    await this.mine(member, (m) => { m.listed = listed; if (!listed) m.interests = []; });
+    await this.mine(member, (m) => {
+      if (who === 'sponsor') m.sponsorable = listed; else m.listed = listed;
+      if (!listed) m.interests = (m.interests ?? []).filter((i) => (i.from ?? 'recruiter') !== who);
+    });
     return this.guardian(username, password);
   }
 
   private readScout(key: string) { return this.store.transact(key, (slot) => slot.scout ?? null, false); }
 
   private scoutToken(scout: Scout, now = Date.now()) {
-    const body = `${scoutKey(scout.email)}.${Math.floor(now / 1000) + SESSION_SECONDS}`;
+    const body = `${scout.id}.${Math.floor(now / 1000) + SESSION_SECONDS}`;
     return { token: `${body}.${createHmac('sha256', this.secret).update(`scout|${body}|${scout.hash}`).digest('base64url')}`, maxAge: SESSION_SECONDS };
   }
 
-  async applyScout(input: { company: string; person: string; email: string; password: string }) {
+  /**
+   * An organisation applies. To keep out fake jobs and fake offers it gives details the site owner can check
+   * (website, company registration number, city): nothing is seen until the owner has checked them.
+   */
+  async applyScout(input: { company: string; person: string; email: string; password: string; kind?: OrgKind } & Partial<OrgDetails>) {
+    const kind = input.kind ?? 'recruiter';
     const company = input.company.trim(); const person = input.person.trim(); const email = input.email.trim().toLowerCase();
-    if (company.length < 2 || person.length < 2) throw new ClubError('Give your company and your name.');
+    if (company.length < 2 || person.length < 2) throw new ClubError('Give your organisation and your name.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ClubError('Give your work email address.');
+    const website = (input.website ?? '').trim().toLowerCase();
+    if (!/^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/.test(website)) throw new ClubError('Give your organisation’s website, like company.com.');
+    const registration = (input.registration ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9/-]{6,25}$/.test(registration)) throw new ClubError('Give your company registration number (CIN, LLPIN, GSTIN or trust or society number).');
+    const city = (input.city ?? '').trim();
+    if (city.length < 2 || city.length > 60) throw new ClubError('Give the city of your office.');
+    const about = (input.about ?? '').trim().slice(0, 400);
+    if (about.length < 10) throw new ClubError(kind === 'sponsor' ? 'Say in a sentence why you want to support students.' : 'Say in a sentence what your organisation does and which roles you hire for.');
+    if (textProblem(about, true)) throw new ClubError('Describe your organisation in plain words, without links or phone numbers.');
     if (input.password.length < 8) throw new ClubError('Use a password of 8 letters or more.');
     const salt = randomBytes(16).toString('base64url');
-    const scout: Scout = { id: scoutKey(email), email, company, person, salt, hash: hashOf(input.password, salt), at: new Date().toISOString(), approved: false };
-    const made = await this.store.transact(scoutKey(email), (slot) => { if (slot.scout) return false; slot.scout = scout; return true; }, true);
+    const id = scoutKey(email, kind);
+    const scout: Scout = { id, email, company, person, salt, hash: hashOf(input.password, salt), at: new Date().toISOString(), approved: false, kind, website, registration, city, about, roles: [] };
+    const made = await this.store.transact(id, (slot) => { if (slot.scout) return false; slot.scout = scout; return true; }, true);
     if (!made) throw new ClubError('That email already has an account. Log in instead.', 409);
     return this.scoutToken(scout);
   }
 
-  async scoutLogIn(email: string, password: string) {
-    const scout = await this.readScout(scoutKey(email));
+  async scoutLogIn(email: string, password: string, kind: OrgKind = 'recruiter') {
+    const scout = await this.readScout(scoutKey(email, kind));
     if (!scout || !same(hashOf(password, scout.salt), scout.hash)) throw new ClubError('That email and password do not match.', 401);
     return this.scoutToken(scout);
   }
@@ -520,16 +541,18 @@ export class Club {
 
   /** Only what shows a student's work. Never posts, friends, chats, class or anything about who they are. */
   async talent(scout: Scout): Promise<ScoutView> {
-    const me = { company: scout.company, person: scout.person, email: scout.email, approved: scout.approved };
+    const kind = scout.kind ?? 'recruiter';
+    const me = { company: scout.company, person: scout.person, email: scout.email, approved: scout.approved, kind, roles: scout.roles ?? [] };
     if (!scout.approved) return { me, students: [] };
     const keys = (await this.store.keys()).filter((k) => !k.includes('-'));
     const members = await Promise.all(keys.map((k) => this.read(k)));
-    const students: Talent[] = members.filter((m): m is Member => m !== null && Boolean(m.listed) && !m.suspended).map((m) => {
+    const shownTo = (m: Member) => (kind === 'sponsor' ? Boolean(m.sponsorable) : Boolean(m.listed));
+    const students: Talent[] = members.filter((m): m is Member => m !== null && shownTo(m) && !m.suspended).map((m) => {
       const score = nebulaScore(earnedBy(m));
       return {
         username: m.username, avatar: m.avatar, score, level: levelOf(score).name, skills: m.skills, streak: m.streak, lessons: m.lessons, certificates: m.certificates,
         projects: m.posts.filter((p) => p.kind === 'project' && p.project && shown(p)).map((p) => p.project!),
-        interested: (m.interests ?? []).some((i) => i.email === scout.email),
+        interested: (m.interests ?? []).some((i) => i.email === scout.email && (i.from ?? 'recruiter') === kind),
       };
     }).sort((a, b) => b.score - a.score).slice(0, 200);
     return { me, students };
@@ -538,18 +561,39 @@ export class Club {
   /** Goes to the parent area only. One from each recruiter: a newer one replaces the older. */
   async interest(scout: Scout, username: string, kind: InterestKind, message: string) {
     this.approvedOnly(scout);
+    const from = scout.kind ?? 'recruiter';
+    if (!(kind in ORG[from].offers)) throw new ClubError('Choose one of the offers on the list.');
     const said = accepted(message, 400);
     const gone = new ClubError('That student is not listed.', 404);
     await this.change(keyOf(username), (m) => {
-      if (!m.listed || m.suspended) throw gone;
-      const sent: Interest = { id: randomUUID(), kind, company: scout.company, person: scout.person, email: scout.email, message: said, at: new Date().toISOString() };
-      m.interests = [sent, ...(m.interests ?? []).filter((i) => i.email !== scout.email)].slice(0, 30);
+      if (!(from === 'sponsor' ? m.sponsorable : m.listed) || m.suspended) throw gone;
+      const sent: Interest = { id: randomUUID(), kind, company: scout.company, person: scout.person, email: scout.email, message: said, at: new Date().toISOString(), from };
+      m.interests = [sent, ...(m.interests ?? []).filter((i) => !(i.email === scout.email && (i.from ?? 'recruiter') === from))].slice(0, 30);
     }, gone);
+  }
+
+  /** A role the recruiter wants filled, to rank listed students by matching skills and score. */
+  async addRole(scout: Scout, input: { title: string; skills: string[]; minScore: number }) {
+    this.approvedOnly(scout);
+    const title = input.title.trim();
+    if (title.length < 3 || title.length > 80) throw new ClubError('Give the role a name of 3 to 80 letters.');
+    if (textProblem(title, true)) throw new ClubError('Name the role in plain words.');
+    const role: Role = { id: randomUUID().slice(0, 8), title, skills: [...new Set(input.skills.filter((x) => (SKILLS as readonly string[]).includes(x)))].slice(0, 8), minScore: Math.max(0, Math.min(10000, Math.floor(input.minScore) || 0)) };
+    await this.store.transact(scout.id, (slot) => {
+      if (!slot.scout) throw new ClubError('Log in again.', 401);
+      slot.scout.roles = [role, ...(slot.scout.roles ?? [])].slice(0, 20);
+    }, true);
+  }
+
+  async removeRole(scout: Scout, id: string) {
+    await this.store.transact(scout.id, (slot) => { if (slot.scout) slot.scout.roles = (slot.scout.roles ?? []).filter((r) => r.id !== id); }, true);
   }
 
   async scouts(): Promise<ScoutAccount[]> {
     const all = await Promise.all((await this.store.keys()).filter((k) => k.startsWith('scout-')).map((k) => this.readScout(k)));
-    return all.filter((s): s is Scout => s !== null).map(({ id, company, person, email, at, approved }) => ({ id, company, person, email, at, approved })).sort((a, b) => b.at.localeCompare(a.at));
+    return all.filter((s): s is Scout => s !== null).map(({ id, company, person, email, at, approved, kind, website, registration, city, about }) => ({
+      id, company, person, email, at, approved, kind: kind ?? 'recruiter', website: website ?? '', registration: registration ?? '', city: city ?? '', about: about ?? '',
+    })).sort((a, b) => b.at.localeCompare(a.at));
   }
 
   async approveScout(id: string, approved: boolean) {

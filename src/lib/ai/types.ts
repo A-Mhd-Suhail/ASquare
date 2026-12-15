@@ -35,7 +35,7 @@ export class AIError extends Error {
   }
 }
 
-export type ProviderId = 'groq' | 'gemini' | 'anthropic' | 'openai-compatible' | 'mock';
+export type ProviderId = 'groq' | 'gemini' | 'anthropic' | 'openai-compatible' | 'local-qwen' | 'mock';
 
 /** Replaceable AI vendor adapter. The rest of the app only knows this interface. */
 export interface AIProvider {

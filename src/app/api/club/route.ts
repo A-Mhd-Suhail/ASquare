@@ -18,7 +18,7 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('login'), username: name, password }),
   z.object({ action: z.literal('logout') }),
   z.object({ action: z.literal('guardian'), username: name, password }),
-  z.object({ action: z.literal('list'), username: name, password, listed: z.boolean(), guardian: z.literal(true) }),
+  z.object({ action: z.literal('list'), username: name, password, listed: z.boolean(), guardian: z.literal(true), who: z.enum(['recruiter', 'sponsor']).default('recruiter') }),
   z.object({ action: z.literal('sync'), streak: z.number(), lessons: z.number() }),
   z.object({ action: z.literal('skills'), skills: z.array(z.string().max(40)).max(30) }),
   z.object({ action: z.literal('seen') }),
@@ -96,7 +96,7 @@ async function handlePOST(request: Request) {
       const key = `login|${body.username.toLowerCase()}`;
       const stop = limited(key);
       if (stop) return stop;
-      const view = body.action === 'list' ? await site.list(body.username, body.password, body.listed) : await site.guardian(body.username, body.password);
+      const view = body.action === 'list' ? await site.list(body.username, body.password, body.listed, body.who) : await site.guardian(body.username, body.password);
       attempts.succeeded(`club|${key}`);
       return json(view);
     }
