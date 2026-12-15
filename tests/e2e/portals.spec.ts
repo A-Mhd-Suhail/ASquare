@@ -20,6 +20,12 @@ for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['deskto
     const portals = page.getByRole('region', { name: 'Choose your portal' });
     await expect(portals.getByRole('heading', { level: 3 })).toHaveText(['Institution', 'My Study Room', 'Recruiters', 'Sponsors']);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Home', 'About', 'Privacy']);
+    const language = page.getByRole('banner').getByRole('combobox', { name: 'Select language' });
+    await expect(language.locator('option')).toHaveText(['Select language', 'English', 'தமிழ்', 'తెలుగు', 'हिन्दी (Soon)']);
+    // Nothing in the top bars is cut off, also on the narrowest phone.
+    for (const item of await page.getByRole('banner').locator('a, select').all()) await expect(item).toBeInViewport({ ratio: 1 });
+    // The portals come before the lesson board.
+    expect((await portals.boundingBox())!.y).toBeLessThan((await page.getByRole('heading', { level: 1 }).boundingBox())!.y);
     const ledge = page.getByRole('contentinfo').getByRole('navigation', { name: 'Parents and admin' });
     await expect(ledge.getByRole('link')).toHaveCount(2);
     if (size === 'desktop') {
@@ -29,7 +35,7 @@ for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['deskto
     expect(await page.evaluate(fits)).toBe(true);
     expect(await axe(page)).toEqual([]);
     await portals.screenshot({ path: `test-results/sweep/${size}-home-portals.png` });
-    await portals.getByRole('link', { name: 'Sponsors: Open' }).click();
+    await portals.getByRole('link', { name: 'Sponsors' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Nebula Sponsors' })).toBeVisible();
   });
 }
@@ -41,7 +47,8 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
 
   // Register.
   await page.goto('/');
-  await page.getByRole('region', { name: 'Choose your portal' }).getByRole('link', { name: 'Register' }).click();
+  await page.getByRole('region', { name: 'Choose your portal' }).getByRole('link', { name: 'Institution' }).click();
+  await page.getByRole('link', { name: 'Register your institution' }).click();
   await page.getByLabel('Institution name').fill(`Green Valley ${tag}`);
   await page.getByLabel('City or town').fill('Madurai');
   await page.getByLabel(/Board or university/).fill('CBSE');
@@ -324,3 +331,25 @@ for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['mac', 
     }
   });
 }
+
+for (const [width, height] of [[1440, 900], [1000, 575]] as const) {
+  test(`every portal link shows without scrolling at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const links = page.getByRole('region', { name: 'Choose your portal' }).getByRole('link');
+    // One box for each portal, with nothing else to press inside it.
+    await expect(links).toHaveText(['Institution', 'My Study Room', 'Recruiters', 'Sponsors']);
+    for (const link of await links.all()) await expect(link).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `test-results/sweep/home-${width}x${height}.png` });
+  });
+}
+
+test('the My Study Room box opens its own choices', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('region', { name: 'Choose your portal' }).getByRole('link', { name: 'My Study Room' }).click();
+  await expect(page.getByRole('main').getByRole('link')).toHaveCount(3);
+  expect(await axe(page)).toEqual([]);
+  await page.getByRole('link', { name: /Try a demo/ }).click();
+  await expect(page.getByTestId('demo-bar')).toContainText('Demo');
+});

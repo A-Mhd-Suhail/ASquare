@@ -12,14 +12,17 @@ import { HandToggle } from '@/components/hands/HandControl';
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <Link href="/" aria-label="Nebula, home" className={`flex min-h-11 items-center gap-2.5 font-display text-xl font-bold tracking-tight ${light ? 'text-chalk' : 'text-ink'}`}>
+    <Link href="/" aria-label="Nebula Super Intelligence, home" className={`flex min-h-11 items-center gap-2.5 font-display text-xl font-bold tracking-tight ${light ? 'text-chalk' : 'text-ink'}`}>
       {/* A slate with a chalk N: the board is the brand. */}
       <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
         <rect x="1" y="1" width="30" height="30" rx="8" fill="#14453b" />
         <path d="M9.5 22.5V9.5l13 13v-13" fill="none" stroke="#f5f8f2" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx="25" cy="7.5" r="2.1" fill="#f3c13a" />
       </svg>
-      <span className="max-[22rem]:sr-only">Nebula</span>
+      <span className="flex flex-col leading-none max-[22rem]:sr-only">
+        Nebula
+        <span className="mt-1 text-[0.7rem] font-semibold tracking-normal opacity-80">Super Intelligence</span>
+      </span>
     </Link>
   );
 }

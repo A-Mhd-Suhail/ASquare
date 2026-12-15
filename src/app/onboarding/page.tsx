@@ -15,6 +15,7 @@ import { CHARACTER_IDS } from '@/lib/characters/registry';
 import { CURRICULUM, SUBJECT_TITLES, type SubjectId } from '@/lib/curriculum';
 import { asBoard, BOARD_IDS, BOARDS, CLASS_IDS, GRADES, type GradeId } from '@/lib/grades';
 import { asLanguage, LANGUAGE_IDS, LANGUAGES } from '@/lib/languages';
+import { pickedLanguage } from '@/lib/picked-language';
 import type { Profile } from '@/lib/storage/types';
 
 const AVATARS = [['🦚', 'peacock'], ['🐘', 'elephant'], ['🐯', 'tiger'], ['🦜', 'parrot'], ['🐢', 'turtle'], ['🦋', 'butterfly'], ['🐒', 'monkey'], ['🌻', 'sunflower']] as const;
@@ -34,7 +35,7 @@ function Form({ existing, name }: { existing?: Profile; name: string }) {
   const [excluded, setExcluded] = useState<SubjectId[]>(() => (existing ? CURRICULUM[existing.grade].subjects.map((s) => s.id).filter((id) => !existing.subjects.includes(id)) : []));
   const [avatar, setAvatar] = useState(existing?.avatar ?? AVATARS[0][0]);
   const [voice, setVoice] = useState(existing?.voiceInput ?? false);
-  const [language, setLanguage] = useState(asLanguage(existing?.language));
+  const [language, setLanguage] = useState(asLanguage(existing?.language ?? pickedLanguage()));
   const [problem, setProblem] = useState('');
   const twin = sameStudent(profiles, nickname, existing?.id);
   const [saving, setSaving] = useState(false);

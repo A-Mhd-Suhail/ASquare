@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { LiveDemo } from '@/components/landing/LiveDemo';
 import { Portals } from '@/components/landing/Portals';
+import { LanguagePick } from '@/components/landing/LanguagePick';
 import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { CHARACTER_IDS, CHARACTERS } from '@/lib/characters/registry';
 import { Logo } from '@/components/ui/SiteHeader';
@@ -42,18 +43,20 @@ export default function Home() {
     <div className="lp">
       <header className="hm-head">
         <div className="lp-wrap hm-head-row">
-          <Logo />
+          <span className="hm-logo"><Logo /></span>
+          <LanguagePick />
+          <Link href="/dashboard" className="btn btn-primary hm-start !min-h-11 whitespace-nowrap">Start learning</Link>
           <nav aria-label="Main" className="hm-nav-links">
             <Link href="/" aria-current="page">Home</Link>
             <Link href="/about">About</Link>
             <Link href="/privacy">Privacy</Link>
           </nav>
-          <p className="hm-langs"><span lang="en">English</span><span lang="ta">தமிழ்</span><span lang="te">తెలుగు</span></p>
-          <Link href="/dashboard" className="btn btn-primary hm-start !min-h-11 whitespace-nowrap">Start learning</Link>
         </div>
       </header>
 
       <main id="main">
+        <Portals />
+
         <section aria-labelledby="hero" className="lp-wrap hm-hero">
           <div>
             <h1 id="hero" className="hm-h1 lp-rise font-display">
@@ -88,8 +91,6 @@ export default function Home() {
             ))}
           </div>
         </section>
-
-        <Portals />
 
         <section aria-labelledby="subjects" className="lp-wrap hm-subjects">
           <h2 id="subjects" className="hm-title">Browse by Subject</h2>
@@ -230,6 +231,7 @@ export default function Home() {
             <Link href="/about" className="grownup-link">About this app</Link>
             <Link href="/privacy" className="grownup-link">Privacy</Link>
             <Link href="/curriculum" className="grownup-link">Lessons</Link>
+            <Link href="/demo" className="grownup-link">Demos</Link>
           </nav>
         </div>
         <p className="mt-6 max-w-3xl">AI explanations can be wrong. A grown-up should stay involved, especially with young children.</p>
