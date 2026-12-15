@@ -9,7 +9,7 @@ const PORTALS = [
   { title: 'Institution', href: '/institution', tone: 'maths', icon: 'M3 10l9-6 9 6M5 9v11h14V9M10 20v-5h4v5' },
   { title: 'My Study Room', href: '/dashboard', tone: 'evs', icon: 'M2 9l10-5 10 5-10 5L2 9ZM6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5' },
   { title: 'Recruiters', href: '/talent', tone: 'english', icon: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16' },
-  { title: 'Sponsors', href: '/sponsor', tone: 'literacy', icon: 'M12 20s-8-4.6-8-10a4.3 4.3 0 0 1 8-2.3A4.3 4.3 0 0 1 20 10c0 5.4-8 10-8 10Z' },
+  { title: 'Investors', href: '/sponsor', tone: 'literacy', icon: 'M12 20s-8-4.6-8-10a4.3 4.3 0 0 1 8-2.3A4.3 4.3 0 0 1 20 10c0 5.4-8 10-8 10Z' },
 ] as const;
 
 export function Portals() {

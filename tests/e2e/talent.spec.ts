@@ -80,7 +80,7 @@ test('a student is seen by a recruiter only after the parent and the site owner 
   await child.getByRole('button', { name: 'Open' }).click();
   await child.getByRole('checkbox').first().check();
   await child.getByRole('button', { name: 'Switch on' }).first().click();
-  await expect(child.getByTestId('sponsor-state')).toContainText('Sponsors cannot see');
+  await expect(child.getByTestId('sponsor-state')).toContainText('Investors cannot see');
   await expect(child.getByTestId('listed-state')).toContainText('can see');
 
   await recruiter.reload();
@@ -175,7 +175,7 @@ test('each page has its own top bar, and a project file is added where it can be
   await page.screenshot({ path: 'test-results/sweep/desktop-upload.png', fullPage: true });
   await page.getByRole('button', { name: 'Share project' }).click();
   await expect(page.getByTestId('shared')).toBeVisible();
-  const sections = page.getByRole('navigation', { name: 'Nebula Campus' });
+  const sections = page.getByRole('navigation', { name: 'Nebula Network' });
   for (const name of ['Network', 'Chat', 'Alerts', 'Profile', 'Home']) {
     await sections.getByRole('button', { name }).click();
     await page.waitForTimeout(500);

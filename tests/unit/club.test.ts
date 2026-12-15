@@ -23,7 +23,7 @@ const pair = async (a = 'asha', b = 'ravi') => {
 };
 const loops = { title: 'My times table', about: 'It prints the table of any number.', language: 'Python', code: 'n = 7\nfor i in range(1, 11):\n    print(n * i)' };
 
-describe('Nebula Campus', () => {
+describe('Nebula Network', () => {
   it('takes any password, keeps only its hash, and refuses a taken name or a wrong password', async () => {
     const { token } = await club.join('Asha', 'a', '🐼');
     expect((await club.who(token)).username).toBe('Asha');

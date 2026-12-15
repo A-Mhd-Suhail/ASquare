@@ -69,10 +69,16 @@ export function demoSchool(today: string): Institution {
       report(3, past[0], 'T-002', 'Demo Teacher Priya', 'Science', 'Cell structure and functions', 25, 20, 67, ['Class ran 25 of 45 planned minutes.']),
     ],
     posts: [
+      { id: 'post-4', kind: 'project', text: 'My project: a paper model of a water cycle, with arrows showing each step.', byId: 'S-0002', byName: 'Demo Nila', role: 'student', at, likes: ['S-0003', 'T-002'], comments: [{ id: 'c-1', text: 'The arrows make it very clear.', byId: 'T-002', byName: 'Demo Teacher Priya', role: 'teacher', at }] },
       { id: 'post-1', kind: 'event', text: 'Science exhibition on Friday in the school hall. Parents are welcome.', byId: 'HM-01', byName: 'Demo HM Lakshmi', role: 'hm', at },
       { id: 'post-2', kind: 'activity', text: 'Class 8-A planted twelve saplings behind the library today.', byId: 'T-002', byName: 'Demo Teacher Priya', role: 'teacher', at },
       { id: 'post-3', kind: 'learnt', text: 'I learnt to check an equation by putting the answer back in.', byId: 'S-0001', byName: 'Demo Kavin', role: 'student', at },
     ],
+    homework: [
+      { id: 'hw-1', className: '8-A', subject: 'Mathematics', text: 'Solve 3x + 5 = 20 and check your answer.', due: addDays(today, 2), teacherId: 'T-001', teacherName: 'Demo Teacher Arun', at, submissions: [{ studentId: 'S-0002', studentName: 'Demo Nila', text: 'x = 5. Check: 3 times 5 plus 5 is 20.', at }] },
+      { id: 'hw-2', className: '8-A', subject: 'Science', text: 'Name three metals and one use of each.', due: addDays(today, 4), teacherId: 'T-002', teacherName: 'Demo Teacher Priya', at, submissions: [] },
+    ],
+    follows: [{ from: 'S-0002', to: 'S-0001' }, { from: 'S-0001', to: 'T-001' }],
     monitor: { enabled: true, by: 'Demo HM Lakshmi', at, noticeVersion: '2026-12-16' },
     counters: { hm: 1, teacher: 2, student: STUDENTS.length },
   };

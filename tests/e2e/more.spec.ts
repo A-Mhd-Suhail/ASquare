@@ -53,14 +53,14 @@ test('courses have programming and exam sections, and a topic opens a lesson', a
   await expect(page.getByTestId('caption')).not.toBeEmpty();
 });
 
-test('two students use Nebula Campus: project, exam, connect, like, comment, chat, then admin and parent controls', async ({ page, browser, baseURL }) => {
+test('two students use Nebula Network: project, exam, connect, like, comment, chat, then admin and parent controls', async ({ page, browser, baseURL }) => {
   const id = Date.now().toString(36).slice(-6);
-  const bar = (p: Page, name: string) => p.getByRole('navigation', { name: 'Nebula Campus' }).getByRole('button', { name });
+  const bar = (p: Page, name: string) => p.getByRole('navigation', { name: 'Nebula Network' }).getByRole('button', { name });
   const join = async (p: Page, username: string) => {
     // The Nebula username is the Campus username: nothing more to make.
     await register(p, username);
     await p.goto('/club');
-    await expect(p.getByRole('navigation', { name: 'Nebula Campus' })).toBeVisible();
+    await expect(p.getByRole('navigation', { name: 'Nebula Network' })).toBeVisible();
   };
   await join(page, `asha_${id}`);
   await page.getByLabel('Share a thought').fill('I learnt how magnets work today.');
@@ -146,16 +146,16 @@ test('two students use Nebula Campus: project, exam, connect, like, comment, cha
   await admin.getByLabel('Administrator passcode').fill('e2e-admin-passcode');
   await admin.getByRole('button', { name: 'Sign in' }).click();
   await expect(admin.getByTestId('usage-stats')).toBeVisible();
-  await admin.getByRole('tab', { name: 'Campus' }).click();
+  await admin.getByRole('tab', { name: 'Network' }).click();
   await admin.getByTestId('admin-member').filter({ hasText: `asha_${id}` }).getByRole('button', { name: 'Delete' }).click();
   await admin.getByRole('button', { name: 'Yes, delete' }).click();
   await expect(admin.getByTestId('admin-member').filter({ hasText: `asha_${id}` })).toHaveCount(0);
   await owner.close();
 
   await bar(friend, 'Profile').click();
-  await friend.getByRole('button', { name: 'Delete my Campus profile' }).click();
+  await friend.getByRole('button', { name: 'Delete my Network profile' }).click();
   await friend.getByRole('button', { name: 'Yes, delete' }).click();
-  await expect(friend.getByRole('button', { name: 'Open my Campus' })).toBeVisible();
+  await expect(friend.getByRole('button', { name: 'Open my Network' })).toBeVisible();
   await other.close();
 });
 

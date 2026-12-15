@@ -27,7 +27,8 @@ The institution login page (`/institution`) shows one card per role; registering
 | Attendance (teacher marks, student and parent see %) | Works. |
 | Doubt Media: a student posts to the class or asks one teacher; teachers solve and can ask students | Works. Text only. |
 | School Media: learnt, activity and event posts inside one institution | Works. Text only, no photos. Writer, teacher or HM can remove. |
-| Profiles with Bronze, Silver (50) and Gold (150) leagues | Works. Points come from doubts, posts, notes and days present, never marks. |
+| Profiles with Bronze, Silver (50) and Gold (150) leagues | Works. Points come from doubts, posts and days present, never marks. |
+| Student and teacher screens | No Attendance or G-Book tab for either, and no Notes tab for teachers. The Head Master and institution admin keep all three; parents keep G-Book. |
 | Calendar: open a class to see its notes | Works. Notes are AI-made only where the local AI runs; on the live site they are the teacher's words. |
 | G-Book: marks, subject averages, attendance | Works. |
 | Student assistant from their own records | Works. Uses the local Qwen model when it is running, otherwise rule-based answers. |
@@ -68,3 +69,23 @@ The institution login page (`/institution`) shows one card per role; registering
 | Distraction-free videos | `/watch`: Nebula's own board lessons, no ads or suggestions (new). No outside videos. |
 | Personal AI assistant with records | Student assistant (new) |
 | Like-minded students | Nebula Campus (existing) |
+
+## School portals
+Every portal opens on **Home**: the person's profile, today's classes (with Now and Next) and the next two school days. The menu is on the left on a computer and scrolls sideways on a phone.
+
+## Nebula Network (the Globe menu item)
+| What | State |
+|---|---|
+| Students' network (was "Campus") | Renamed. |
+| Investors (was "Sponsors") | Renamed. The address is still `/sponsor`. |
+| Recruiters and investors visit a student profile: score, certificates, projects, posts | Works, view only. Only students a parent has listed. |
+| "Show my posts" and "Show my institution posts also" | Works. Off until switched on with a parent's tick. Only the student's own posts; the school's name is not shown. |
+
+## Homework, likes, comments and follow (inside one institution)
+| What | State |
+|---|---|
+| Homework: a teacher or HM posts, students submit, the teacher reads | Works. Text only. |
+| School Media: students post projects; anyone but a parent likes and comments | Works. One like each, never your own. Writer, teacher or HM can remove. |
+| Follow, and profiles with points, league, followers and following (student, teacher, HM) | Works. Only people whose names you already see. |
+| Points | Student: homework 8 once each, doubts asked 5, days present 3, posts 2, project likes 1 (10 people at most), project commenters 2 (5 at most). Teacher and HM: doubts solved 10, posts 2. Doubts and posts count three a day at most. |
+| Camera reading the board, or judging behaviour in class | Not built. |

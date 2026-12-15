@@ -1,4 +1,4 @@
-/** A parent's switches for Nebula Campus on this device, one set for each student. */
+/** A parent's switches for Nebula Network on this device, one set for each student. */
 export interface CampusSettings { off: boolean; noChat: boolean }
 
 const key = (student: string) => `avt:v1:campus:${student}`;

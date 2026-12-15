@@ -713,7 +713,7 @@ button.game-tile:not(:disabled):active { transform: scale(0.94); }
 .course-hero[data-kind="exam"] { background: var(--info); }
 .course-hero .course-mark { background: rgb(255 255 255 / 0.14); }
 
-/* ------------------------------------------------------------------ Nebula Campus: the student network has its own look, a portfolio rather than a chalkboard. */
+/* ------------------------------------------------------------------ Nebula Network: the student network has its own look, a portfolio rather than a chalkboard. */
 .campus { --campus: #4f35c9; --campus-deep: #1f1650; --campus-soft: #efecfd; --campus-line: #e2ddf6; --campus-mint: #5eead4; color: #1b1838; }
 .campus h1, .campus h2, .campus h3 { font-family: var(--font-display); }
 .campus-door { display: grid; gap: 1.25rem; max-width: 62rem; margin-inline: auto; }
@@ -957,9 +957,9 @@ button.game-tile:not(:disabled):active { transform: scale(0.94); }
 /* On a phone the first four are on the thumb bar, so only the other three are here. */
 @media (max-width: 767px) { .bar-nav a[data-first] { display: none; } }
 @media (min-width: 1100px) {
-  .bar-row { grid-template-areas: "logo nav end"; grid-template-columns: auto 1fr auto; padding-block: 0.6rem; }
-  .bar-nav { justify-self: center; }
-  .bar-nav a { flex: 0 0 auto; }
+  .bar-row { padding-block: 0.6rem; row-gap: 0.55rem; }
+  .bar-nav { justify-self: center; max-width: 100%; }
+  .bar-nav a { flex: 0 0 auto; padding-inline: 1.1rem; }
 }
 .bar-me { position: relative; }
 .bar-me > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; min-height: 2.9rem; padding: 0.25rem 0.6rem 0.25rem 0.3rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); transition: border-color 160ms, box-shadow 160ms; }
@@ -1277,3 +1277,10 @@ button.game-tile:not(:disabled):active { transform: scale(0.94); }
 @keyframes board-float { from { translate: 0 1.5px; } to { translate: 0 -3.5px; } }
 @keyframes board-hover { from { translate: 0 1px; } to { translate: 0 -2.5px; } }
 @keyframes board-shine { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 14px rgb(255 224 122 / 0.9)) brightness(1.12); } }
+
+/* A student's profile as a recruiter or investor visits it. */
+.talent-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; padding: clamp(1.25rem, 3vw, 2rem); border-radius: 1.4rem; color: var(--chalk); background: linear-gradient(135deg, #1d5a4c, var(--board-deep) 75%); }
+.talent-hero .talent-skill { color: var(--ink); }
+.talent-face[data-size="big"] { width: 5rem; height: 5rem; font-size: 2.5rem; }
+.talent-post { padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: 0.9rem; }
+.talent-network { font-weight: 700; color: var(--chalk-yellow); }

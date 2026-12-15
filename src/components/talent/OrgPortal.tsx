@@ -41,14 +41,14 @@ function Door({ kind, done }: { kind: OrgKind; done(): void }) {
       setProblem(failed);
       if (!failed) done();
     }}>
-      <h2 className="text-2xl font-bold">{join ? 'Apply for access' : kind === 'sponsor' ? 'Sponsor login' : 'Company login'}</h2>
+      <h2 className="text-2xl font-bold">{join ? 'Apply for access' : kind === 'sponsor' ? 'Investor login' : 'Company login'}</h2>
       {join && field('company', 'Company or organisation', 'text', 'organization')}
       {join && field('person', 'Your name', 'text', 'name')}
       {join && field('website', 'Website', 'text', 'url')}
       {join && field('registration', 'Company registration number (CIN, LLPIN, GSTIN or trust number)')}
       {join && field('city', 'City of your office', 'text', 'address-level2')}
       {join && (
-        <label className="block font-bold">{kind === 'sponsor' ? 'Why you want to support students' : 'What your organisation does and the roles you hire for'}
+        <label className="block font-bold">{kind === 'sponsor' ? 'Why you want to invest in students' : 'What your organisation does and the roles you hire for'}
           <textarea className="field mt-1 block w-full" rows={3} maxLength={400} value={form.about} onChange={(e) => setForm({ ...form, about: e.target.value })} />
         </label>
       )}
@@ -65,7 +65,44 @@ function Door({ kind, done }: { kind: OrgKind; done(): void }) {
   );
 }
 
-function Card({ student, sent, org, fit }: { student: Talent; sent(): void; org: OrgKind; fit?: { shared: number; ready: boolean } }) {
+/** A student’s profile as a visitor sees it: score, work and the posts they chose to show. */
+function Visit({ student, back }: { student: Talent; back(): void }) {
+  const day = (at: string) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const feed = (title: string, posts: { text: string; at: string }[] | undefined, none: string) => (
+    <section className="panel space-y-3" aria-label={title}>
+      <h3 className="text-lg font-bold">{title}</h3>
+      {posts?.length ? <ul className="space-y-3">{posts.map((p, i) => <li key={i} className="talent-post"><p className="whitespace-pre-wrap break-words">{p.text}</p><p className="mt-1 text-xs text-soft">{day(p.at)}</p></li>)}</ul> : <p className="text-soft">{none}</p>}
+    </section>
+  );
+  return (
+    <div className="space-y-4" data-testid="visit">
+      <button type="button" className="link min-h-11 font-bold" onClick={back}>Back to all students</button>
+      <section className="talent-hero" aria-label={`Profile of ${student.username}`}>
+        <span className="talent-face" data-size="big" aria-hidden="true">{student.avatar}</span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-2xl font-bold">{student.username}</h2>
+          <p>{student.level}. {student.lessons} lessons, {student.streak} day streak</p>
+          <p className="mt-2 flex flex-wrap gap-1.5">{student.skills.map((s) => <span key={s} className="talent-skill">{s}</span>)}</p>
+        </div>
+        <p className="text-center"><strong className="block font-display text-4xl tnum">{student.score}</strong><span className="text-sm">Nebula Score</span></p>
+      </section>
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="panel space-y-2" aria-label="Certificates">
+          <h3 className="text-lg font-bold">Certificates</h3>
+          {student.certificates.length ? <ul className="space-y-2">{student.certificates.map((c) => <li key={c.id}><strong>{c.title}</strong>: {c.right} of {c.total}. <span className="text-sm text-soft">Number {c.id}</span></li>)}</ul> : <p className="text-soft">None yet.</p>}
+        </section>
+        <section className="panel space-y-2" aria-label="Projects">
+          <h3 className="text-lg font-bold">Projects</h3>
+          {student.projects.length ? <ul className="space-y-3">{student.projects.map((p, i) => <li key={i} className="talent-more !mt-0 !border-0 !p-0"><strong>{p.title}</strong> <span className="text-soft">({p.language})</span><p>{p.about}</p>{p.code && <pre tabIndex={0}>{p.code}</pre>}</li>)}</ul> : <p className="text-soft">None yet.</p>}
+        </section>
+      </div>
+      {feed('Network posts', student.posts, 'This student has not chosen to show posts.')}
+      {feed('Institution posts', student.schoolPosts, 'This student has not chosen to show institution posts.')}
+    </div>
+  );
+}
+
+function Card({ student, sent, org, fit, visit }: { visit(): void; student: Talent; sent(): void; org: OrgKind; fit?: { shared: number; ready: boolean } }) {
   const offers = ORG[org].offers as Record<string, string>;
   const [kind, setKind] = useState<InterestKind>(Object.keys(offers)[0] as InterestKind);
   const [message, setMessage] = useState('');
@@ -80,6 +117,7 @@ function Card({ student, sent, org, fit }: { student: Talent; sent(): void; org:
       {fit && <p className="mt-2 text-sm font-bold" data-testid="fit">{fit.ready ? `Good fit: ${fit.shared} matching skill${fit.shared === 1 ? '' : 's'}` : 'Does not meet this role yet'}</p>}
       {student.skills.length > 0 && <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Skills">{student.skills.map((s) => <li key={s} className="talent-skill">{s}</li>)}</ul>}
       <p className="mt-3 text-sm text-soft tnum">{student.certificates.length} certificates, {student.projects.length} projects, {student.lessons} lessons, {student.streak} day streak</p>
+      <button type="button" className="btn btn-quiet mt-3 w-full" aria-label={`View profile of ${student.username}`} onClick={visit}>View profile</button>
       {student.certificates.length > 0 && (
         <details className="talent-more"><summary>Certificates</summary>
           <ul>{student.certificates.map((c) => <li key={c.id}><strong>{c.title}</strong>: {c.right} of {c.total}. Number {c.id}</li>)}</ul>
@@ -139,6 +177,7 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
   const [roleId, setRoleId] = useState('');
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [find, setFind] = useState('');
+  const [visiting, setVisiting] = useState('');
   const demo = useSearchParams().has('demo');
   const load = useCallback(async () => {
     if (demo) return;
@@ -176,17 +215,19 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
         </div>
         <div className="talent-wrap">
           <h1>{org.title}</h1>
-          <p>{kind === 'sponsor' ? 'Support students through what they have built and passed: certificates, projects and skills. Only verified sponsors see anything. Parents decide who is listed and who replies.' : 'Meet students through what they have built and passed: certificates, projects and skills. Only verified companies see anything. Parents decide who is listed and who replies.'}</p>
+          <p className="talent-network">On the Nebula Network</p>
+          <p>{kind === 'sponsor' ? 'Support students through what they have built and passed: certificates, projects and skills. Only verified investors see anything. Parents decide who is listed and who replies.' : 'Meet students through what they have built and passed: certificates, projects and skills. Only verified companies see anything. Parents decide who is listed and who replies.'}</p>
         </div>
       </header>
       <main id="main" className="talent-wrap py-8">
         {!demo && state.kind === 'loading' && <p role="status">Loading…</p>}
         {!demo && state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
-        {demo && <p className="notice mb-5 !p-4" data-testid="demo-bar"><strong>Demo.</strong> These students and this {kind === 'sponsor' ? 'sponsor' : 'company'} are made up. Nothing you press is saved or sent.</p>}
+        {demo && <p className="notice mb-5 !p-4" data-testid="demo-bar"><strong>Demo.</strong> These students and this {kind === 'sponsor' ? 'investor' : 'company'} are made up. Nothing you press is saved or sent.</p>}
         {!demo && (state.kind === 'out' || state.kind === 'off') && <Door kind={kind} done={() => void load()} />}
         {view && view.me.kind !== kind && <p className="notice !p-5">This is a {view.me.kind} account. <Link className="link" href={ORG[view.me.kind].path}>Open {ORG[view.me.kind].title}</Link>.</p>}
         {view && view.me.kind === kind && !view.me.approved && <p className="notice !p-5" data-testid="talent-waiting">Thank you, {view.me.person}. Your application for {view.me.company} is being checked: we look at your website and registration number. Students appear here once it is approved.</p>}
-        {view?.me.approved && view.me.kind === kind && (
+        {view?.me.approved && view.me.kind === kind && view.students.some((s) => s.username === visiting) && <Visit student={view.students.find((s) => s.username === visiting)!} back={() => setVisiting('')} />}
+        {view?.me.approved && view.me.kind === kind && !view.students.some((s) => s.username === visiting) && (
           <>
             {kind === 'recruiter' && (
               <div className="mb-5 grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
@@ -196,7 +237,7 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
             )}
             <label className="block max-w-md font-bold">Search by skill, course or username<input type="search" className="field mt-1 block w-full" value={find} onChange={(e) => setFind(e.target.value)} /></label>
             <h2 className="sr-only">Students</h2>
-            {students.length ? <ul className="talent-grid">{students.map((s) => <Card key={s.username} student={s} org={kind} fit={role ? roleFit(role, s) : undefined} sent={() => void load()} />)}</ul>
+            {students.length ? <ul className="talent-grid">{students.map((s) => <Card key={s.username} visit={() => setVisiting(s.username)} student={s} org={kind} fit={role ? roleFit(role, s) : undefined} sent={() => void load()} />)}</ul>
               : <p className="mt-6 text-soft">{wanted ? 'Nobody matches that.' : 'No student is listed yet.'}</p>}
           </>
         )}

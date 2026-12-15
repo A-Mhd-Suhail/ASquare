@@ -2,7 +2,7 @@
  * Nebula for Institutions: schools, colleges and coaching centres. An institution registers, the site owner
  * checks its documents, and only then can it log in. Its admin or Head Master gives every teacher and student
  * an ID; nobody can join on their own. The timetable, notes, attendance, doubts, marks (the G-Book) and the
- * classroom reports (SI-Monitor) stay inside the institution. It has no link to Nebula Campus, the open
+ * classroom reports (SI-Monitor) stay inside the institution. It has no link to Nebula Network, the open
  * student network. Shared by the server and the screens; everything here is pure.
  */
 
@@ -30,9 +30,19 @@ export interface Attendance { date: string; className: string; absent: string[];
 export interface Doubt { id: string; className: string; fromId: string; fromName: string; toId: string; toName: string; text: string; answer?: string; at: string; answeredAt?: string; answeredById?: string; answeredByName?: string }
 /** A doubt with this as its receiver is open: the whole class sees it and any of their teachers may answer. */
 export const EVERYONE = 'all';
-export const POST_KINDS = { learnt: 'What I learnt', activity: 'Something we did', event: 'Event' } as const;
+export const POST_KINDS = { learnt: 'What I learnt', project: 'My project', activity: 'Something we did', event: 'Event' } as const;
 export type PostKind = keyof typeof POST_KINDS;
-export interface SchoolPost { id: string; kind: PostKind; text: string; byId: string; byName: string; role: SchoolRole; at: string }
+export interface PostComment { id: string; text: string; byId: string; byName: string; role: SchoolRole; at: string }
+/** As kept: who liked is stored, but never sent to a screen. */
+export interface StoredPost { id: string; kind: PostKind; text: string; byId: string; byName: string; role: SchoolRole; at: string; likes?: string[]; comments?: PostComment[] }
+export interface SchoolPost extends Omit<StoredPost, 'likes' | 'comments'> { likes: number; liked: boolean; comments: PostComment[] }
+export interface Submission { studentId: string; studentName: string; text: string; at: string }
+export interface Homework { id: string; className: string; subject: string; text: string; due: string; teacherId: string; teacherName: string; at: string; submissions: Submission[] }
+export interface Follow { from: string; to: string }
+/** What one person in the institution may know about another. */
+export interface Profile { id: string; name: string; role: SchoolRole; className?: string; points: number; league: Standing['league']; followers: number; following: number; followed: boolean }
+/** Only these have profiles, points and followers. */
+export const HAS_PROFILE: readonly SchoolRole[] = ['student', 'teacher', 'hm'];
 export interface Mark { id: string; studentId: string; subject: string; title: string; score: number; outOf: number; remark: string; date: string; by: string }
 export interface ClassReport {
   id: string; date: string; periodId: string; teacherId: string; teacherName: string; className: string; subject: string; plannedTopic: string;
@@ -49,8 +59,11 @@ export interface InstitutionView {
   institution: { code: string; name: string; kind: InstitutionKind; city: string; termStart: string };
   me: Person & { parent: boolean };
   posts: SchoolPost[];
-  /** A teacher's or student's own league. Parents see their child's. */
+  /** The person's own league. Parents see their child's. */
   standing: Standing | null;
+  homework: Homework[];
+  /** The people whose names are on the posts and doubts this person can see. */
+  profiles: Profile[];
   /** Only for the institution admin. */
   application?: Application;
   monitor: Monitor;
@@ -190,20 +203,31 @@ export const LEAGUES = [{ name: 'Bronze', from: 0 }, { name: 'Silver', from: 50 
 export interface Standing { points: number; league: (typeof LEAGUES)[number]['name']; next: { name: string; need: number } | null; parts: { label: string; count: number; each: number }[] }
 
 /**
- * Points come from helping and taking part, never from marks, so a child is not ranked by scores. Doubts and
- * posts count at most three a day, so pressing Send again and again earns nothing.
+ * Points come from helping and taking part, never from marks, so a child is not ranked by scores. Easy farming is
+ * closed off: doubts and posts count at most three a day, homework once each, and a project counts each other
+ * person once, up to 10 likes and 5 commenters.
  */
-export function standingOf(person: Person, all: { doubts: Doubt[]; notes: SchoolNote[]; posts: SchoolPost[]; attendance: Attendance[] }): Standing | null {
-  if (person.role !== 'teacher' && person.role !== 'student') return null;
+export function standingOf(person: Person, all: { doubts: Doubt[]; posts: StoredPost[]; attendance: Attendance[]; homework: Homework[] }): Standing | null {
+  if (!HAS_PROFILE.includes(person.role)) return null;
   const daily = (items: { at: string }[]) => {
     const days = new Map<string, number>();
     for (const item of items) days.set(item.at.slice(0, 10), Math.min(3, (days.get(item.at.slice(0, 10)) ?? 0) + 1));
     return [...days.values()].reduce((sum, n) => sum + n, 0);
   };
-  const posts = { label: 'School Media posts', count: daily(all.posts.filter((p) => p.byId === person.id)), each: 2 };
-  const parts = person.role === 'teacher'
-    ? [{ label: 'Doubts solved', count: all.doubts.filter((d) => d.answeredById === person.id).length, each: 10 }, { label: 'Class notes added', count: all.notes.filter((n) => n.teacherId === person.id && n.source === 'teacher').length, each: 5 }, posts]
-    : [{ label: 'Doubts asked', count: daily(all.doubts.filter((d) => d.fromId === person.id)), each: 5 }, { label: 'Days present', count: all.attendance.filter((a) => a.className === person.className && !a.absent.includes(person.id)).length, each: 3 }, posts];
+  const mine = all.posts.filter((p) => p.byId === person.id);
+  const projects = mine.filter((p) => p.kind === 'project');
+  const others = (ids: string[], most: number) => Math.min(most, new Set(ids.filter((id) => id !== person.id)).size);
+  const posts = { label: 'School Media posts', count: daily(mine), each: 2 };
+  const liked = { label: 'Likes on your projects', count: projects.reduce((sum, p) => sum + others(p.likes ?? [], 10), 0), each: 1 };
+  const commented = { label: 'People who commented on your projects', count: projects.reduce((sum, p) => sum + others((p.comments ?? []).map((c) => c.byId), 5), 0), each: 2 };
+  const parts = person.role === 'student'
+    ? [
+      { label: 'Homework submitted', count: all.homework.filter((h) => h.submissions.some((x) => x.studentId === person.id)).length, each: 8 },
+      { label: 'Doubts asked', count: daily(all.doubts.filter((d) => d.fromId === person.id)), each: 5 },
+      { label: 'Days present', count: all.attendance.filter((a) => a.className === person.className && !a.absent.includes(person.id)).length, each: 3 },
+      posts, liked, commented,
+    ]
+    : [{ label: 'Doubts solved', count: all.doubts.filter((d) => d.answeredById === person.id).length, each: 10 }, posts];
   const points = parts.reduce((sum, p) => sum + p.count * p.each, 0);
   const league = [...LEAGUES].reverse().find((l) => points >= l.from)!;
   const next = LEAGUES.find((l) => l.from > points);

@@ -40,18 +40,18 @@ function ClubScreen() {
         return setState({ kind: 'in', view });
       }
       if (response.status === 401) return setState({ kind: 'out' });
-      setState({ kind: 'off', message: (await response.json().catch(() => null))?.error ?? 'Nebula Campus cannot be reached just now.' });
+      setState({ kind: 'off', message: (await response.json().catch(() => null))?.error ?? 'Nebula Network cannot be reached just now.' });
     } catch {
-      setState({ kind: 'off', message: 'No internet connection. Nebula Campus needs it.' });
+      setState({ kind: 'off', message: 'No internet connection. Nebula Network needs it.' });
     }
   }, [student, lessons, username]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads Campus from the server after mounting.
   useEffect(() => { if (!loading) void load(); }, [load, loading]);
 
   const settings = student ? readCampusSettings(student) : { off: false, noChat: false };
-  if (isDemo(profile)) return <p className="notice !p-5">Campus needs your own account. <Link href="/onboarding" className="link">Create account</Link></p>;
-  if (settings.off) return <p className="notice !p-5">A parent has switched Nebula Campus off for this student. A parent can turn it on again in the Parent area.</p>;
-  if (state.kind === 'loading') return <p role="status" className="text-soft">Opening Nebula Campus…</p>;
+  if (isDemo(profile)) return <p className="notice !p-5">The Nebula Network needs your own account. <Link href="/onboarding" className="link">Create account</Link></p>;
+  if (settings.off) return <p className="notice !p-5">A parent has switched Nebula Network off for this student. A parent can turn it on again in the Parent area.</p>;
+  if (state.kind === 'loading') return <p role="status" className="text-soft">Opening Nebula Network…</p>;
   if (state.kind === 'off') return <p role="alert" className="notice">{state.message} <button type="button" className="link" onClick={() => void load()}>Try again</button></p>;
   if (state.kind === 'out') return <Door username={username} suggested={`${(profile?.nickname ?? 'star').replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || 'star'}_7`} done={() => void load()} />;
   const view = settings.noChat ? { ...state.view, me: { ...state.view.me, canChat: false } } : state.view;

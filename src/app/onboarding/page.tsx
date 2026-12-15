@@ -94,7 +94,7 @@ function Form({ existing, name }: { existing?: Profile; name: string }) {
           <h2 id="sec-child" className="text-xl font-bold">About the child</h2>
           <div>
             <label htmlFor="nickname" className="font-bold">Username</label>
-            <p id="nickname-help" className="text-sm text-soft">{existing ? 'A first name or pet name is enough. Please do not use a full name.' : `This one name is used for lessons, Campus and certificates. ${USERNAME_RULE}`}</p>
+            <p id="nickname-help" className="text-sm text-soft">{existing ? 'A first name or pet name is enough. Please do not use a full name.' : `This one name is used for lessons, the Nebula Network and certificates. ${USERNAME_RULE}`}</p>
             <input id="nickname" aria-describedby="nickname-help" className="field mt-1" value={nickname} maxLength={existing ? 24 : 20} autoComplete="off" autoCapitalize="none" onChange={(e) => setNickname(e.target.value)} />
             {twin && !existing && (
               <p className="notice mt-2" data-testid="twin">{twin.nickname} is already set up here. <button type="button" className="link" onClick={() => { signOut(); select(twin.id); router.push('/dashboard'); }}>Log in as {twin.nickname}</button></p>
@@ -180,7 +180,7 @@ function Form({ existing, name }: { existing?: Profile; name: string }) {
           <h2 id="sec-perm" className="text-xl font-bold">Permissions</h2>
           <label className={checkRow}>
             <input type="checkbox" className={box} checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>I am this child’s parent or guardian, I allow them to use AI Visual Teacher and Nebula Campus (posts, friends and chat with people they accept), and I understand that questions which need the AI teacher are sent to an AI service to be answered.</span>
+            <span>I am this child’s parent or guardian, I allow them to use AI Visual Teacher and Nebula Network (posts, friends and chat with people they accept), and I understand that questions which need the AI teacher are sent to an AI service to be answered.</span>
           </label>
           <label className={checkRow}>
             <input type="checkbox" className={box} checked={voice} onChange={(e) => setVoice(e.target.checked)} />

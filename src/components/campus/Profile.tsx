@@ -5,6 +5,7 @@ import { levelOf, MOST_SKILLS, SCORE_RULES, SKILLS, type ClubView } from '@/lib/
 import type { CourseId } from '@/lib/courses';
 import { Certificates } from './Certificates';
 import { Post } from './Post';
+import { Sharing } from './Sharing';
 import { Face, type Run } from './shared';
 
 /** The portfolio: who the student is, their Nebula Score just below, then what they have to show. */
@@ -47,6 +48,8 @@ export function Profile({ view, name, asked, run, reload }: { view: ClubView; na
         </div>
       </section>
 
+      <Sharing view={view} reload={reload} />
+
       <div className="campus-tabs" role="tablist" aria-label="Your portfolio">
         {([['posts', 'Posts'], ['projects', 'Projects'], ['certificates', 'Certificates']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
       </div>
@@ -67,7 +70,7 @@ export function Profile({ view, name, asked, run, reload }: { view: ClubView; na
       <div className="flex flex-wrap items-center gap-3">
         {leaving
           ? <><span>Delete your profile, posts, chats and certificates?</span><button type="button" className="btn btn-danger" onClick={() => void run({ action: 'delete' })}>Yes, delete</button><button type="button" className="campus-link" onClick={() => setLeaving(false)}>Keep them</button></>
-          : <button type="button" className="campus-link" onClick={() => setLeaving(true)}>Delete my Campus profile</button>}
+          : <button type="button" className="campus-link" onClick={() => setLeaving(true)}>Delete my Network profile</button>}
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ const GROUPS: [string, [string, string, string][]][] = [
   ['Other portals', [
     ['My Study Room', '/demo/study', 'A sample of a student’s lessons, tests and progress.'],
     ['Recruiters', '/talent?demo=1', 'Made-up students with skills, certificates and projects.'],
-    ['Sponsors', '/sponsor?demo=1', 'Made-up students a sponsor could support.'],
+    ['Investors', '/sponsor?demo=1', 'Made-up students an investor could support.'],
     ['Site admin', '/demo/admin', 'A sample of the owner’s checking screen. It cannot change anything.'],
   ]],
 ];

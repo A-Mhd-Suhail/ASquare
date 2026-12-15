@@ -12,7 +12,7 @@ import '../institution/institution.css';
 
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: string } | { kind: 'in'; overview: AdminOverview };
 
-const TABS = [['campus', 'Campus'], ['verify', 'Verify'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['students', 'Students']] as const;
+const TABS = [['campus', 'Network'], ['verify', 'Verify'], ['usage', 'Usage and limits'], ['setup', 'Setup and status'], ['students', 'Students']] as const;
 type Tab = (typeof TABS)[number][0];
 /** A link such as /admin?tab=setup opens that section. Read after mounting. */
 const linked = (): Tab => TABS.find(([id]) => id === new URLSearchParams(window.location.search).get('tab'))?.[0] ?? 'campus';
@@ -62,7 +62,7 @@ export default function AdminPage() {
         {tab === 'setup' && status && <Setup status={status} refresh={refresh} />}
         {tab === 'students' && (!status ? <p role="status">Checking the server…</p>
           : status.admin.signedIn || (!status.admin.configured && state.kind === 'in') ? <Students />
-          : <p className="panel">{status.admin.configured ? 'Sign in under Usage and limits first.' : 'Log in under Campus first.'}</p>)}
+          : <p className="panel">{status.admin.configured ? 'Sign in under Usage and limits first.' : 'Log in under Globe first.'}</p>)}
         {(tab === 'campus' || tab === 'verify') && (
         <div className={`${tab === 'campus' ? 'max-w-3xl ' : ''}space-y-5`}>
         {state.kind === 'loading' && <p role="status">Loading…</p>}
@@ -103,7 +103,7 @@ export default function AdminPage() {
                     <button type="button" className="btn btn-quiet" onClick={() => void send({ action: 'suspend', username: m.username, suspended: !m.suspended })}>{m.suspended ? 'Let back in' : 'Pause'}</button>
                     {asked === m.username ? (
                       <span role="alertdialog" aria-label="Confirm deletion" className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-red-50 p-3">
-                        <span className="min-w-0 flex-1">Delete {m.username}’s Campus profile, posts and chats for good?</span>
+                        <span className="min-w-0 flex-1">Delete {m.username}’s Network profile, posts and chats for good?</span>
                         <button type="button" className="btn btn-danger" onClick={() => { setAsked(null); void send({ action: 'remove', username: m.username }); }}>Yes, delete</button>
                         <button type="button" className="btn btn-quiet" onClick={() => setAsked(null)}>Keep</button>
                       </span>
@@ -112,7 +112,7 @@ export default function AdminPage() {
                 ))}
               </ul>
             </section>
-            <p className="text-soft">Institutions, companies and sponsors are checked under <button type="button" className="link" onClick={() => setTab('verify')}>Verify</button>.</p>
+            <p className="text-soft">Institutions, companies and investors are checked under <button type="button" className="link" onClick={() => setTab('verify')}>Verify</button>.</p>
             <button type="button" className="btn btn-quiet" onClick={() => void send({ action: 'logout' })}>Log out</button>
           </>
         )}

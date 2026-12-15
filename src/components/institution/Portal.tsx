@@ -4,30 +4,40 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Logo } from '@/components/ui/SiteHeader';
-import { DEMO_ROLES, KINDS, ROLES, type DemoRole, type InstitutionView } from '@/lib/institution';
+import { DEMO_ROLES, KINDS, type DemoRole, type InstitutionView } from '@/lib/institution';
 import { School, demoCall, resetDemo, send, setDemo } from './api';
 import { Calendar } from './Calendar';
-import { AttendanceTab, Doubts, GBook, Media, MyProfile, Notes, Progress, Today } from './Classwork';
+import { AttendanceTab, Doubts, GBook, Media, MyProfile, Notes, Progress } from './Classwork';
+import { Home } from './Home';
+import { Homework } from './Homework';
 import { Door } from './Door';
-import { Documents, Overview, People, Timetable } from './Leader';
+import { Documents, People, Timetable } from './Leader';
 import { Assistant, ClassroomCamera, MonitorSettings, ParentConsent, Reports } from './Monitor';
 
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: string } | { kind: 'in'; view: InstitutionView };
 
+const ICONS = {
+  home: 'M3 11.5 12 4l9 7.5M5.5 10v10h13V10M9.5 20v-5h5v5', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.5a3.3 3.3 0 0 1 0 6.3M17.5 14.8c2.1.6 3.5 2.4 3.5 5.2',
+  page: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5', chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8',
+  camera: 'M4 8h4l1.5-2.5h5L16 8h4v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z', note: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', tick: 'M5 4h14v16H5zM8.5 12.5 11 15l4.5-5',
+  doubt: 'M4 5h16v11H10l-5 4v-4H4zM10 9.3a2 2 0 1 1 2.6 2M12.4 13.4h.1', media: 'M4 5h16v14H4zM4 15l4.5-4 4 3.5L15 12l5 4.5M9 9h.1', star: 'm12 4 2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.8 5.4-.7z',
+  spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 8.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z',
+} as const;
+
 const TABS = {
-  overview: ['Counts and classes', Overview], people: ['Teacher and student IDs', People], documents: ['Documents', Documents], timetable: ['Build timetable', Timetable], calendar: ['Calendar and topics', Calendar],
-  reports: ['Classroom reports', Reports], monitor: ['Camera settings', MonitorSettings], today: ['Today’s classes', Today], notes: ['Notes', Notes], attendance: ['Attendance', AttendanceTab],
-  doubts: ['Doubt Media', Doubts], media: ['School Media', Media], profile: ['My profile', MyProfile], gbook: ['G-Book (marks)', GBook], camera: ['Classroom camera', ClassroomCamera], assistant: ['My assistant', Assistant], progress: ['Child’s progress', Progress], consent: ['Camera permission', ParentConsent],
+  home: ['Home', Home, 'home'], homework: ['Homework', Homework, 'page'], people: ['Teacher and student IDs', People, 'people'], documents: ['Documents', Documents, 'page'], timetable: ['Build timetable', Timetable, 'calendar'], calendar: ['Calendar and topics', Calendar, 'calendar'],
+  reports: ['Classroom reports', Reports, 'chart'], monitor: ['Camera settings', MonitorSettings, 'camera'], notes: ['Notes', Notes, 'note'], attendance: ['Attendance', AttendanceTab, 'tick'],
+  doubts: ['Doubt Media', Doubts, 'doubt'], media: ['School Media', Media, 'media'], profile: ['My profile', MyProfile, 'star'], gbook: ['G-Book (marks)', GBook, 'chart'], camera: ['Classroom camera', ClassroomCamera, 'camera'], assistant: ['My assistant', Assistant, 'spark'], progress: ['Child’s progress', Progress, 'chart'], consent: ['Camera permission', ParentConsent, 'camera'],
 } as const;
 type Tab = keyof typeof TABS;
 
 function tabsFor(view: InstitutionView): Tab[] {
-  if (view.me.parent) return ['progress', 'today', 'calendar', 'notes', 'attendance', 'gbook', 'doubts', 'media', 'consent'];
+  if (view.me.parent) return ['home', 'progress', 'homework', 'calendar', 'notes', 'attendance', 'gbook', 'doubts', 'media', 'consent'];
   switch (view.me.role) {
-    case 'admin': return ['overview', 'people', 'media', 'documents', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook'];
-    case 'hm': return ['overview', 'people', 'media', 'doubts', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook', 'camera'];
-    case 'teacher': return ['today', 'calendar', 'notes', 'doubts', 'media', 'profile', 'attendance', 'gbook', 'camera', 'reports'];
-    default: return ['today', 'calendar', 'notes', 'doubts', 'media', 'profile', 'attendance', 'gbook', 'assistant'];
+    case 'admin': return ['home', 'people', 'media', 'homework', 'documents', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook'];
+    case 'hm': return ['home', 'people', 'media', 'doubts', 'homework', 'profile', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook', 'camera'];
+    case 'teacher': return ['home', 'homework', 'calendar', 'doubts', 'media', 'profile', 'camera', 'reports'];
+    default: return ['home', 'homework', 'calendar', 'notes', 'doubts', 'media', 'profile', 'assistant'];
   }
 }
 
@@ -37,18 +47,23 @@ function Inside({ view, reload, out }: { view: InstitutionView; reload(): Promis
   const Panel = TABS[tab][1];
   return (
     <School.Provider value={{ view, reload }}>
-      <div className="inst-me">
-        <div>
-          <p className="text-sm text-soft">{view.institution.name}, {view.institution.city}. ID {view.institution.code}</p>
-          <h1 className="text-3xl font-bold">{view.me.parent ? `${view.me.name}’s parent` : view.me.name}</h1>
-          <p className="inst-role">{view.me.parent ? `Parent of ${view.me.name}, ${view.me.className}` : `${ROLES[view.me.role]}${view.me.className ? `, ${view.me.className}` : ''}`} <span className="tnum text-soft">({view.me.id})</span></p>
+      <div className="inst-shell">
+        <aside className="inst-side">
+          <div role="tablist" aria-label="Sections" className="inst-tabs">
+            {tabs.map((id) => (
+              <button key={id} type="button" role="tab" id={`itab-${id}`} aria-selected={tab === id} aria-controls="inst-panel" onClick={() => { setTab(id); void reload(); }}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[TABS[id][2]]} /></svg>
+                {TABS[id][0]}
+              </button>
+            ))}
+          </div>
+          {out && <button type="button" className="inst-logout" onClick={async () => { await send({ action: 'logout' }); out(); }}>Log out</button>}
+        </aside>
+        <div role="tabpanel" id="inst-panel" aria-labelledby={`itab-${tab}`} className="inst-panel">
+          {tab !== 'home' && <><h1 className="sr-only">{view.me.name}</h1><h2 className="inst-h2">{TABS[tab][0]}</h2></>}
+          <Panel />
         </div>
-        {out && <button type="button" className="btn btn-quiet" onClick={async () => { await send({ action: 'logout' }); out(); }}>Log out</button>}
       </div>
-      <div role="tablist" aria-label="Sections" className="inst-tabs">
-        {tabs.map((id) => <button key={id} type="button" role="tab" id={`itab-${id}`} aria-selected={tab === id} aria-controls="inst-panel" onClick={() => { setTab(id); void reload(); }}>{TABS[id][0]}</button>)}
-      </div>
-      <div role="tabpanel" id="inst-panel" aria-labelledby={`itab-${tab}`} className="pt-5"><h2 className="sr-only">{TABS[tab][0]}</h2><Panel /></div>
     </School.Provider>
   );
 }
@@ -114,7 +129,7 @@ export function InstitutionPortal() {
           </div>
         )}
       </header>
-      <main id="main" className="inst-wrap py-8">
+      <main id="main" className="inst-wrap inst-main" data-inside={Boolean(demo) || state.kind === 'in' || undefined}>
         {demo ? <Demo role={demo} /> : (
           <>
             {state.kind === 'loading' && <p role="status">Loading…</p>}
@@ -123,7 +138,7 @@ export function InstitutionPortal() {
             {state.kind === 'in' && <Inside view={state.view} reload={load} out={() => setState({ kind: 'out' })} />}
           </>
         )}
-        <p className="mt-10 text-sm text-soft">Institution accounts are separate from Nebula Campus: nothing here is shared with the student network. <Link href="/privacy" className="link">How information is handled</Link></p>
+        <p className="mt-10 text-sm text-soft">A school’s records stay inside the school. A student can choose, with a parent, to show their own School Media posts on the Nebula Network. <Link href="/privacy" className="link">How information is handled</Link></p>
       </main>
     </div>
   );

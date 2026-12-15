@@ -85,7 +85,7 @@ export function DayPanel({ date }: { date: string }) {
                     <span className="inst-badge">{its.length ? 'Open class notes' : over ? 'Class over, no notes yet' : 'Notes come after class'}</span>
                   </summary>
                   <div className="mt-2 space-y-2">
-                    {its.length ? its.map((n) => <NoteCard key={n.id} note={n} />) : <p className="text-sm text-soft">No notes yet. They appear here when the teacher ends the class with the classroom camera, or adds them.</p>}
+                    {its.length ? its.map((n) => <NoteCard key={n.id} note={n} />) : <p className="text-sm text-soft">No notes yet. They appear here when the teacher ends the class with the classroom camera, or when the Head Master adds them.</p>}
                     {canPlan(c) && <PlanTopic date={date} c={c} done={reload} />}
                   </div>
                 </details>
@@ -129,7 +129,7 @@ const SOURCE = { teacher: 'Written by the teacher', 'camera-ai': 'AI-generated n
 export function NoteCard({ note }: { note: import('@/lib/institution').SchoolNote }) {
   return (
     <article className="inst-note" data-testid="note">
-      <h5 className="font-bold">{note.title}</h5>
+      <p className="font-bold">{note.title}</p>
       <p className="text-sm text-soft">{note.subject}, {note.className}, {note.teacherName}. {SOURCE[note.source]}</p>
       <p className="mt-2 whitespace-pre-wrap">{note.text}</p>
     </article>

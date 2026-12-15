@@ -173,7 +173,14 @@ describe('an institution from registration to classroom report', () => {
     expect((await site.view(sessions.hm)).people.map((p) => p.id)).not.toContain('T-002');
   });
 
-  it('has no connection to Nebula Campus', async () => {
+  it('shares only a student’s own posts, and only with that student’s own password', async () => {
+    await expect(site.shareable(code, 'T-001', 'whatever-pass')).rejects.toThrow();
+    await expect(site.shareable(code, 'S-0001', 'not-the-password')).rejects.toThrow('do not match');
+    expect(await site.sharedPosts({ code, id: 'T-001', name: 'Anyone' })).toEqual([]);
+    expect(await site.sharedPosts({ code, id: 'S-0001', name: 'Someone else' })).toEqual([]);
+  });
+
+  it('creates no Nebula Network accounts by itself', async () => {
     const club = new Club(fileStore(dir), 'secret');
     expect((await club.overview()).members).toEqual([]);
     expect(await site.applications()).toHaveLength(1);
