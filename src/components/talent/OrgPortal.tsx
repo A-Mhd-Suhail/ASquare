@@ -81,7 +81,7 @@ function Visit({ student, back }: { student: Talent; back(): void }) {
         <span className="talent-face" data-size="big" aria-hidden="true">{student.avatar}</span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-2xl font-bold">{student.username}</h2>
-          <p>{student.level}. {student.lessons} lessons, {student.streak} day streak</p>
+          <p>Learner. {student.level}. {student.lessons} lessons, {student.streak} day streak</p>
           <p className="mt-2 flex flex-wrap gap-1.5">{student.skills.map((s) => <span key={s} className="talent-skill">{s}</span>)}</p>
         </div>
         <p className="text-center"><strong className="block font-display text-4xl tnum">{student.score}</strong><span className="text-sm">Nebula Score</span></p>

@@ -23,7 +23,7 @@ async function answer(work: () => Promise<Response>) {
 async function handleGET(request: Request) {
   const site = institutions();
   if (!site) return OFF();
-  return answer(async () => json(await site.view(await site.who(cookieValue(request, COOKIE)), localAIOn())));
+  return answer(async () => json({ ...await site.view(await site.who(cookieValue(request, COOKIE)), localAIOn()), boardReader: Boolean(runtime().config.vision) }));
 }
 
 async function handlePOST(request: Request) {

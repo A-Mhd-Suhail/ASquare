@@ -15,7 +15,7 @@ export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fr
 export const SCHOOL_DAYS = [1, 2, 3, 4, 5, 6] as const;
 export const LIMITS = { name: 80, note: 4000, doubt: 500, topic: 120, topics: 200, people: 3000, periods: 600 } as const;
 /** Change when the classroom camera notice changes: the institution then agrees again. */
-export const MONITOR_NOTICE_VERSION = '2026-12-16';
+export const MONITOR_NOTICE_VERSION = '2026-12-16-board';
 
 export const ID_PATTERN = /^(ADMIN|HM-\d{2,3}|T-\d{3,4}|S-\d{4,5})$/;
 export const INSTITUTION_PATTERN = /^INS-[A-Z0-9]{6}$/;
@@ -62,6 +62,10 @@ export interface InstitutionView {
   /** The person's own league. Parents see their child's. */
   standing: Standing | null;
   homework: Homework[];
+  /** Today's and earlier good-class-work marks this person may see. */
+  praise: Praise[];
+  /** True when this server can read a photo of the board. Never true in the demo. */
+  boardReader?: boolean;
   /** The people whose names are on the posts and doubts this person can see. */
   profiles: Profile[];
   /** Only for the institution admin. */
@@ -163,7 +167,9 @@ export function basicNotes(topic: string, boardText: string): string {
   return [`Topic: ${topic}`, '', ...(unique.length ? unique.map((l) => `• ${l}`) : ['• No board writing was captured for this class.'])].join('\n');
 }
 
-export interface ReportInput { plannedTopic: string; boardText: string; minutes: number; scheduledMinutes: number; presentMinutes: number; doubtsAnswered: number; doubtsWaiting: number }
+export interface ReportInput { plannedTopic: string; boardText: string; minutes: number; scheduledMinutes: number; presentMinutes: number; doubtsAnswered: number; doubtsWaiting: number; awayMinutes?: number }
+/** A teacher or the Head Master saying a student took part well that day. One per student per day. */
+export interface Praise { date: string; studentId: string; byId: string }
 
 /** Signals for the Head Master to look at. They are measurements, not judgments about a person. */
 export function reportSignals(input: ReportInput): { topicMatch: number; signals: string[] } {
@@ -171,6 +177,7 @@ export function reportSignals(input: ReportInput): { topicMatch: number; signals
   const signals: string[] = [];
   if (input.scheduledMinutes > 0 && input.minutes < input.scheduledMinutes * 0.6) signals.push(`Class ran ${input.minutes} of ${input.scheduledMinutes} planned minutes.`);
   if (input.minutes > 0 && input.presentMinutes < input.minutes * 0.6) signals.push(`The camera saw the teacher for ${input.presentMinutes} of ${input.minutes} minutes.`);
+  if ((input.awayMinutes ?? 0) >= 5) signals.push(`Nobody was seen moving for ${input.awayMinutes} minutes in one stretch.`);
   if (!input.boardText.trim()) signals.push('No board writing was captured.');
   else if (match < 30) signals.push('What was written does not match the planned topic. It may have been a different topic, revision or an activity.');
   if (input.doubtsWaiting > 0) signals.push(`${input.doubtsWaiting} student doubt${input.doubtsWaiting > 1 ? 's are' : ' is'} still waiting for an answer.`);
@@ -207,7 +214,7 @@ export interface Standing { points: number; league: (typeof LEAGUES)[number]['na
  * closed off: doubts and posts count at most three a day, homework once each, and a project counts each other
  * person once, up to 10 likes and 5 commenters.
  */
-export function standingOf(person: Person, all: { doubts: Doubt[]; posts: StoredPost[]; attendance: Attendance[]; homework: Homework[] }): Standing | null {
+export function standingOf(person: Person, all: { doubts: Doubt[]; posts: StoredPost[]; attendance: Attendance[]; homework: Homework[]; praise?: Praise[] }): Standing | null {
   if (!HAS_PROFILE.includes(person.role)) return null;
   const daily = (items: { at: string }[]) => {
     const days = new Map<string, number>();
@@ -225,6 +232,7 @@ export function standingOf(person: Person, all: { doubts: Doubt[]; posts: Stored
       { label: 'Homework submitted', count: all.homework.filter((h) => h.submissions.some((x) => x.studentId === person.id)).length, each: 8 },
       { label: 'Doubts asked', count: daily(all.doubts.filter((d) => d.fromId === person.id)), each: 5 },
       { label: 'Days present', count: all.attendance.filter((a) => a.className === person.className && !a.absent.includes(person.id)).length, each: 3 },
+      { label: 'Good class work', count: (all.praise ?? []).filter((p) => p.studentId === person.id).length, each: 2 },
       posts, liked, commented,
     ]
     : [{ label: 'Doubts solved', count: all.doubts.filter((d) => d.answeredById === person.id).length, each: 10 }, posts];

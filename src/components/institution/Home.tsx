@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { EVERYONE, LEAGUES, ROLES, attendanceOf, classesOn, dateKey, gradeBook, weekday, addDays, type DayClass } from '@/lib/institution';
-import { myClasses, useSchool } from './api';
+import { myClasses, send, studentsOf, useSchool } from './api';
 import { NoteCard, longDate } from './Calendar';
 import { Overview } from './Leader';
 
@@ -87,6 +87,8 @@ export function Home() {
 
       {todo > 0 && <p className="inst-alert" data-testid="homework-due">{todo} homework {todo > 1 ? 'tasks are' : 'task is'} waiting{me.parent ? '' : ' for you'}.</p>}
 
+      {!me.parent && me.role === 'teacher' && <Praising />}
+
       <div className="inst-columns">
         <section className="inst-card" aria-labelledby="upcoming">
           <header className="inst-card-head"><h2 id="upcoming">{leader ? 'Today in school' : 'Upcoming classes'}</h2><p>{longDate(date)}</p></header>
@@ -111,5 +113,35 @@ export function Home() {
       {notes.length > 0 && <section className="inst-card space-y-2" aria-labelledby="todays-notes"><header className="inst-card-head"><h2 id="todays-notes">Today’s notes</h2></header>{notes.map((n) => <NoteCard key={n.id} note={n} />)}</section>}
       {leader && <><h2 className="sr-only">Counts and classes</h2><Overview /></>}
     </div>
+  );
+}
+
+/** The teacher ticks who took part well today. Each ticked student earns 2 points. */
+function Praising() {
+  const { view, reload } = useSchool();
+  const classes = myClasses(view);
+  const [cls, setCls] = useState(classes[0] ?? '');
+  const today = dateKey(new Date());
+  const students = studentsOf(view, cls);
+  const given = view.praise.filter((p) => p.date === today).map((p) => p.studentId);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [message, setMessage] = useState('');
+  const chosen = picked ?? given;
+  if (!classes.length) return null;
+  return (
+    <details className="panel">
+      <summary className="min-h-11 cursor-pointer py-2 font-bold">Who took part well today?</summary>
+      <form className="space-y-3" onSubmit={async (e) => {
+        e.preventDefault();
+        const sent = await send({ action: 'praise', date: today, className: cls, students: chosen.filter((id) => students.some((s) => s.id === id)) });
+        setMessage(sent.ok ? 'Saved. Each ticked student has 2 points for today.' : sent.error);
+        if (sent.ok) { setPicked(null); await reload(); }
+      }}>
+        <label className="block max-w-xs font-bold">Class<select className="field mt-1 block w-full" value={cls} onChange={(e) => { setCls(e.target.value); setPicked(null); setMessage(''); }}>{classes.map((c) => <option key={c}>{c}</option>)}</select></label>
+        <ul className="grid gap-1 sm:grid-cols-2">{students.map((s) => <li key={s.id}><label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-5 w-5" checked={chosen.includes(s.id)} onChange={(e) => setPicked(e.target.checked ? [...chosen, s.id] : chosen.filter((id) => id !== s.id))} />{s.name}</label></li>)}</ul>
+        <button type="submit" className="btn btn-primary">Save class work</button>
+        {message && <p role="status" className="text-sm">{message}</p>}
+      </form>
+    </details>
   );
 }

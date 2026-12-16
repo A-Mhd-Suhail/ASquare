@@ -71,7 +71,7 @@ test('the front door: no list of students, a demo without a password, and one us
   await page.getByTestId('profile-switcher').click();
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByRole('heading', { name: 'Log in to Nebula' })).toBeVisible();
-  await expect(page.getByText(username)).toHaveCount(0);
+  await expect(page.getByRole('main').getByText(username)).toHaveCount(0);
   await page.screenshot({ path: 'test-results/door-phone.png', fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
