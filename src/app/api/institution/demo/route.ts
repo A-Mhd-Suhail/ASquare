@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
 
 const as = z.enum(Object.keys(DEMO_ROLES) as [DemoRole, ...DemoRole[]]);
 const Ask = z.object({ as, today: z.string().regex(DATE), steps: z.array(z.object({ as, body: Body })).max(30), next: Body.optional() });
-const busy = new AttemptLimiter(120, 60_000);
+/* Every tab press reads the made-up school again, and a whole class may share one connection. No AI, nothing stored. */
+const busy = new AttemptLimiter(600, 60_000);
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return json({ error: 'Cross-site requests are not allowed.' }, 403);

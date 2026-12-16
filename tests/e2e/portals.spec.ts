@@ -136,7 +136,7 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await syllabus.getByRole('button', { name: 'Save syllabus' }).click();
   await expect(syllabus).toContainText('3 topics');
   await head.getByRole('tab', { name: 'Camera settings' }).click();
-  await expect(head.getByTestId('monitor-notice')).toContainText('No video or photo is saved');
+  await expect(head.getByTestId('monitor-notice')).toContainText('No video is saved or sent');
   await head.getByLabel(/We have read this/).check();
   await head.getByRole('button', { name: 'Switch on the classroom camera' }).click();
   await expect(head.getByTestId('monitor-state')).toContainText('On since');
@@ -207,6 +207,56 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
     await head.getByRole('tab', { name: 'Classroom reports' }).click();
     await expect(head.getByRole('region', { name: 'Reports for Meena' })).toContainText('average match 100%');
   }
+
+  // Homework reaches the student, the answer reaches the teacher, and both pages move.
+  await teach.getByRole('tab', { name: 'Homework' }).click();
+  await teach.getByLabel('Class').selectOption('8-A');
+  await teach.getByLabel('Subject').fill('Maths');
+  await teach.getByLabel('What to do').fill('Shade one half of a circle.');
+  await teach.getByRole('button', { name: 'Post homework' }).click();
+  await expect(teach.getByTestId('homework')).toContainText('0 of 2 submitted');
+  await learner.reload();
+  await expect(learner.getByTestId('homework-due')).toContainText('1 homework task');
+  await learner.getByRole('tab', { name: 'Homework' }).click();
+  await learner.getByLabel('Your answer').fill('I shaded the left half.');
+  await learner.getByRole('button', { name: 'Submit' }).click();
+  await expect(learner.getByTestId('homework')).toContainText('Submitted');
+  await teach.reload();
+  await teach.getByRole('tab', { name: 'Homework' }).click();
+  await teach.getByText('Read the answers').click();
+  await expect(teach.getByTestId('submission')).toContainText('I shaded the left half.');
+
+  // A project is liked, commented on and its owner followed; the points follow.
+  await learner.getByRole('tab', { name: 'School Media' }).click();
+  await learner.getByLabel('About').selectOption('project');
+  await learner.getByLabel('Your post').fill('A fraction wall made from card.');
+  await learner.getByRole('button', { name: 'Post', exact: true }).click();
+  await expect(learner.getByTestId('post')).toContainText('fraction wall');
+  await teach.getByRole('tab', { name: 'School Media' }).click();
+  const wall = teach.getByTestId('post').filter({ hasText: 'fraction wall' });
+  await wall.getByRole('button', { name: /^Like/ }).click();
+  await expect(wall.getByRole('button', { name: /^Liked/ })).toBeVisible();
+  await wall.getByLabel(/Comment on the post/).fill('Neat work, Kavi');
+  await wall.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(wall.getByTestId('comment')).toContainText('Neat work');
+  await wall.getByRole('button', { name: 'Kavi', exact: true }).click();
+  const profile = teach.getByRole('region', { name: 'Profile of Kavi' });
+  await profile.getByRole('button', { name: 'Follow' }).click();
+  await expect(profile.getByTestId('followers')).toHaveText('1');
+  await learner.reload();
+  await learner.getByRole('tab', { name: 'My profile' }).click();
+  await expect(learner.getByTestId('my-follows')).toContainText('1 followers');
+  // Homework 8, a doubt 5, a post 2, one like 1 and one commenter 2; marked absent, so no attendance points.
+  await expect(learner.getByTestId('points')).toHaveText('18 points');
+  // The teacher marks good class work, and the student has 2 more points.
+  await teach.getByRole('tab', { name: 'Home', exact: true }).click();
+  await teach.getByText('Who took part well today?').click();
+  await teach.getByRole('checkbox', { name: 'Kavi' }).check();
+  await teach.getByRole('button', { name: 'Save class work' }).click();
+  await expect(teach.getByRole('status')).toContainText('Saved');
+  await learner.reload();
+  await learner.getByRole('tab', { name: 'My profile' }).click();
+  await expect(learner.getByTestId('points')).toHaveText('20 points');
 
   // The parent decides about the camera.
   const parent = await fresh(browser, baseURL);
