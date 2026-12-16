@@ -24,6 +24,7 @@ export function Profile({ view, name, asked, run, reload }: { view: ClubView; na
         <div className="px-4 pb-5 text-center sm:px-6">
           <span className="campus-lift"><Face avatar={view.me.avatar} size="big" /></span>
           <h1 className="mt-2 text-2xl font-bold">{view.me.username}</h1>
+          <p className="text-sm text-soft">Learner</p>
           {view.me.listed && <p className="campus-small" data-testid="listed-note">Your parent has let recruiters see your certificates, projects and score.</p>}
           <div className="campus-scorebox">
             <p className="campus-score"><span className="tnum" data-testid="nebula-score">{view.me.score}</span> Nebula Score</p>

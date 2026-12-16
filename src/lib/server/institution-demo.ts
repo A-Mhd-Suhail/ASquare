@@ -3,7 +3,7 @@
  * and is never read from or written to the site's storage, so a demo cannot reach a real institution. What a
  * visitor changes is kept in their own browser and replayed here.
  */
-import { addDays, classesOn, weekday, type DemoRole } from '../institution';
+import { MONITOR_NOTICE_VERSION, addDays, classesOn, weekday, type DemoRole } from '../institution';
 import { act, type Action } from './institution-actions';
 import { Institutions, SchoolError, type DocStore, type Institution, type Session } from './institution';
 
@@ -79,7 +79,7 @@ export function demoSchool(today: string): Institution {
       { id: 'hw-2', className: '8-A', subject: 'Science', text: 'Name three metals and one use of each.', due: addDays(today, 4), teacherId: 'T-002', teacherName: 'Demo Teacher Priya', at, submissions: [] },
     ],
     follows: [{ from: 'S-0002', to: 'S-0001' }, { from: 'S-0001', to: 'T-001' }],
-    monitor: { enabled: true, by: 'Demo HM Lakshmi', at, noticeVersion: '2026-12-16' },
+    monitor: { enabled: true, by: 'Demo HM Lakshmi', at, noticeVersion: MONITOR_NOTICE_VERSION },
     counters: { hm: 1, teacher: 2, student: STUDENTS.length },
   };
 }

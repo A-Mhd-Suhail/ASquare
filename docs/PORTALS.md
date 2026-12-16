@@ -89,3 +89,10 @@ Every portal opens on **Home**: the person's profile, today's classes (with Now 
 | Follow, and profiles with points, league, followers and following (student, teacher, HM) | Works. Only people whose names you already see. |
 | Points | Student: homework 8 once each, doubts asked 5, days present 3, posts 2, project likes 1 (10 people at most), project commenters 2 (5 at most). Teacher and HM: doubts solved 10, posts 2. Doubts and posts count three a day at most. |
 | Camera reading the board, or judging behaviour in class | Not built. |
+
+## Classroom camera and class work
+| What | State |
+|---|---|
+| Teacher taps "Read the board" | Works where the free picture reader is on. One still of the board only, after the teacher confirms no student is in it; the teacher checks the words. Not read automatically. |
+| Alerts for the Head Master | Class ran short, teacher seen too little, a long stretch with nobody moving, writing does not match the topic, doubts waiting. It does not judge behaviour. |
+| "Who took part well today?" | Teacher ticks students on Home; 2 points each, once a day. |

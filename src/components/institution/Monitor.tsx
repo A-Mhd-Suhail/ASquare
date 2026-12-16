@@ -12,8 +12,9 @@ export function MonitorNotice() {
       <h4 className="font-bold">How the classroom camera (SI-Monitor) works</h4>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
         <li>It is pointed at the teacher and the board only, not at students.</li>
-        <li>The picture is looked at only inside this browser on the classroom device. No video or photo is saved or sent anywhere.</li>
-        <li>Only numbers leave the device: how long the class ran and how long a person was moving in view. The teacher checks and sends the board words.</li>
+        <li>The video is looked at only inside this browser on the classroom device. No video is saved or sent anywhere.</li>
+        <li>Only when the teacher presses “Read the board” and confirms no student is in it, one still picture of the board goes to an AI reading service (Groq) to turn the writing into words. The site does not keep the picture.</li>
+        <li>For the report, only numbers are sent: how long the class ran, how long a person was moving in view and the longest time nobody was. The teacher checks and sends the board words.</li>
         <li>From those, the site makes notes for students and a report for the Head Master. The report gives measurements, not judgments about a person.</li>
         <li>It does not recognise faces and does not take attendance. Teachers mark attendance.</li>
         <li>A student whose parent has not agreed must not be in view. Parents decide in the parent login.</li>
@@ -53,7 +54,7 @@ export function MonitorSettings() {
  */
 function useMotion(active: boolean) {
   const video = useRef<HTMLVideoElement>(null);
-  const [seconds, setSeconds] = useState({ total: 0, seen: 0 });
+  const [seconds, setSeconds] = useState({ total: 0, seen: 0, still: 0, longest: 0 });
   const [error, setError] = useState('');
   useEffect(() => {
     if (!active) return;
@@ -63,7 +64,7 @@ function useMotion(active: boolean) {
     const canvas = document.createElement('canvas');
     canvas.width = 48; canvas.height = 36;
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    navigator.mediaDevices?.getUserMedia({ video: { width: 320, height: 240 }, audio: false }).then((s) => {
+    navigator.mediaDevices?.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'environment' }, audio: false }).then((s) => {
       stream = s;
       if (video.current) { video.current.srcObject = s; void video.current.play().catch(() => undefined); }
       timer = window.setInterval(() => {
@@ -73,7 +74,8 @@ function useMotion(active: boolean) {
         let changed = 0;
         if (last) for (let i = 0; i < now.length; i += 4) if (Math.abs(now[i] + now[i + 1] + now[i + 2] - last[i] - last[i + 1] - last[i + 2]) > 60) changed++;
         last = now.slice();
-        setSeconds((s) => ({ total: s.total + 1, seen: s.seen + (changed > 20 ? 1 : 0) }));
+        const moved = changed > 20;
+        setSeconds((s) => ({ total: s.total + 1, seen: s.seen + (moved ? 1 : 0), still: moved ? 0 : s.still + 1, longest: Math.max(s.longest, moved ? 0 : s.still + 1) }));
       }, 1000);
     }).catch(() => setError('The camera could not start. Allow the camera, or end the class without it.'));
     return () => { window.clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()); };
@@ -93,9 +95,25 @@ export function ClassroomCamera() {
   const [problem, setProblem] = useState('');
   const [report, setReport] = useState<ClassReport | null>(null);
   const { video: cameraVideo, seconds: watched, error: cameraError } = useMotion(running);
+  const [noStudents, setNoStudents] = useState(false);
+  const [reading, setReading] = useState(false);
   const on = view.monitor.enabled && view.monitor.noticeVersion === MONITOR_NOTICE_VERSION;
   const chosen = classes.find((c) => c.periodId === periodId);
   if (!on) return <p className="notice" data-testid="monitor-off">The classroom camera is switched off for this institution. The admin or Head Master can switch it on after reading the notice.</p>;
+  /** One still of what the camera sees, read into words for the teacher to check. */
+  const readBoard = async () => {
+    const video = cameraVideo.current;
+    if (!video || video.readyState < 2) { setProblem('The camera is not ready yet.'); return; }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(1280, video.videoWidth); canvas.height = Math.round(canvas.width * (video.videoHeight / video.videoWidth));
+    canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height);
+    setReading(true); setProblem('');
+    const answer = await fetch('/api/institution/board', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ periodId, noStudents: true, image: canvas.toDataURL('image/jpeg', 0.8) }) })
+      .then(async (r) => ({ ok: r.ok, ...(await r.json() as { text?: string; error?: string }) })).catch(() => ({ ok: false, text: '', error: 'The site could not be reached.' }));
+    setReading(false); setNoStudents(false);
+    if (answer.ok) setBoard((old) => [old.trim(), answer.text].filter(Boolean).join('\n').slice(0, 4000));
+    else setProblem(answer.error ?? 'The board could not be read.');
+  };
   const students = chosen ? studentsOf(view, chosen.className) : [];
   const agreed = students.filter((s) => view.cameraConsent.includes(s.id)).length;
   return (
@@ -115,6 +133,12 @@ export function ClassroomCamera() {
             <div className="inst-camera">
               <video ref={cameraVideo} muted playsInline aria-label="Classroom camera, shown only on this device" />
               <p role="status" className="tnum">Running {Math.floor(watched.total / 60)} min, person in view {Math.floor(watched.seen / 60)} min. Nothing is recorded.</p>
+              {view.boardReader ? (
+                <>
+                  <label className="flex gap-3"><input type="checkbox" className="mt-1 h-5 w-5" checked={noStudents} onChange={(e) => setNoStudents(e.target.checked)} /><span>Only the board is in the picture now. No student can be seen.</span></label>
+                  <button type="button" className="btn btn-quiet" disabled={!noStudents || reading} onClick={() => void readBoard()}>{reading ? 'Reading…' : 'Read the board'}</button>
+                </>
+              ) : <p className="text-sm text-soft">Reading the board is not available here. Type the board words below.</p>}
             </div>
           )}
           {cameraError && <p role="alert" className="notice" data-tone="bad">{cameraError}</p>}
@@ -122,12 +146,12 @@ export function ClassroomCamera() {
             e.preventDefault();
             setRunning(false);
             const minutes = started ? Math.round((Date.now() - started) / 60_000) : 0;
-            const sent = await send<ClassReport>({ action: 'class-report', date, periodId, minutes: Math.max(minutes, Math.round(watched.total / 60)), presentMinutes: Math.round(watched.seen / 60), boardText: board, notice: true });
+            const sent = await send<ClassReport>({ action: 'class-report', date, periodId, minutes: Math.max(minutes, Math.round(watched.total / 60)), presentMinutes: Math.round(watched.seen / 60), awayMinutes: Math.round(watched.longest / 60), boardText: board, notice: true });
             setProblem(sent.ok ? '' : sent.error);
             if (sent.ok) { setReport(sent.data); setBoard(''); await reload(); }
           }}>
             <label className="block font-bold">What was written on the board<textarea className="field mt-1 block w-full" rows={6} maxLength={4000} value={board} onChange={(e) => setBoard(e.target.value)} placeholder="Type or paste the board work. It becomes the students’ notes for today." /></label>
-            <p className="text-sm text-soft">Reading board writing straight from the camera is not built yet, so the teacher types or pastes it. {view.localAI ? 'The local AI on this computer turns it into notes.' : 'No AI is running here, so the board lines are kept as they are.'}</p>
+            <p className="text-sm text-soft">{view.boardReader ? 'Check the words the reader found, or type them yourself. ' : 'Type or paste the board work. '}{view.localAI ? 'The local AI on this computer turns it into notes.' : 'No AI is running here, so the board lines are kept as they are.'}</p>
             {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
             <button type="submit" className="btn btn-primary">End class and send report</button>
           </form>

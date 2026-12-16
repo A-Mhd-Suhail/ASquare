@@ -25,6 +25,7 @@ export const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('plan'), date, periodId: id, topic: z.string().max(200) }),
   z.object({ action: z.literal('note'), date, className: z.string().max(20), subject: short, title: z.string().max(200), text: words }),
   z.object({ action: z.literal('attendance'), date, className: z.string().max(20), absent: z.array(id).max(500) }),
+  z.object({ action: z.literal('praise'), date, className: z.string().max(20), students: z.array(id).max(500) }),
   z.object({ action: z.literal('doubt'), to: id, text: z.string().max(1000) }),
   z.object({ action: z.literal('answer'), id, text: words }),
   z.object({ action: z.literal('post'), kind: z.enum(Object.keys(POST_KINDS) as [PostKind, ...PostKind[]]), text: z.string().max(1000) }),
@@ -39,7 +40,7 @@ export const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('mark'), studentId: id, subject: short, title: short, score: z.number(), outOf: z.number(), remark: z.string().max(400), date }),
   z.object({ action: z.literal('monitor'), enabled: z.boolean(), agree: z.boolean().default(false) }),
   z.object({ action: z.literal('parent-consent'), granted: z.boolean(), agree: z.boolean().default(false) }),
-  z.object({ action: z.literal('class-report'), date, periodId: id, minutes: z.number(), presentMinutes: z.number(), boardText: words, notice: z.literal(true) }),
+  z.object({ action: z.literal('class-report'), date, periodId: id, minutes: z.number(), presentMinutes: z.number(), awayMinutes: z.number().optional(), boardText: words, notice: z.literal(true) }),
   z.object({ action: z.literal('assistant'), question: z.string().max(600), today: date }),
 ]);
 
@@ -59,6 +60,7 @@ export async function act(site: Institutions, me: Session, body: Action): Promis
     case 'plan': await site.planTopic(me, body.date, body.periodId, body.topic); break;
     case 'note': await site.addNote(me, body); break;
     case 'attendance': await site.markAttendance(me, body); break;
+    case 'praise': await site.praise(me, body); break;
     case 'doubt': await site.askDoubt(me, body.to, body.text); break;
     case 'answer': await site.answerDoubt(me, body.id, body.text); break;
     case 'mark': await site.addMark(me, body); break;

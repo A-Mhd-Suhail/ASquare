@@ -1,3 +1,4 @@
+import { reportSignals } from '@/lib/institution';
 /** The one-click demo: made-up data only, every role sees its part, and changes replay without any storage. */
 import { describe, expect, it } from 'vitest';
 import { demoSchool, runDemo } from '@/lib/server/institution-demo';
@@ -113,5 +114,26 @@ describe('Homework, likes, comments and follow', () => {
     expect((await follow('S-0001')).problem).toContain('yourself');
     expect((await follow('S-0009')).problem).toContain('No such person');
     expect((await follow('S-0002', 'parent')).problem).not.toBe('');
+  });
+});
+
+describe('Good class work and camera alerts', () => {
+  const tick = (students: string[]) => ({ action: 'praise' as const, date: today, className: '8-A', students });
+  const points = async (steps: Parameters<typeof runDemo>[2]) => (await runDemo('student', today, steps)).view.standing!.points;
+
+  it('gives a student 2 points for a day, once, from a teacher of the class only', async () => {
+    const base = await points([]);
+    const once = { as: 'teacher' as const, body: tick(['S-0001']) };
+    expect(await points([once])).toBe(base + 2);
+    expect(await points([once, once, { as: 'hm', body: tick(['S-0001']) }])).toBe(base + 2);
+    expect(await points([once, { as: 'teacher', body: tick([]) }])).toBe(base);
+    expect((await runDemo('student', today, [], tick(['S-0001']))).problem).toContain('Only teachers');
+    expect((await runDemo('teacher', today, [], { ...tick(['S-0001']), className: '12-Z' })).problem).toContain('do not teach');
+  });
+
+  it('tells the Head Master when nobody was seen for a long stretch', () => {
+    const input = { plannedTopic: 'Fractions', boardText: 'Fractions', minutes: 45, scheduledMinutes: 45, presentMinutes: 40, doubtsAnswered: 0, doubtsWaiting: 0 };
+    expect(reportSignals({ ...input, awayMinutes: 2 }).signals).toEqual([]);
+    expect(reportSignals({ ...input, awayMinutes: 9 }).signals).toEqual(['Nobody was seen moving for 9 minutes in one stretch.']);
   });
 });

@@ -9,7 +9,7 @@ import path from 'node:path';
 import {
   DATE, DOCUMENTS, EVERYONE, POST_KINDS, HAS_PROFILE, INSTITUTION_PATTERN, KINDS, LIMITS, MONITOR_NOTICE_VERSION, ROLES, TIME, basicNotes, clash, classesOn, minutesOf, planKey, reportSignals, standingOf,
   type Application, type Attendance, type ClassReport, type Doubt, type InstitutionKind, type InstitutionView, type Mark, type Monitor, type NoteSource,
-  type Period, type Person, type PostKind, type SchoolNote, type StoredPost, type Homework, type Follow, type Profile, type SchoolRole, type Syllabus,
+  type Period, type Person, type PostKind, type SchoolNote, type StoredPost, type Homework, type Follow, type Profile, type Praise, type SchoolRole, type Syllabus,
 } from '../institution';
 import { redactPersonal } from '../teaching/safety';
 import { textProblem } from './club';
@@ -34,11 +34,12 @@ export interface Institution {
   posts?: StoredPost[];
   homework?: Homework[];
   follows?: Follow[];
+  praise?: Praise[];
   monitor: Monitor;
   counters: Record<string, number>;
 }
 
-const KEPT = { notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000, posts: 500, homework: 200, comments: 60, follows: 20000 } as const;
+const KEPT = { notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000, posts: 500, homework: 200, comments: 60, follows: 20000, praise: 6000 } as const;
 const SESSION_SECONDS = 12 * 60 * 60;
 
 export interface DocStore<T> {
@@ -377,6 +378,21 @@ export class Institutions {
     });
   }
 
+  /** Marks who took part well on a day. Sending the list again for that class and day replaces the marker's own. */
+  async praise(s: Session, input: { date: string; className: string; students: string[] }) {
+    Institutions.staff(s);
+    if (!DATE.test(input.date)) throw new SchoolError('Choose a date.');
+    const cls = className(input.className);
+    await this.change(s.code, (inst) => {
+      Institutions.mayTeach(inst, s, cls);
+      const inClass = new Set(inst.people.filter((p) => p.role === 'student' && p.className === cls).map((p) => p.id));
+      const rest = (inst.praise ?? []).filter((p) => !(p.date === input.date && p.byId === s.person.id && inClass.has(p.studentId)));
+      const taken = new Set(rest.filter((p) => p.date === input.date).map((p) => p.studentId));
+      const added = [...new Set(input.students)].filter((id) => inClass.has(id) && !taken.has(id)).map((studentId) => ({ date: input.date, studentId, byId: s.person.id }));
+      inst.praise = [...added, ...rest].slice(0, KEPT.praise);
+    });
+  }
+
   /** A student asks a teacher of their class, or a teacher asks a student they teach. */
   async askDoubt(s: Session, toId: string, text: string) {
     if (s.parent) throw new SchoolError('Parents cannot send doubts here.', 403);
@@ -527,6 +543,17 @@ export class Institutions {
     });
   }
 
+  /** Who may send a photo of the board to be read: staff, at a school that has switched the camera on. */
+  async mayReadBoard(s: Session, periodId: string) {
+    Institutions.staff(s);
+    const inst = await this.read(s.code);
+    if (!inst) throw new SchoolError(LOGGED_OUT, 401);
+    if (!inst.monitor.enabled || inst.monitor.noticeVersion !== MONITOR_NOTICE_VERSION) throw new SchoolError('The institution has not switched on the classroom camera. The admin or Head Master can do it after reading the notice.', 403);
+    const period = inst.periods.find((p) => p.id === periodId);
+    if (!period) throw new SchoolError('That class is not in the timetable.', 404);
+    if (s.person.role === 'teacher' && period.teacherId !== s.person.id) throw new SchoolError('That is not your class.', 403);
+  }
+
   /* ------------------------------------------------------------ Homework */
 
   async addHomework(s: Session, input: { className: string; subject: string; text: string; due: string }) {
@@ -586,7 +613,7 @@ export class Institutions {
    * measured (minutes, minutes the teacher was seen) and the board words the teacher confirmed. The server
    * turns those into notes for the students and a report for the Head Master.
    */
-  async classReport(s: Session, input: { date: string; periodId: string; minutes: number; presentMinutes: number; boardText: string }) {
+  async classReport(s: Session, input: { date: string; periodId: string; minutes: number; presentMinutes: number; boardText: string; awayMinutes?: number }) {
     Institutions.staff(s);
     if (!DATE.test(input.date)) throw new SchoolError('Choose a date.');
     const inst = await this.read(s.code);
@@ -604,7 +631,7 @@ export class Institutions {
     const doubtsAnswered = forPeriod.filter((d) => d.answeredAt?.startsWith(input.date)).length;
     const doubtsWaiting = forPeriod.filter((d) => !d.answer).length;
     const scheduledMinutes = minutesOf(period.end) - minutesOf(period.start);
-    const { topicMatch, signals } = reportSignals({ plannedTopic, boardText: board, minutes, scheduledMinutes, presentMinutes, doubtsAnswered, doubtsWaiting });
+    const { topicMatch, signals } = reportSignals({ plannedTopic, boardText: board, minutes, scheduledMinutes, presentMinutes, doubtsAnswered, doubtsWaiting, awayMinutes: Math.max(0, Math.min(minutes, Math.round(input.awayMinutes ?? 0))) });
 
     // Notes for students: the local AI when it runs on this computer, otherwise the board's own lines.
     let made: ClassReport['made'] = 'basic';
@@ -667,7 +694,7 @@ export class Institutions {
   /* ------------------------------------------------------------ What each person sees */
 
   private static record(inst: Institution) {
-    return { doubts: inst.doubts, posts: inst.posts ?? [], attendance: inst.attendance, homework: inst.homework ?? [] };
+    return { doubts: inst.doubts, posts: inst.posts ?? [], attendance: inst.attendance, homework: inst.homework ?? [], praise: inst.praise ?? [] };
   }
 
   /** Leaders see all of it, a teacher their own, a student their class's with only their own answer. */
@@ -724,6 +751,8 @@ export class Institutions {
       me: { ...s.person, parent: s.parent }, monitor: inst.monitor, classes, syllabus: inst.syllabus, plans: inst.plans, cameraConsent, localAI, ...visible,
       posts: (inst.posts ?? []).map(({ likes = [], comments = [], ...p }) => ({ ...p, likes: likes.length, liked: !s.parent && likes.includes(s.person.id), comments })),
       homework: Institutions.homeworkFor(inst, s),
+      // Students and parents see their own marks only; staff see the marks they gave.
+      praise: (inst.praise ?? []).filter((p) => (!s.parent && (role === 'admin' || role === 'hm')) || (!s.parent && role === 'teacher' ? p.byId === s.person.id : p.studentId === s.person.id)),
       profiles: Institutions.profiles(inst, s),
       // Worked out from the whole record, so it is the same whoever asks.
       standing: standingOf(s.person, Institutions.record(inst)),
