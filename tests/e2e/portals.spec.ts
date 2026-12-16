@@ -18,7 +18,7 @@ for (const [size, viewport] of [['phone', { width: 360, height: 740 }], ['deskto
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     const portals = page.getByRole('region', { name: 'Choose your portal' });
-    await expect(portals.getByRole('heading', { level: 3 })).toHaveText(['Institution', 'My Study Room', 'Recruiters', 'Investors']);
+    await expect(portals.getByRole('heading', { level: 3 })).toHaveText(['My Study Room', 'Institution', 'Recruiters', 'Investors']);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Home', 'About', 'Privacy']);
     const language = page.getByRole('banner').getByRole('combobox', { name: 'Select language' });
     await expect(language.locator('option')).toHaveText(['Select language', 'English', 'தமிழ் (Soon)', 'తెలుగు (Soon)', 'हिन्दी (Soon)']);
@@ -396,7 +396,7 @@ for (const [width, height] of [[1440, 900], [1000, 575]] as const) {
     await page.goto('/');
     const links = page.getByRole('region', { name: 'Choose your portal' }).getByRole('link');
     // One box for each portal, with nothing else to press inside it.
-    await expect(links).toHaveText(['Institution', 'My Study Room', 'Recruiters', 'Investors']);
+    await expect(links).toHaveText(['My Study Room', 'Institution', 'Recruiters', 'Investors']);
     for (const link of await links.all()) await expect(link).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: `test-results/sweep/home-${width}x${height}.png` });
   });

@@ -8,6 +8,7 @@ import '@fontsource-variable/noto-sans-telugu';
 import 'katex/dist/katex.min.css';
 import './globals.css';
 import { HandControl } from '@/components/hands/HandControl';
+import { BackButton } from '@/components/ui/BackButton';
 import { LearnerProvider } from '@/lib/client/learner';
 import { THEME_KEY } from '@/lib/characters/registry';
 
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:p-3">Skip to the main content</a>
-        <LearnerProvider>{children}<HandControl /></LearnerProvider>
+        <LearnerProvider>{children}<BackButton /><HandControl /></LearnerProvider>
       </body>
     </html>
   );
