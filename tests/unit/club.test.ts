@@ -69,6 +69,17 @@ describe('Nebula Network', () => {
     expect((await view('ravi')).friends).toHaveLength(0);
   });
 
+  it('adds a friend’s like to the score once, and takes it back with the like', async () => {
+    await pair();
+    await club.post(await again('asha'), 'thought', 'Plants make food from light.');
+    const before = (await view('asha')).me.score;
+    const [post] = (await view('ravi')).feed;
+    await club.like(await again('ravi'), 'asha', post.id);
+    expect((await view('asha')).me.score).toBe(before + 5);
+    await club.like(await again('ravi'), 'asha', post.id);
+    expect((await view('asha')).me.score).toBe(before);
+  });
+
   it('keeps chat off when it is switched off', async () => {
     await club.join('asha', '1', '🐼', false);
     await club.connect(await join('ravi'), 'asha');
