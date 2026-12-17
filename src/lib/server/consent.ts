@@ -144,6 +144,18 @@ export class ConsentStore {
     }, true);
   }
 
+  /** How many children have agreed to each provider for one purpose, for the administrator. Names no child. */
+  countFor(purpose: Purpose): Promise<Record<string, number>> {
+    return this.locked((data) => {
+      const counts: Record<string, number> = {};
+      for (const record of Object.values(data.records)) {
+        if (record.noticeVersion !== NOTICE_VERSION) continue;
+        for (const vendor of record.purposes[purpose]?.split('+') ?? []) counts[vendor] = (counts[vendor] ?? 0) + 1;
+      }
+      return counts;
+    }, false);
+  }
+
   events(): Promise<ConsentEvent[]> {
     return this.locked((data) => data.events, false);
   }

@@ -4,13 +4,18 @@ import { AnthropicProvider, type Effort } from '../ai/anthropic';
 import { GeminiProvider } from '../ai/gemini';
 import { GroqProvider } from '../ai/groq';
 import { OpenAICompatibleProvider } from '../ai/openai-compatible';
+import { OpenRouterProvider, OPENROUTER_URL } from '../ai/openrouter';
 import { MockProvider } from '../ai/mock';
-import { blockers, FREE_TIER_MODELS, freeTierOnly, geminiChildUseApproved, groqChildUseApproved, groqHolderIsAdult, hostOf, isPrivateHost, zeroBillingOn, type Vendor } from '../providers/policy';
+import { blockers, FREE_TIER_MODELS, freeTierOnly, geminiChildUseApproved, groqChildUseApproved, groqHolderIsAdult, hostOf, isOpenRouterFree, isPrivateHost, zeroBillingOn, type Vendor } from '../providers/policy';
 import { freeToUse, zeroBillingBlockers } from '../providers/zero-billing';
 import { LANGUAGE_IDS, type LanguageId } from '../languages';
 import type { SttProvider, TtsProvider } from '../voice/types';
 
 export type Env = Record<string, string | undefined>;
+
+/** The providers that can answer a child's question, in the order the app may try them. */
+export type ChainId = 'groq' | 'gemini' | 'openrouter';
+export const CHAIN_IDS: readonly ChainId[] = ['groq', 'gemini', 'openrouter'];
 
 export interface Limits {
   dailyRequests: number;
@@ -25,6 +30,10 @@ export interface Limits {
 
 export interface Pricing {
   inputPerMTok: number; outputPerMTok: number; sttPerMinute: number; ttsPerMChar: number; known: boolean;
+  /** The listed price of each model (input, output), so an answer from a fallback provider is priced as that model, not as the main one. */
+  models?: Record<string, [number, number]>;
+  /** The operator set the token prices by hand: they then apply to every model. */
+  overridden?: boolean;
   /** The shortest recording the speech service bills for, in seconds. */
   sttMinSeconds?: number;
 }
@@ -44,6 +53,10 @@ const PRICES: Record<string, [number, number]> = {
   // Free-tier models. A free project is not billed; these rates only keep the spending limit from being understated. Not Google's prices: counted at the highest rate so the limit is never understated.
   'gemini-3.1-flash-lite': [1.5, 7.5],
   'gemini-3.5-flash-lite': [1.5, 7.5],
+  // OpenRouter free models cost nothing (any id ending in ":free" does, see the ledger). Listed so they are not priced as unknown.
+  'google/gemma-4-31b-it:free': [0, 0],
+  'google/gemma-4-26b-a4b-it:free': [0, 0],
+  'z-ai/glm-5.3:free': [0, 0],
   'claude-opus-5-5': [4, 20],
   'claude-sonnet-5-5': [2, 10],
   'claude-haiku-5-5': [0.1, 0.5],
@@ -68,6 +81,12 @@ export interface AppConfig {
   };
   /** Google Gemini: whether use for children is recorded as permitted, and the model for each task. */
   gemini: { childUseApproved: boolean; models: { teaching: string; teachingFallback: string; stt: string; sttLive: string; tts: string } };
+  /** OpenRouter: the models used, and which approval steps are done. Yes or no only, never a setting's value. */
+  openrouter: { models: { chat: string; fallback: string }; setup: { key: boolean; privacy: boolean; spending: boolean } };
+  /** The providers tried after the main one, in order (AI_FALLBACK_CHAIN). Each is used only when its own key, approvals and the parent's permission are all in place. */
+  chain: ChainId[];
+  /** Names in AI_FALLBACK_CHAIN that are not a provider, so a grown-up can see the typo. */
+  chainIgnored: string[];
   /** Who plans the drawings for AI answers: the teaching model, or the local planner. */
   animationPlanner: 'model' | 'local';
   ai: {
@@ -93,7 +112,7 @@ export interface AppConfig {
    * Each teacher a parent may choose for a student, whatever AI_PRIMARY_PROVIDER says.
    * A teacher is usable only when its provider is not null, which needs its own key and approvals.
    */
-  teachers: Record<'groq' | 'gemini', AppConfig['ai']>;
+  teachers: Record<ChainId, AppConfig['ai']>;
   /** The most that uploaded books may take up in all, in bytes. New uploads pause at this point. */
   materialsLimitBytes: number;
   /** True when nothing may be spent: only services listed as free in providers/zero-billing.ts can be used. */
@@ -173,7 +192,7 @@ function groqVision(env: Env, provider: ProviderId | null, apiKey?: string, base
   return { provider: 'groq', model, apiKey, baseURL };
 }
 /** The most the free plan allows: requests a day and a minute, and minutes of sound a day. */
-const FREE_LIMITS = { dailyRequests: 1_500, dailySttMinutes: 720 };
+const FREE_LIMITS = { dailyRequests: 3_750, dailySttMinutes: 1_800 };
 const notFree = (model: string) => `Free-tier-only mode is on: the Groq model "${model}" is not on the allowed list.`;
 /** The voices Groq lists for its English speech model. */
 const GROQ_VOICES = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
@@ -191,7 +210,7 @@ function groqModels(env: Env): AppConfig['groq']['models'] {
   };
 }
 
-const listedIn = (env: Env, key: string) => (value(env, key) ?? '').toLowerCase().split(/[\s,]+/).includes('groq');
+const listedIn = (env: Env, key: string, name = 'groq') => (value(env, key) ?? '').toLowerCase().split(/[\s,]+/).includes(name);
 
 function groqAccuracyLanguages(env: Env): LanguageId[] {
   // Unset: Tamil and Telugu use the larger model, because the fast one mishears them. Set it to "none" to turn that off.
@@ -219,12 +238,38 @@ function geminiModels(env: Env): AppConfig['gemini']['models'] {
   };
 }
 
+/** OpenRouter's model ids, as listed on 17 December 2026. Free models carry ":free". */
+function openrouterModels(env: Env): AppConfig['openrouter']['models'] {
+  return {
+    chat: value(env, 'OPENROUTER_MODEL') ?? 'google/gemma-4-31b-it:free',
+    // Stands in when the main OpenRouter model has no provider right now. "none" switches it off.
+    fallback: value(env, 'OPENROUTER_FALLBACK_MODEL') ?? 'google/gemma-4-26b-a4b-it:free',
+  };
+}
+
+/** The order after the main provider: AI_FALLBACK_CHAIN, default "openrouter,gemini". */
+function readChain(env: Env): { chain: ChainId[]; ignored: string[] } {
+  const named = (value(env, 'AI_FALLBACK_CHAIN') ?? 'openrouter,gemini').toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const chain: ChainId[] = [];
+  const ignored: string[] = [];
+  for (const name of named) {
+    if (name === 'none') continue;
+    if (!(CHAIN_IDS as readonly string[]).includes(name)) ignored.push(name);
+    else if (!chain.includes(name as ChainId)) chain.push(name as ChainId);
+  }
+  return { chain, ignored };
+}
+
 /** Why a teaching model may not be used while nothing may be spent. Gemini's standby model is checked too. */
 function zeroChat(vendor: Vendor, model: string, env: Env, baseURL?: string): string[] {
   const reasons = zeroBillingBlockers(vendor, 'chat', model, env, baseURL);
   if (vendor === 'gemini') {
     const standby = geminiModels(env).teachingFallback;
     if (standby !== 'none') reasons.push(...zeroBillingBlockers('gemini', 'chat', standby, env, baseURL));
+  }
+  if (vendor === 'openrouter') {
+    const standby = openrouterModels(env).fallback;
+    if (standby !== 'none') reasons.push(...zeroBillingBlockers('openrouter', 'chat', standby, env, baseURL));
   }
   return [...new Set(reasons)];
 }
@@ -317,19 +362,24 @@ function speechPrice(env: Env, provider: SttProvider | undefined, baseURL: strin
 }
 
 /** One of the teachers a parent can choose, set up on its own approvals. The main one is reused as it is. */
-function teacherOf(env: Env, main: AppConfig['ai'], vendor: 'groq' | 'gemini'): AppConfig['ai'] {
+function teacherOf(env: Env, main: AppConfig['ai'], vendor: ChainId): AppConfig['ai'] {
   if (main.requested === vendor) return main;
-  const keyName = vendor === 'groq' ? 'GROQ_API_KEY' : 'GEMINI_API_KEY';
+  const keyName = vendor === 'groq' ? 'GROQ_API_KEY' : vendor === 'gemini' ? 'GEMINI_API_KEY' : 'OPENROUTER_API_KEY';
   const apiKey = value(env, keyName);
-  const baseURL = vendor === 'groq' ? value(env, 'GROQ_BASE_URL') ?? GROQ_URL : value(env, 'GEMINI_BASE_URL');
-  const model = vendor === 'groq' ? groqModels(env).chat : geminiModels(env).teaching;
+  const baseURL = vendor === 'groq' ? value(env, 'GROQ_BASE_URL') ?? GROQ_URL : vendor === 'gemini' ? value(env, 'GEMINI_BASE_URL') : value(env, 'OPENROUTER_BASE_URL') ?? OPENROUTER_URL;
+  const model = vendor === 'groq' ? groqModels(env).chat : vendor === 'gemini' ? geminiModels(env).teaching : openrouterModels(env).chat;
   const blocked = blockers(vendor, env, baseURL);
   if (vendor === 'groq' && freeTierOnly(env) && !FREE_MODELS.chat.includes(model)) blocked.push(notFree(model));
+  // Free-tier-only mode: OpenRouter may use free models only, its standby model included.
+  if (vendor === 'openrouter' && freeTierOnly(env)) {
+    const used = [model, openrouterModels(env).fallback].filter((m) => m !== 'none' && !isOpenRouterFree(m));
+    blocked.push(...used.map((m) => `Free-tier-only mode is on: the OpenRouter model "${m}" does not end in ":free", so it stays off.`));
+  }
   blocked.push(...zeroChat(vendor, model, env, baseURL));
   const provider = apiKey && !blocked.length ? vendor : null;
   return {
     ...main, requested: vendor, provider, model, apiKey, baseURL, missing: apiKey ? [] : [keyName], blocked,
-    timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', vendor === 'groq' ? 20_000 : 45_000),
+    timeoutMs: numberValue(env, 'AI_TIMEOUT_MS', vendor === 'groq' ? 20_000 : vendor === 'gemini' ? 45_000 : 40_000),
     identity: `${provider ?? 'none'}:${model}:${createHash('sha256').update(apiKey ?? '').digest('hex').slice(0, 10)}`,
   };
 }
@@ -414,7 +464,7 @@ export function readConfig(env: Env = process.env): AppConfig {
   const url = value(env, 'NEXT_PUBLIC_SUPABASE_URL');
   const anonKey = value(env, 'NEXT_PUBLIC_SUPABASE_ANON_KEY');
 
-  const listed = PRICES[model];
+  const listed = PRICES[model] ?? (isOpenRouterFree(model) ? ([0, 0] as [number, number]) : undefined);
   const costsNothing = provider === 'mock' || (provider === 'openai-compatible' && isPrivateHost(hostOf(baseURL)));
   // In free-tier-only mode list prices are still counted, so the spending limit stays a brake.
   const [input, output] = costsNothing ? [0, 0] : listed ?? UNKNOWN_PRICE;
@@ -429,6 +479,7 @@ export function readConfig(env: Env = process.env): AppConfig {
     identity: `${provider ?? 'none'}:${model}:${createHash('sha256').update(apiKey ?? '').digest('hex').slice(0, 10)}`,
   };
 
+  const chainRead = readChain(env);
   return {
     production,
     teachingMode: value(env, 'TEACHING_MODE') === 'ai-first' ? 'ai-first' : 'hybrid',
@@ -440,11 +491,14 @@ export function readConfig(env: Env = process.env): AppConfig {
       },
     },
     gemini: { childUseApproved: geminiChildUseApproved(env), models: geminiModels(env) },
+    openrouter: { models: openrouterModels(env), setup: { key: Boolean(value(env, 'OPENROUTER_API_KEY')), privacy: listedIn(env, 'PRIVACY_APPROVED_PROVIDERS', 'openrouter'), spending: listedIn(env, 'PAID_APPROVED_PROVIDERS', 'openrouter') } },
+    chain: chainRead.chain,
+    chainIgnored: chainRead.ignored,
     animationPlanner: value(env, 'ANIMATION_PLANNER') === 'local' ? 'local' : 'model',
     zeroBilling: zeroBillingOn(env),
     materialsLimitBytes: Math.max(1, numberValue(env, 'MATERIALS_MAX_TOTAL_MB', 200)) * 1024 * 1024,
     ai: mainAi,
-    teachers: { groq: teacherOf(env, mainAi, 'groq'), gemini: teacherOf(env, mainAi, 'gemini') },
+    teachers: { groq: teacherOf(env, mainAi, 'groq'), gemini: teacherOf(env, mainAi, 'gemini'), openrouter: teacherOf(env, mainAi, 'openrouter') },
     backup,
     callCaps: { perDay: numberValue(env, 'AI_DAILY_CALL_LIMIT', 0), perMinute: numberValue(env, 'AI_CALLS_PER_MINUTE', 0) },
     vision: groqVision(env, provider, apiKey, baseURL),
@@ -467,15 +521,15 @@ export function readConfig(env: Env = process.env): AppConfig {
     // Vercel sets the client address itself, so there the header can be trusted without a setting.
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true' || env.VERCEL === '1',
     limits: {
-      dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 1_500), FREE_LIMITS.dailyRequests),
-      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 945),
-      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 630),
+      dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 3_750), FREE_LIMITS.dailyRequests),
+      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 2_363),
+      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 1_575),
       // 0 = no per-minute limit of our own: the AI service's own minute limit is the only one.
       perMinute: numberValue(env, 'LIMIT_PER_MINUTE', 0),
       dailyUsd: numberValue(env, 'LIMIT_DAILY_USD', 1),
       monthlyUsd: numberValue(env, 'LIMIT_MONTHLY_USD', 15),
-      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 720), FREE_LIMITS.dailySttMinutes),
-      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 3_150_000),
+      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 1_800), FREE_LIMITS.dailySttMinutes),
+      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 7_875_000),
     },
     pricing: {
       inputPerMTok: numberValue(env, 'PRICE_INPUT_PER_MTOK', input),
@@ -483,6 +537,8 @@ export function readConfig(env: Env = process.env): AppConfig {
       sttPerMinute: numberValue(env, 'PRICE_STT_PER_MINUTE', speechPrice(env, stt.service?.provider, stt.service?.baseURL, stt.service?.model).perMinute),
       ttsPerMChar: numberValue(env, 'PRICE_TTS_PER_MCHAR', speechPrice(env, tts.service?.provider, tts.service?.baseURL, tts.service?.model).perMChar),
       known: costsNothing || listed !== undefined || priceOverridden,
+      models: PRICES,
+      overridden: priceOverridden,
       // Groq bills at least ten seconds for each recording.
       sttMinSeconds: stt.service?.provider === 'groq' ? 10 : 0,
     },
@@ -498,16 +554,20 @@ function groqProvider({ ai, groq }: AppConfig, model: string) {
 }
 
 /** The provider for one of the teachers a parent may choose, or null when it is not usable. */
-export function createTeacher(config: AppConfig, vendor: 'groq' | 'gemini'): AIProvider | null {
+export function createTeacher(config: AppConfig, vendor: ChainId): AIProvider | null {
   const ai = config.teachers[vendor];
   if (ai.provider === null) return null;
   return createProvider({ ...config, ai });
 }
 
+/** Names this app on OpenRouter. Optional, and no child's data. */
+const openrouterProvider = (ai: AppConfig['ai'], model: string) => new OpenRouterProvider(model, { apiKey: ai.apiKey!, baseURL: ai.baseURL, referer: process.env.OPENROUTER_SITE_URL, title: 'AI Visual Teacher' });
+
 export function createProvider(config: AppConfig): AIProvider | null {
   const { ai } = config;
   if (ai.provider === 'groq') return groqProvider(config, ai.model);
   if (ai.provider === 'gemini') return new GeminiProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL, thinkingLevel: ai.effort });
+  if (ai.provider === 'openrouter') return openrouterProvider(ai, ai.model);
   if (ai.provider === 'anthropic') return new AnthropicProvider(ai.model, { apiKey: ai.apiKey!, baseURL: ai.baseURL, effort: ai.effort });
   if (ai.provider === 'openai-compatible') return new OpenAICompatibleProvider(ai.model, { baseURL: ai.baseURL!, apiKey: ai.apiKey });
   if (ai.provider === 'mock') return new MockProvider();
@@ -533,4 +593,45 @@ export function createBackupProvider(config: AppConfig): AIProvider | null {
     return groqProvider(config, fallback);
   }
   return new AnthropicProvider(backup.model, { apiKey: backup.apiKey!, baseURL: backup.baseURL, effort: ai.effort });
+}
+
+/** One provider in the chain, with the second model of the same service that stands in for an outage. */
+export interface ChainLink { id: ChainId; provider: AIProvider; backup: AIProvider | null; /** Names this provider's pause. */ identity: string }
+
+/** The second model of the same service, never another company's. Null when switched off or not allowed. */
+function standbyOf(config: AppConfig, vendor: ChainId): AIProvider | null {
+  const ai = config.teachers[vendor];
+  if (ai.provider === null) return null;
+  if (vendor === 'groq') {
+    const { fallback } = config.groq.models;
+    if (fallback === 'none' || fallback === ai.model) return null;
+    if (config.groq.setup.freeTierOnly && !FREE_MODELS.chat.includes(fallback)) return null;
+    return groqProvider({ ...config, ai }, fallback);
+  }
+  if (vendor === 'gemini') {
+    const fallback = config.gemini.models.teachingFallback;
+    if (fallback === 'none' || fallback === ai.model || (config.zeroBilling && !FREE_TIER_MODELS.has(fallback))) return null;
+    return new GeminiProvider(fallback, { apiKey: ai.apiKey!, baseURL: ai.baseURL, thinkingLevel: ai.effort });
+  }
+  const { fallback } = config.openrouter.models;
+  if (fallback === 'none' || fallback === ai.model) return null;
+  if ((config.zeroBilling || config.groq.setup.freeTierOnly) && !isOpenRouterFree(fallback)) return null;
+  return openrouterProvider(ai, fallback);
+}
+
+/**
+ * The providers tried after the main one, in AI_FALLBACK_CHAIN order. A provider with no key, a missing approval or a
+ * blocked model is left out here; the parent's permission for each is asked again before anything is sent to it.
+ */
+export function createChain(config: AppConfig, exclude: readonly string[] = []): ChainLink[] {
+  const taken = new Set<string>([...exclude, ...(config.ai.provider ? [config.ai.provider] : [])]);
+  const links: ChainLink[] = [];
+  for (const id of config.chain) {
+    if (taken.has(id)) continue;
+    const provider = createTeacher(config, id);
+    if (!provider) continue;
+    taken.add(id);
+    links.push({ id, provider, backup: standbyOf(config, id), identity: config.teachers[id].identity });
+  }
+  return links;
 }

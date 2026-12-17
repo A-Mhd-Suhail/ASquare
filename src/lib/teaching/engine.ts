@@ -8,7 +8,7 @@ import { validateStep, type SectionIndex } from '../scene/validate';
 import { stepFromReply } from '../animation/planner';
 import type { Slots } from '../server/slots';
 import { STORAGE_DOWN, StorageUnavailable } from '../server/documents';
-import { quotaResumeAt, type UsageLedger } from '../server/ledger';
+import { quotaResumeAt, type Pause, type UsageLedger } from '../server/ledger';
 import type { AppConfig } from '../server/config';
 import { findTopic } from '../curriculum';
 import { isUnrelated, offTopicReply, outputProblem, stepProblem, subjectsFor, topicApproved } from './guard';
@@ -26,6 +26,11 @@ export interface EngineDeps {
   provider: AIProvider | null;
   /** Only used when the primary provider has an outage. Null unless switched on. */
   backup?: AIProvider | null;
+  /**
+   * Other providers, in the order to try them when the one before cannot answer (a minute limit, a used-up day, an outage).
+   * Each has its own second model of the same service and a name for its pause. Left out are the providers that lack a key or an approval.
+   */
+  chain?: { provider: AIProvider; backup?: AIProvider | null; identity: string }[];
   ledger: UsageLedger;
   replies: ReplyCache;
   /** Turns for calls to the AI service, so many children at once do not flood it. */
@@ -71,7 +76,12 @@ const REDRAWN_NOTICE: Record<string, string> = {
 };
 const busyError = () => fail('rate_limited', BUSY_MESSAGE, true);
 
-const SERVICE_NAMES: Record<string, string> = { gemini: 'Google Gemini', groq: 'Groq', anthropic: 'Claude' };
+const SERVICE_NAMES: Record<string, string> = { gemini: 'Google Gemini', groq: 'Groq', openrouter: 'OpenRouter', anthropic: 'Claude' };
+
+/** One provider that may answer, with its same-service standby and the name of its pause. */
+interface Link { provider: AIProvider; backup: AIProvider | null; key: string }
+/** Trouble that another provider can cover. A refused key (auth), a refusal or a rejected request is never got round. */
+const SWITCH_KINDS: ReadonlySet<string> = new Set(['rate_limited', 'quota_exhausted', 'unavailable', 'timeout', 'model_unavailable']);
 
 /** What a child is told. Technical detail goes to the server log and the parent area. */
 function studentError(error: AIError, service?: string, upper = false): TeachEvent {
@@ -174,7 +184,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   // A question about an uploaded page can only be answered by the AI, which is given the page.
   // A follow-up ("another example", "I don't understand") is taught by the AI as well: a built-in lesson would only repeat itself.
   const followUp = Boolean(request.teaching && isFollowUp(request.teaching.intent));
-  const preferAI = deps.provider !== null && (Boolean(course) || !english || Boolean(request.material) || followUp || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
+  const preferAI = (deps.provider !== null || Boolean(deps.chain?.length)) && (Boolean(course) || !english || Boolean(request.material) || followUp || deps.config.teachingMode === 'ai-first' || isVagueDoubt(safeRequest.message));
 
   if (intent.kind === 'builtin' && !preferAI && !request.material && !course) {
     yield* builtin(intent.lesson, request.language);
@@ -203,8 +213,12 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     else yield error;
     yield done();
   }
-  const primary = deps.provider;
-  if (!primary) {
+  const identity = deps.config.ai.identity;
+  const links: Link[] = [
+    ...(deps.provider ? [{ provider: deps.provider, backup: deps.backup ?? null, key: identity }] : []),
+    ...(deps.chain ?? []).map((c) => ({ provider: c.provider, backup: c.backup ?? null, key: c.identity })),
+  ];
+  if (!links.length) {
     // With the key in place, only a grown-up's approval is what is left: say so.
     const why = deps.config.ai.blocked.length && !deps.config.ai.missing.length
       ? 'The AI teacher is switched off until a grown-up approves it. The Parent area shows what is still needed.'
@@ -217,23 +231,23 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     return;
   }
 
-  let agreed = true;
+  // A provider the parent has not agreed to is skipped without a word: nothing about the child reaches it.
+  const eligible: Link[] = [];
   try {
-    if (deps.consent) agreed = await deps.consent(primary.id, false);
+    for (const l of links) if (!deps.consent || await deps.consent(l.provider.id, false)) eligible.push(l);
   } catch (error) {
     if (!(error instanceof StorageUnavailable)) throw error;
     console.error(`Permission could not be read: ${error.detail}`);
     yield* instead(fail('ai_unavailable', STORAGE_DOWN, true));
     return;
   }
-  if (!agreed) {
+  if (!eligible.length) {
     const what = request.material ? 'the AI teacher and uploaded books' : 'the AI teacher';
     yield* instead(fail('consent_required', `A grown-up needs to give permission for ${what} in the Parent area.`, false));
     return;
   }
 
   // The same question is never paid for twice.
-  const identity = deps.config.ai.identity;
   const key = replyKey(safeRequest, identity);
   for (;;) {
     let earlier: Settled | undefined;
@@ -258,9 +272,16 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   let settled: Settled = null;
   let turn: (() => void) | null | undefined;
   try {
-    const paused = await deps.ledger.pause(identity);
-    if (paused) {
-      const error = paused.reason === 'quota' ? quotaError(upper) : busyError();
+    // A provider that is used up or paused is passed over at once. The child is told only when every one of them is.
+    const live: Link[] = [];
+    const holds: Pause[] = [];
+    for (const l of eligible) {
+      const held = await deps.ledger.pause(l.key);
+      if (held) holds.push(held);
+      else live.push(l);
+    }
+    if (!live.length) {
+      const error = holds.every((h) => h.reason === 'quota') ? quotaError(upper) : busyError();
       settled = { failed: error };
       yield* instead(error);
       return;
@@ -299,10 +320,25 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     let firstTokenMs: number | undefined;
     let firstStepMs: number | undefined;
     let ok = false;
+    let link = live[0];
+    let primary = link.provider;
     let provider = primary;
     let primaryCalls = 0;
     let retries = 0;
     let unreadable = 0;
+    // The next provider that can still answer: not paused, with the parent's permission already read.
+    const nextLive = async (): Promise<Link | null> => {
+      for (const l of live.slice(live.indexOf(link) + 1)) if (!(await deps.ledger.pause(l.key))) return l;
+      return null;
+    };
+    // Stop calling a provider until there is a point in calling again, so the next question does not wait on it.
+    const rest = async (l: Link, error: AIError) => {
+      if (error.local) return;
+      if (error.kind === 'quota_exhausted') await deps.ledger.setPause(l.key, quotaResumeAt(l.provider.id, error.retryAfterMs, now()), 'quota');
+      else if (error.kind === 'rate_limited') await deps.ledger.setPause(l.key, new Date(now().getTime() + Math.min(10 * 60_000, Math.max(15_000, error.retryAfterMs ?? 30_000))), 'rate_limit');
+      else await deps.ledger.setPause(l.key, new Date(now().getTime() + 60_000), 'outage');
+    };
+    const teacherTimeout = (p: AIProvider) => (p === live[0].provider ? deps.config.ai.timeoutMs : (deps.config.teachers as Partial<Record<string, { timeoutMs: number }>> | undefined)?.[p.id]?.timeoutMs ?? deps.config.ai.timeoutMs);
     const show = (event: TeachEvent) => { shown.push(event); return event; };
     const meta = (title: string, strategy?: unknown) => {
       titled = true;
@@ -316,7 +352,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
         const sameService = provider.id === primary.id;
         if (usingPrimary && primaryCalls >= MAX_CALLS) break;
         if (sameService) {
-          const counted = await deps.ledger.countCall(deps.config.callCaps);
+          const counted = await deps.ledger.countCall(deps.config.callCaps, provider.id);
           if (counted !== 'ok') throw new AIError(counted === 'daily' ? 'quota_exhausted' : 'rate_limited', `The ${counted} call cap set for this server is reached.`, { local: true });
           primaryCalls++;
         }
@@ -338,7 +374,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
         const arm = () => {
           clearTimeout(timer);
           // Reset on every chunk: only silence counts as a timeout.
-          timer = setTimeout(() => timeout.abort(new Error('timeout')), deps.config.ai.timeoutMs);
+          timer = setTimeout(() => timeout.abort(new Error('timeout')), teacherTimeout(provider));
         };
         let failure: AIError | undefined;
         if (deps.consent && !(await deps.consent(provider.id, true))) throw new AIError('unavailable', 'Permission to use this provider was withdrawn.', { local: true });
@@ -422,9 +458,9 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
         if (!failure) {
           // One more try, only if nothing at all could be shown, then the second model of the same service.
           if (!replied && ++unreadable >= 2) {
-            if (!usingPrimary || deps.backup?.id !== primary.id) break;
-            if (deps.consent && !(await deps.consent(deps.backup.id, false))) break;
-            provider = deps.backup;
+            if (!usingPrimary || !link.backup || link.backup.id !== primary.id) break;
+            if (deps.consent && !(await deps.consent(link.backup.id, false))) break;
+            provider = link.backup;
             unreadable = 1;
           }
           continue;
@@ -435,13 +471,15 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           if (failure.kind === 'quota_exhausted') await note(deps.ledger.recordProvider({ quotaExhausted: 1 }));
         }
         // Nothing on the board yet: temporary trouble is retried, a little later each time.
-        const sameServiceBackup = deps.backup?.id === primary.id;
+        const sameServiceBackup = link.backup?.id === primary.id;
         // Groq counts each model's minute separately, so a minute-limit on the main model is not a reason to make the child wait: the
         // second model on the same account answers at once. A used-up day, a refused key or anyone else's limit is still not got round.
         const minuteLimitOnGroq = failure.kind === 'rate_limited' && primary.id === 'groq' && sameServiceBackup && !failure.local;
         const temporary = (failure.kind === 'rate_limited' && !minuteLimitOnGroq) || failure.kind === 'unavailable';
         const wait = failure.retryAfterMs ?? 0;
-        if (!replied && usingPrimary && temporary && !failure.local && primaryCalls < MAX_CALLS && wait <= LONGEST_WAIT_MS) {
+        // With another provider ready to answer, this one is not waited for.
+        const next = !replied && !failure.local && SWITCH_KINDS.has(failure.kind) ? await nextLive() : null;
+        if (!replied && usingPrimary && temporary && !failure.local && primaryCalls < MAX_CALLS && wait <= LONGEST_WAIT_MS && !next) {
           const backoff = 1000 * 2 ** retries++ + Math.floor(Math.random() * 500);
           await sleep(Math.max(backoff, wait), deps.signal);
           if (deps.signal.aborted) return;
@@ -450,11 +488,23 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
         // The backup covers outages, and a missing model or a request Groq rejected on the same service. It never gets around a quota, a limit or a refusal.
         const rejectedByGroq = failure.kind === 'bad_request' && primary.id === 'groq' && sameServiceBackup;
         const outage = failure.kind === 'unavailable' || failure.kind === 'timeout' || (failure.kind === 'model_unavailable' && sameServiceBackup) || rejectedByGroq || minuteLimitOnGroq;
-        if (!replied && usingPrimary && deps.backup && outage && !failure.local && (!deps.consent || await deps.consent(deps.backup.id, false))) {
+        if (!replied && usingPrimary && link.backup && outage && !failure.local && (!deps.consent || await deps.consent(link.backup.id, false))) {
           // A grown-up is still told why the first model was passed over.
           if (failure.kind === 'model_unavailable' || failure.kind === 'bad_request') deps.onProblem?.(failure.message);
           console.error(`Primary AI unavailable, using the backup: ${failure.message}`);
-          provider = deps.backup;
+          provider = link.backup;
+          continue;
+        }
+        // This provider cannot answer now (a limit, a used-up day, an outage): the next one in the chain does, and the next question skips this one.
+        if (next) {
+          console.error(`${provider.id} could not answer (${failure.kind}), trying ${next.provider.id}.`);
+          await note(rest(link, failure));
+          link = next;
+          primary = next.provider;
+          provider = primary;
+          primaryCalls = 0;
+          retries = 0;
+          unreadable = 0;
           continue;
         }
         throw failure;
@@ -476,11 +526,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
         console.error(`AI provider error (${error.kind}): ${error.message}`);
         if (provider === primary && !error.local) {
           // Stop calling until there is a point in calling again.
-          if (error.kind === 'quota_exhausted') await note(deps.ledger.setPause(identity, quotaResumeAt(primary.id, error.retryAfterMs, now()), 'quota'));
-          if (error.kind === 'rate_limited') {
-            const pauseMs = Math.min(10 * 60_000, Math.max(15_000, error.retryAfterMs ?? 30_000));
-            await note(deps.ledger.setPause(identity, new Date(now().getTime() + pauseMs), 'rate_limit'));
-          }
+          if (error.kind === 'quota_exhausted' || error.kind === 'rate_limited') await note(rest(link, error));
         }
         if (['auth', 'bad_request', 'model_unavailable', 'quota_exhausted'].includes(error.kind)) deps.onProblem?.(error.message);
         reply = studentError(error, provider.id, upper);

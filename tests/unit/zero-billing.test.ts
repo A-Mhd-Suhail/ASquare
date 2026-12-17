@@ -117,9 +117,12 @@ describe('what the configuration will route to', () => {
 
 describe('pausing and resuming', () => {
   const now = new Date('2026-12-02T10:00:00Z');
-  it('rests Gemini until Google’s documented reset, and never guesses one for anyone else, scenarios 1, 3 and 10', () => {
+  it('rests Gemini and Groq until midnight Pacific, OpenRouter until midnight UTC, and anyone else for an hour, scenarios 1, 3 and 10', () => {
     expect(quotaResumeAt('gemini', undefined, now).toISOString()).toBe('2026-12-03T08:00:00.000Z');
-    expect(quotaResumeAt('groq', undefined, now).getTime() - now.getTime()).toBe(3_600_000);
+    expect(quotaResumeAt('groq', undefined, now).toISOString()).toBe('2026-12-03T08:00:00.000Z');
+    expect(quotaResumeAt('openrouter', undefined, now).toISOString()).toBe('2026-12-03T00:00:00.000Z');
+    expect(quotaResumeAt('openrouter', 3_600_000, now).getTime() - now.getTime()).toBe(3_600_000);
+    expect(quotaResumeAt('someone-else', undefined, now).getTime() - now.getTime()).toBe(3_600_000);
     expect(quotaResumeAt('groq', 120_000, now).getTime() - now.getTime()).toBe(120_000);
     expect(quotaResumeAt('groq', 1_000, now).getTime() - now.getTime()).toBe(60_000);
     expect(quotaResumeAt('groq', 9 * 86_400_000, now).getTime() - now.getTime()).toBe(86_400_000);

@@ -46,6 +46,7 @@ export async function POST(request: Request) {
     ledger,
     provider: teacher.provider,
     backup: teacher.backup,
+    chain: teacher.chain,
     replies,
     slots: slots.ai,
     onProblem: reportProblem,
