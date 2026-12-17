@@ -1,5 +1,6 @@
 'use client';
 
+import { QuizPanel } from './Quiz';
 import { useState } from 'react';
 import { EVERYONE, LEAGUES, POST_KINDS, ROLES, attendanceOf, dateKey, gradeBook, type PostKind } from '@/lib/institution';
 import { myClasses, personName, send, studentsOf, useSchool } from './api';
@@ -152,8 +153,8 @@ export function Doubts() {
   );
 }
 
-/** The G-Book: marks, averages per subject and attendance, for one student or for a teacher's classes. */
-export function GBook() {
+/** The S-Book (Smart Book): marks, averages per subject and attendance, for one student or for a teacher's classes. */
+export function SBook() {
   const { view, reload } = useSchool();
   const staff = !view.me.parent && view.me.role !== 'student';
   const students = view.people.filter((p) => p.role === 'student' && myClasses(view).includes(p.className ?? ''));
@@ -162,6 +163,7 @@ export function GBook() {
   const who = view.me.role === 'student' ? [view.people.find((p) => p.id === view.me.id) ?? view.me] : students;
   return (
     <div className="space-y-5">
+      <QuizPanel />
       {staff && (
         <form className="panel space-y-3" onSubmit={async (e) => {
           e.preventDefault();
@@ -187,7 +189,7 @@ export function GBook() {
         const marks = view.marks.filter((m) => m.studentId === s.id);
         const att = attendanceOf(s.id, s.className ?? '', view.attendance);
         return (
-          <section key={s.id} className="panel space-y-2" data-testid="gbook">
+          <section key={s.id} className="panel space-y-2" data-testid="sbook">
             <h3 className="text-lg font-bold">{s.name} <span className="font-normal text-soft">{s.className}</span></h3>
             <p className="text-sm">Attendance {att.days ? `${att.percent}% (${att.present} of ${att.days} days)` : 'not marked yet'}</p>
             {marks.length ? (

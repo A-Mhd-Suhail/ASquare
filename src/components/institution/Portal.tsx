@@ -8,7 +8,9 @@ import { DEMO_PEOPLE, demoPersonOf } from '@/lib/demo-school';
 import { DEMO_ROLES, KINDS, type DemoRole, type InstitutionView } from '@/lib/institution';
 import { School, demoCall, resetDemo, send, setDemo } from './api';
 import { Calendar } from './Calendar';
-import { AttendanceTab, Doubts, GBook, Media, MyProfile, Notes, Progress } from './Classwork';
+import { Chooser, StudyRoomSwitch } from './Chooser';
+import { QuizPopup } from './Quiz';
+import { AttendanceTab, Doubts, SBook, Media, MyProfile, Notes, Progress } from './Classwork';
 import { Home } from './Home';
 import { Homework } from './Homework';
 import { Door } from './Door';
@@ -28,17 +30,17 @@ const ICONS = {
 const TABS = {
   home: ['Home', Home, 'home'], homework: ['Homework', Homework, 'page'], people: ['Teacher and student IDs', People, 'people'], documents: ['Documents', Documents, 'page'], timetable: ['Build timetable', Timetable, 'calendar'], calendar: ['Calendar and topics', Calendar, 'calendar'],
   reports: ['Classroom reports', Reports, 'chart'], monitor: ['Camera settings', MonitorSettings, 'camera'], notes: ['Notes', Notes, 'note'], attendance: ['Attendance', AttendanceTab, 'tick'],
-  doubts: ['Doubt Media', Doubts, 'doubt'], media: ['School Media', Media, 'media'], profile: ['My profile', MyProfile, 'star'], gbook: ['G-Book (marks)', GBook, 'chart'], camera: ['Classroom camera', ClassroomCamera, 'camera'], assistant: ['My assistant', Assistant, 'spark'], progress: ['Child’s progress', Progress, 'chart'], consent: ['Camera permission', ParentConsent, 'camera'],
+  doubts: ['Doubt Media', Doubts, 'doubt'], media: ['School Media', Media, 'media'], profile: ['My profile', MyProfile, 'star'], sbook: ['S-Book (marks)', SBook, 'chart'], camera: ['Classroom camera', ClassroomCamera, 'camera'], assistant: ['My assistant', Assistant, 'spark'], progress: ['Child’s progress', Progress, 'chart'], consent: ['Camera permission', ParentConsent, 'camera'],
 } as const;
 type Tab = keyof typeof TABS;
 
 function tabsFor(view: InstitutionView): Tab[] {
-  if (view.me.parent) return ['home', 'progress', 'homework', 'calendar', 'notes', 'attendance', 'gbook', 'doubts', 'media', 'consent'];
+  if (view.me.parent) return ['home', 'progress', 'homework', 'calendar', 'notes', 'attendance', 'sbook', 'doubts', 'media', 'consent'];
   switch (view.me.role) {
-    case 'admin': return ['home', 'people', 'media', 'homework', 'documents', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook'];
-    case 'hm': return ['home', 'people', 'media', 'doubts', 'homework', 'profile', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'gbook', 'camera'];
-    case 'teacher': return ['home', 'homework', 'calendar', 'doubts', 'media', 'profile', 'camera', 'reports'];
-    default: return ['home', 'homework', 'calendar', 'notes', 'doubts', 'media', 'profile', 'assistant'];
+    case 'admin': return ['home', 'people', 'media', 'homework', 'documents', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'sbook'];
+    case 'hm': return ['home', 'people', 'media', 'doubts', 'homework', 'profile', 'timetable', 'calendar', 'reports', 'monitor', 'attendance', 'notes', 'camera'];
+    case 'teacher': return ['home', 'homework', 'calendar', 'doubts', 'media', 'profile', 'sbook', 'camera', 'reports'];
+    default: return ['home', 'homework', 'calendar', 'notes', 'doubts', 'media', 'profile', 'sbook', 'assistant'];
   }
 }
 
@@ -48,6 +50,7 @@ function Inside({ view, reload, out }: { view: InstitutionView; reload(): Promis
   const Panel = TABS[tab][1];
   return (
     <School.Provider value={{ view, reload }}>
+      {view.me.role === 'student' && !view.me.parent && <QuizPopup />}
       <div className="inst-shell">
         <aside className="inst-side">
           <div role="tablist" aria-label="Sections" className="inst-tabs">
@@ -118,6 +121,14 @@ export function InstitutionPortal() {
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the portal from the server after mounting.
   useEffect(() => { if (!demo) void load(); }, [load, demo]);
+  // A student (not a parent) can move between School and My Study Room with the one login.
+  const student = demo ? demo === 'student' : state.kind === 'in' && state.view.me.role === 'student' && !state.view.me.parent;
+  const pickedKey = state.kind === 'in' ? `nebula:chose:${state.view.institution.code}:${state.view.me.id}` : 'nebula:chose:demo';
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads this tab's choice after mounting.
+  useEffect(() => { try { setPicked(params.get('open') === 'school' ? 'school' : demo ? null : sessionStorage.getItem(pickedKey)); } catch { setPicked(null); } }, [pickedKey, params, demo]);
+  const choose = () => { try { if (!demo) sessionStorage.setItem(pickedKey, 'school'); } catch { /* private mode */ } setPicked('school'); };
+  const asking = student && picked === null && (demo ? params.get('chooser') === '1' : state.kind === 'in');
   const as = params.get('as');
   const start = params.has('register') ? 'register' as const : as && as in DEMO_ROLES ? as as DemoRole : null;
   return (
@@ -125,22 +136,25 @@ export function InstitutionPortal() {
       <header className="inst-head">
         <div className="inst-wrap flex items-center justify-between gap-3">
           <Logo light />
-          <Link href="/" className="inst-home">All portals</Link>
+          <div className="flex items-center gap-2">
+            {student && <StudyRoomSwitch view={state.kind === 'in' ? state.view : null} demo={Boolean(demo)} />}
+            <Link href="/" className="inst-home">All portals</Link>
+          </div>
         </div>
         {!demo && state.kind !== 'in' && (
           <div className="inst-wrap">
             <h1 className="inst-title">Nebula for Institutions</h1>
-            <p className="inst-lead">One place for your {Object.values(KINDS).join(', ').toLowerCase()}: IDs for every teacher and student, a timetable calendar with each day’s topics, class notes, attendance, doubts, the G-Book and classroom reports.</p>
+            <p className="inst-lead">One place for your {Object.values(KINDS).join(', ').toLowerCase()}: IDs for every teacher and student, a timetable calendar with each day’s topics, class notes, attendance, doubts, the S-Book (Smart Book) and classroom reports.</p>
           </div>
         )}
       </header>
       <main id="main" className="inst-wrap inst-main" data-inside={Boolean(demo) || state.kind === 'in' || undefined}>
-        {demo ? <Demo role={demo} who={params.get('who') ?? undefined} /> : (
+        {asking ? <Chooser view={state.kind === 'in' ? state.view : null} demo={Boolean(demo)} onSchool={choose} /> : demo ? <Demo role={demo} who={params.get('who') ?? undefined} /> : (
           <>
             {state.kind === 'loading' && <p role="status">Loading…</p>}
             {state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
             {(state.kind === 'out' || state.kind === 'off') && <Door start={start} done={() => void load()} />}
-            {state.kind === 'in' && <Inside view={state.view} reload={load} out={() => setState({ kind: 'out' })} />}
+            {state.kind === 'in' && <Inside view={state.view} reload={load} out={() => { try { sessionStorage.removeItem(pickedKey); } catch { /* private mode */ } setPicked(null); setState({ kind: 'out' }); }} />}
           </>
         )}
         <p className="mt-10 text-sm text-soft">A school’s records stay inside the school. A student can choose, with a parent, to show their own School Media posts on the Nebula Network. <Link href="/privacy" className="link">How information is handled</Link></p>

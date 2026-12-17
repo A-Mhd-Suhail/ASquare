@@ -3,7 +3,8 @@
  * every button works, but nothing is read from or sent to the server, a database or any AI.
  */
 import type { ClubView, FeedItem, Friend, Message, Note, PostKind, Project } from '@/lib/club';
-import { nebulaScore } from '@/lib/club';
+import { levelOf, nebulaScore } from '@/lib/club';
+import { matchPeers } from '@/lib/matching';
 import { DEMO_ME, DEMO_STUDENTS, certificateOf, daysAgo, type DemoStudent } from '@/lib/demo-people';
 
 interface DPost { id: string; by: string; kind: PostKind; text: string; project?: Project; at: string; likes: Set<string>; comments: { id: string; by: string; text: string; at: string }[]; hidden?: boolean }
@@ -74,6 +75,25 @@ export function makeDemoClub(now = new Date()): DemoClub {
     };
   };
   const friendOf = (s: DemoStudent): Friend => ({ username: s.username, avatar: s.avatar, score: scoreOf(s), skills: s.skills, certificates: s.certificates.map((c) => c.title), streak: s.streak });
+  // Nebula Global: made-up students, a few open to collaborating (never the ones a demo parent hid).
+  let collab = { open: false, interests: ['robots', 'chess'], goals: 'build a robot for the science fair' };
+  const peersData = () => {
+    const open = new Set(['demo_joseph', 'demo_priya', 'demo_vimal', 'demo_sana', 'demo_hari']);
+    const others = DEMO_STUDENTS.filter((s) => open.has(s.username)).map((s) => ({ username: s.username, skills: s.skills, interests: s.skills.map((k) => k.toLowerCase()), goals: s.about, projects: s.projects.map((p) => p.title), open: true }));
+    const found = collab.open ? matchPeers({ username: me.username, skills, interests: collab.interests, goals: collab.goals, projects: [], open: true }, others, [...blocked], [...friends]).map((c) => ({ ...c, avatar: find(c.username)!.avatar, level: levelOf(scoreOf(find(c.username)!)).name })) : [];
+    return { me: collab, found };
+  };
+  // A made-up Skill Card. Its ID is not real and cannot be looked up.
+  let skillPublic = false;
+  const skillData = () => ({
+    public: skillPublic, listed: true,
+    card: {
+      id: 'SB-DEMO-0000', level: levelOf(scoreOf(me)).name, score: scoreOf(me), skills, streak, lessons: me.lessons,
+      certificates: certificates().map((c) => ({ id: c.id, title: c.title, right: c.right, total: c.total, at: c.at })),
+      projects: posts.filter((p) => p.by === me.username && p.kind === 'project' && p.project).map((p) => ({ title: p.project!.title, language: p.project!.language })),
+      basis: 'DEMO: made-up numbers. A real Skill Card has a real Skill Bank ID that anyone can check.',
+    },
+  });
   const certificates = () => me.certificates.map((_, i) => certificateOf(me, i, now));
 
   const view = (): ClubView => ({
@@ -160,6 +180,10 @@ export function makeDemoClub(now = new Date()): DemoClub {
       }
       case 'report-chat': return GOOD;
       case 'share': return GOOD;
+      case 'collab': collab = { open: Boolean(b.open), interests: (b.interests as string[]).slice(0, 8), goals: String(b.goals ?? '').slice(0, 200) }; return { ok: true, data: peersData() };
+      case 'peers': return { ok: true, data: peersData() };
+      case 'skill-public': skillPublic = Boolean(b.on); return { ok: true, data: skillData() };
+      case 'skillcard': return { ok: true, data: skillData() };
       case 'exam': case 'submit': return bad('Course exams are not part of the demo. A real account can take them.');
       case 'delete': return bad('Nothing can be deleted in the demo.');
       default: return GOOD;

@@ -16,7 +16,8 @@ import { useLearner, useTeacher } from '@/lib/client/learner';
 import { useLearningData } from '@/lib/client/useLearningData';
 import { useStudentData } from '@/lib/client/useRecords';
 import { subjectStatus } from '@/lib/tests/completion';
-import { CURRICULUM, topicsFor } from '@/lib/curriculum';
+import { CURRICULUM, findTopic, topicsFor } from '@/lib/curriculum';
+import { useLearningPrefs } from '@/lib/client/learning-prefs';
 import { GRADES } from '@/lib/grades';
 
 function Dashboard() {
@@ -26,6 +27,7 @@ function Dashboard() {
   const { sessions, progress, loading, failed, reload } = useLearningData();
   const [question, setQuestion] = useState('');
   const { data: records } = useStudentData(profile?.id);
+  const { prefs } = useLearningPrefs(profile?.id ?? 'none');
   if (!profile) return null;
   const streak = currentStreak(readStreak(profile.id).days, dayOf(new Date()));
   const due = records ? subjectStatus(profile, records.progress, records.tests).filter((s) => s.due) : [];
@@ -99,6 +101,18 @@ function Dashboard() {
       </nav>
 
       {/* Subjects come first and big: a child taps a picture, not a sentence. */}
+      {prefs.topics.length > 0 && (
+        <section aria-labelledby="picked" className="panel space-y-2" data-testid="picked-topics">
+          <h2 id="picked" className="text-xl font-bold">Topics I picked</h2>
+          <ul className="flex flex-wrap gap-2">
+            {prefs.topics.flatMap((id) => { const t = findTopic(id); return t ? [t] : []; }).slice(0, 12).map((t) => (
+              <li key={t.id}><Link href={`/classroom?topic=${encodeURIComponent(t.id)}`} className="chip !min-h-10 !px-3 text-sm">{t.title} · {GRADES[t.grade].label}</Link></li>
+            ))}
+          </ul>
+          <p className="text-sm text-soft">Change these in <Link href="/settings#learning" className="link">Settings, Learning settings</Link>.</p>
+        </section>
+      )}
+
       <section aria-labelledby="subjects">
         <h2 id="subjects" className="text-2xl">Pick a subject</h2>
         <ul className="fill-row mt-4 [--min:17rem]">

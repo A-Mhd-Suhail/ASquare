@@ -41,6 +41,20 @@ export const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('monitor'), enabled: z.boolean(), agree: z.boolean().default(false) }),
   z.object({ action: z.literal('parent-consent'), granted: z.boolean(), agree: z.boolean().default(false) }),
   z.object({ action: z.literal('class-report'), date, periodId: id, minutes: z.number(), presentMinutes: z.number(), awayMinutes: z.number().optional(), boardText: words, notice: z.literal(true) }),
+  z.object({ action: z.literal('quiz'), className: z.string().max(20), subject: short, question: z.string().max(400), choices: z.array(z.string().max(120)).min(2).max(4), correct: z.number().int() }).strict(),
+  z.object({ action: z.literal('close-quiz'), id }),
+  z.object({ action: z.literal('answer-quiz'), id, choice: z.number().int() }),
+  z.object({ action: z.literal('scoring'), taking: z.number().int(), correct: z.number().int() }),
+  z.object({ action: z.literal('observation'), date, className: z.string().max(20), subject: short, kind: z.enum(['exam', 'class']), minutes: z.number().int(), alerts: z.array(z.object({ minute: z.number(), note: z.string().max(200) })).max(20) }).strict(),
+  z.object({ action: z.literal('review-observation'), id, decision: z.enum(['no_concern', 'follow_up', 'dismissed']), note: z.string().max(400) }),
+  z.object({ action: z.literal('add-bubble'), name: z.string().max(60), studentId: id }).strict(),
+  z.object({ action: z.literal('remove-bubble'), id: z.string().max(40) }).strict(),
+  z.object({ action: z.literal('log-view'), target: z.enum(['reports', 'observations', 'audit']) }),
+  z.object({ action: z.literal('set-class'), studentId: id, className: z.string().max(20) }).strict(),
+  // Preferences only. There is deliberately no class field here, and .strict() refuses one.
+  z.object({
+    action: z.literal('learning'), style: z.enum(['animation', 'writing', 'audio']), subjects: z.array(z.string().max(60)).max(12), extraLevels: z.array(z.string().max(8)).max(12), topics: z.array(z.string().max(60)).max(40),
+  }).strict(),
   z.object({ action: z.literal('assistant'), question: z.string().max(600), today: date }),
 ]);
 
@@ -80,6 +94,17 @@ export async function act(site: Institutions, me: Session, body: Action): Promis
       if (body.granted && !body.agree) throw new SchoolError('Read the notice and tick that you agree first.');
       await site.setParentConsent(me, body.granted); break;
     case 'class-report': return site.classReport(me, body);
+    case 'quiz': return site.addQuiz(me, body);
+    case 'close-quiz': await site.closeQuiz(me, body.id); break;
+    case 'answer-quiz': return site.answerQuiz(me, body.id, body.choice);
+    case 'scoring': await site.setScoring(me, body); break;
+    case 'observation': return site.addObservation(me, body);
+    case 'review-observation': await site.reviewObservation(me, body.id, body.decision, body.note); break;
+    case 'add-bubble': return site.addBubble(me, body.name, body.studentId);
+    case 'remove-bubble': await site.removeBubble(me, body.id); break;
+    case 'log-view': await site.logView(me, body.target); break;
+    case 'set-class': await site.setClass(me, body.studentId, body.className); break;
+    case 'learning': await site.setLearning(me, body); break;
     case 'assistant': return site.assistant(me, body.question, body.today);
     default: throw new SchoolError('That cannot be done here.');
   }

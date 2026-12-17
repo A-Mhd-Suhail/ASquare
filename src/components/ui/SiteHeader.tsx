@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLearner, useTeacher } from '@/lib/client/learner';
 import { ChooseTeacher } from '@/components/characters/ChooseTeacher';
 import { GRADES } from '@/lib/grades';
 import { isDemo } from '@/lib/client/demo';
+import { readSchoolLink } from '@/lib/client/school-link';
 import { StudentLogin } from './StudentLogin';
 import { HandToggle } from '@/components/hands/HandControl';
 
@@ -83,6 +84,15 @@ function AccountMenu() {
  * The student's bar shows only to a logged-in student on a student's page. Grown-up pages, sign-up and
  * pages with their own tabs (the Nebula Network) get a plain bar: where you are, and the way back.
  */
+/** For a student who came in through their school login: back to School without logging in again. */
+function SchoolSwitch() {
+  const { profile } = useLearner();
+  const [linked, setLinked] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the device's saved link after mounting.
+  useEffect(() => { setLinked(Boolean(profile && readSchoolLink()?.profileId === profile.id)); }, [profile]);
+  return linked ? <Link href="/institution?open=school" className="bar-back" data-testid="switch-school"><span>School</span></Link> : null;
+}
+
 export function SiteHeader({ plain, title }: { plain?: boolean; title?: string }) {
   const path = usePathname();
   const { profile, ready, signedIn } = useLearner();
@@ -102,6 +112,7 @@ export function SiteHeader({ plain, title }: { plain?: boolean; title?: string }
           {title && <p className="bar-title">{title}</p>}
           <div className="bar-end">
             <Link href={here ? '/dashboard' : '/'} className="bar-back"><Glyph d="M19 12H5m6-6-6 6 6 6" /><span>{here ? 'Back to learning' : 'Home'}</span></Link>
+            {here && <SchoolSwitch />}
             {here && <HandToggle />}
             {here && <AccountMenu />}
           </div>
@@ -121,7 +132,7 @@ export function SiteHeader({ plain, title }: { plain?: boolean; title?: string }
               </Link>
             ))}
           </nav>
-          <div className="bar-end flex items-center gap-1"><HandToggle /><AccountMenu /></div>
+          <div className="bar-end flex items-center gap-1"><SchoolSwitch /><HandToggle /><AccountMenu /></div>
         </div>
       </header>
       {/* The thumb bar: My learning, Test, Lessons and Progress stay one tap away on a phone. */}

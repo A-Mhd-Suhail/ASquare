@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MONITOR_NOTICE_VERSION, dateKey, type ClassReport } from '@/lib/institution';
 import { send, studentsOf, useSchool } from './api';
 import { longDate, useDay } from './Calendar';
+import { Bird } from './Bird';
 
 /** What everyone is told before the classroom camera is used. Kept in one place so it is the same everywhere. */
 export function MonitorNotice() {
@@ -183,9 +184,10 @@ export function ReportCard({ report }: { report: ClassReport }) {
 export function Reports() {
   const { view } = useSchool();
   const teachers = [...new Set(view.reports.map((r) => r.teacherName))].sort();
-  if (!view.reports.length) return <p className="text-soft">No classroom reports yet. They appear here after a teacher ends a class with the classroom camera.</p>;
   return (
     <div className="space-y-5">
+      <Bird />
+      {!view.reports.length && <p className="text-soft">No classroom reports yet. They appear here after a teacher ends a class with the classroom camera.</p>}
       {teachers.map((t) => {
         const list = view.reports.filter((r) => r.teacherName === t).sort((a, b) => b.date.localeCompare(a.date));
         const hours = list.reduce((s, r) => s + r.minutes, 0) / 60;

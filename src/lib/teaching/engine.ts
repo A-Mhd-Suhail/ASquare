@@ -19,6 +19,7 @@ import { asksSomething } from './reading';
 import { buildUserPrompt, systemPrompt } from './prompt';
 import type { ErrorCode, TeachEvent, TeachRequest } from './protocol';
 import type { ReplyCache, Settled } from './replies';
+import { shapeEvents } from './style';
 import { redactPersonal, screenQuestion } from './safety';
 
 export interface EngineDeps {
@@ -126,13 +127,18 @@ function replyKey(request: TeachRequest, identity: string): string {
     identity, request.studentRef, request.grade, request.course ?? '', request.board ?? '', request.language, request.mode, tidy(request.message), request.topicId ?? '',
     // All that was on screen and the question before: a half question means something else when these change.
     request.lesson ?? '', request.before ?? '', request.history.map((h) => tidy(h.question)).filter((q) => q !== tidy(request.message)).at(-1) ?? '',
-    request.subjects ?? [], request.material ?? '',
+    request.subjects ?? [], request.material ?? '', request.style ?? '',
     // Asking again after "I don't understand" must not be served the explanation that did not work.
     request.teaching ? [request.teaching.intent, request.teaching.attempt, request.teaching.tried.map((t) => `${t.name}|${t.method ?? ''}`)] : '',
   ])).digest('hex');
 }
 
-export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenerator<TeachEvent> {
+/** The teacher. Steps are shaped to the student's learning style whichever source they come from. */
+export function teach(asked: TeachRequest, deps: EngineDeps): AsyncGenerator<TeachEvent> {
+  return shapeEvents(teachSteps(asked, deps), asked.style);
+}
+
+async function* teachSteps(asked: TeachRequest, deps: EngineDeps): AsyncGenerator<TeachEvent> {
   // Answer in the language the child just asked in, not only the saved choice.
   // An entrance-exam course is taught at Class 12 level whatever class the profile says.
   const course = courseById(asked.course);

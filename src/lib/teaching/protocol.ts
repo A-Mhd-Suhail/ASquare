@@ -5,6 +5,7 @@ import { asClass, BOARD_IDS, GRADE_IDS } from '../grades';
 import { LANGUAGE_IDS } from '../languages';
 import { FocusSchema, StepSchema } from '../scene/schema';
 import { INTENTS } from './pedagogy';
+import { LEARNING_STYLES } from './style';
 
 /** What the browser sends. The server keeps no lesson state between requests. */
 export const TeachRequestSchema = z.object({
@@ -15,6 +16,8 @@ export const TeachRequestSchema = z.object({
   course: z.enum(COURSE_IDS).optional(),
   /** The school board whose books this child follows. */
   board: z.enum(BOARD_IDS).optional(),
+  /** How this student likes to be taught: animation (default), written only, or audio. */
+  style: z.enum(LEARNING_STYLES).optional(),
   message: z.string().trim().min(1).max(500),
   topicId: z.string().max(120).optional(),
   /** A page of an uploaded book to teach from. The server reads the text itself. */

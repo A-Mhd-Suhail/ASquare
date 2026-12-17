@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { EXAM_PASS, EXAM_QUESTIONS, type Certificate, type ClubView, type Exam, type ExamResult } from '@/lib/club';
 import { COURSES, courseById, type CourseId } from '@/lib/courses';
 import { send, when } from './shared';
+import { SkillCardPanel } from './SkillCardPanel';
 
 /** The printable certificate. The student's name stays on this device: friends only ever see the username. */
 function Sheet({ certificate, name, close }: { certificate: Certificate; name: string; close(): void }) {
@@ -117,6 +118,7 @@ export function Certificates({ view, name, asked, reload }: { view: ClubView; na
           </ul>
         ) : <p className="campus-small mt-2">None yet. Learn a course, then pass its final exam.</p>}
       </section>
+      <SkillCardPanel />
       <section aria-labelledby="exams">
         <h2 id="exams" className="text-lg font-bold">Course final exams</h2>
         <p className="campus-small">{EXAM_QUESTIONS} questions each. {EXAM_PASS} correct earns the certificate.</p>

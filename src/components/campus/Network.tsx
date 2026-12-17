@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { ClubView } from '@/lib/club';
 import { Face, type Run } from './shared';
+import { PeerFinder } from './PeerFinder';
 
 export function Network({ view, run, message, open }: { view: ClubView; run: Run; message(username: string): void; open(username: string): void }) {
   const [name, setName] = useState('');
@@ -14,6 +15,8 @@ export function Network({ view, run, message, open }: { view: ClubView; run: Run
         <button type="submit" className="campus-btn">Connect</button>
         <p className="campus-small w-full">Ask a friend for their username. Yours is <strong>{view.me.username}</strong>. You see each other once they accept.</p>
       </form>
+
+      <PeerFinder run={run} />
 
       {view.requests.length > 0 && (
         <section aria-labelledby="requests" className="campus-card">

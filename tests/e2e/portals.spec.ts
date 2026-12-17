@@ -119,6 +119,8 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await logIn(head, hm.id, hm.password);
   await expect(head.getByTestId('stat-Teachers')).toContainText('1');
   await expect(head.getByTestId('stat-Students')).toContainText('2');
+  // The Head Master has no S-Book (Smart Book) section.
+  await expect(head.getByRole('tab', { name: /S-Book|G-Book/ })).toHaveCount(0);
   await head.getByRole('tab', { name: 'Build timetable' }).click();
   const period = head.locator('form', { has: head.getByRole('heading', { name: 'Add a period' }) });
   await period.getByLabel('Day').selectOption(String(schoolDay));
@@ -147,8 +149,8 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   const teach = await fresh(browser, baseURL);
   await logIn(teach, teacher.id, teacher.password);
   if (day !== 0) await expect(teach.getByTestId('today-class')).toContainText('8-A');
-  // Teachers have no register, marks or notes tabs; the Head Master keeps those.
-  for (const name of ['Attendance', 'G-Book', 'Notes']) await expect(teach.getByRole('tab', { name })).toHaveCount(0);
+  // Teachers have no register or notes tabs; the Head Master keeps those but has no S-Book.
+  for (const name of ['Attendance', 'Notes']) await expect(teach.getByRole('tab', { name })).toHaveCount(0);
   await head.getByRole('tab', { name: 'Attendance' }).click();
   await head.getByRole('checkbox', { name: /Kavi/ }).check();
   await head.getByRole('button', { name: 'Save attendance' }).click();
@@ -174,6 +176,17 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   const learner = await fresh(browser, baseURL);
   await learner.setViewportSize({ width: 390, height: 844 });
   await logIn(learner, student.id, student.password);
+  // One login, two places: right after it the student chooses School or My Study Room.
+  await expect(learner.getByTestId('chooser')).toBeVisible();
+  await learner.getByTestId('choose-study').click();
+  await expect(learner).toHaveURL(/\/dashboard/);
+  await expect(learner.getByText('Kavi').first()).toBeVisible();
+  // The class in the Study Room is the class the school set, and the top bar leads back to School without a login.
+  await learner.goto('/settings');
+  await expect(learner.getByTestId('official-class')).toContainText('Class 8');
+  await expect(learner.getByTestId('official-class')).toContainText('Only your school administrator');
+  await learner.getByTestId('switch-school').click();
+  await expect(learner).toHaveURL(/open=school/);
   await expect(learner.getByRole('heading', { level: 1, name: 'Kavi' })).toBeVisible();
   if (day !== 0) await expect(learner.getByTestId('today-class')).toContainText('Fractions');
   await learner.getByRole('tab', { name: 'Calendar' }).click();
@@ -184,7 +197,7 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await expect(learner.getByTestId('note').first()).toBeVisible();
   if (day !== 0) await expect(learner.getByTestId('note').filter({ hasText: 'Copied from the class board' })).toContainText('1/2 = 2/4');
   // Attendance and marks are for adults; the student has no tab for them.
-  for (const name of ['Attendance', 'G-Book']) await expect(learner.getByRole('tab', { name })).toHaveCount(0);
+  for (const name of ['Attendance']) await expect(learner.getByRole('tab', { name })).toHaveCount(0);
   await learner.getByRole('tab', { name: 'Doubt Media' }).click();
   await learner.getByLabel('Who should see it').selectOption({ index: 1 });
   await learner.getByLabel('Your doubt').fill('Why is 2/4 the same as 1/2?');
@@ -266,8 +279,8 @@ test('an institution is verified, gives IDs, and its HM, teacher, student and pa
   await parent.getByLabel(/I am Kavi’s parent/).check();
   await parent.getByRole('button', { name: 'I agree' }).click();
   await expect(parent.getByTestId('parent-consent-state')).toContainText('You agreed');
-  await parent.getByRole('tab', { name: 'G-Book' }).click();
-  await expect(parent.getByTestId('gbook')).toContainText('Attendance 0%');
+  await parent.getByRole('tab', { name: 'S-Book' }).click();
+  await expect(parent.getByTestId('sbook')).toContainText('Attendance 0%');
 });
 
 test('a sponsor applies with organisation details and waits for the site owner', async ({ page }) => {
@@ -358,7 +371,7 @@ for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['mac', 
     const open = async (name: RegExp) => { await page.goto('/demo'); await page.getByRole('link', { name }).click(); };
 
     await page.goto('/demo');
-    await expect(page.getByRole('main').getByRole('link')).toHaveCount(26);
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(27);
     await page.screenshot({ path: `test-results/sweep/${size}-demos.png`, fullPage: true });
     await open(/in My Study Room$/);
     await look('demo-study');

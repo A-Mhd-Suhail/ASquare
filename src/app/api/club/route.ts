@@ -40,6 +40,10 @@ const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('report-chat'), username: name }),
   z.object({ action: z.literal('exam'), course: z.enum(COURSE_IDS) }),
   z.object({ action: z.literal('submit'), token: z.string().max(200), answers: z.array(z.number().int().min(-1).max(3)).max(20) }),
+  z.object({ action: z.literal('collab'), open: z.boolean(), interests: z.array(z.string().max(40)).max(12), goals: z.string().max(300) }),
+  z.object({ action: z.literal('peers') }),
+  z.object({ action: z.literal('skillcard') }),
+  z.object({ action: z.literal('skill-public'), on: z.boolean() }),
   z.object({ action: z.literal('delete') }),
 ]);
 
@@ -47,6 +51,8 @@ const Body = z.discriminatedUnion('action', [
 const busyness = new AttemptLimiter(60, 5 * 60_000);
 /** A whole class joins from one school connection, so new profiles have room for that. */
 const joining = new AttemptLimiter(60, 5 * 60_000);
+/** Looking up a Skill Card needs no login, so it is limited by connection. */
+const lookups = new AttemptLimiter(30, 5 * 60_000);
 const OFF = () => json({ error: 'Nebula Network is not set up on this site yet.', code: 'club_off' }, 503);
 const secure = (request: Request) => new URL(request.url).protocol === 'https:';
 
@@ -61,6 +67,11 @@ async function handleGET(request: Request) {
   const site = club();
   if (!site) return OFF();
   return answer(async () => {
+    const skill = new URL(request.url).searchParams.get('skill');
+    if (skill !== null) {
+      if (!lookups.allow(clientKey(runtime().config, request))) return json({ error: 'Slow down a little, then try again in a few minutes.' }, 429);
+      return json({ card: await site.lookupSkillCard(skill.slice(0, 20)) }, 200, { 'cache-control': 'no-store' });
+    }
     const me = await site.who(cookieValue(request, COOKIE));
     const chat = new URL(request.url).searchParams.get('chat');
     return json(chat ? { messages: await site.chat(me, chat.slice(0, 40)) } : await site.view(me));
@@ -143,6 +154,10 @@ async function handlePOST(request: Request) {
       case 'unblock': await site.unblock(me, body.username); break;
       case 'message': await site.message(me, body.to, body.text); break;
       case 'report-chat': await site.reportChat(me, body.username); break;
+      case 'collab': await site.setCollab(me, body); return json(await site.peers(me));
+      case 'peers': return json(await site.peers(me));
+      case 'skillcard': return json(await site.skillCard(me));
+      case 'skill-public': await site.setSkillPublic(me, body.on); return json(await site.skillCard(me));
       case 'exam': return json(site.exam(me, body.course));
       case 'submit': return json(await site.submit(me, body.token, body.answers));
       case 'delete':

@@ -39,6 +39,14 @@ export default function DemoPage() {
           ))}
         </section>
 
+        <section aria-label="Login chooser" className="space-y-3">
+          <h2 className="text-2xl font-bold">One login, two places</h2>
+          <p className="text-soft">What a student sees right after logging in: School or My Study Room. Each choice opens its own demo.</p>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Card name="Student login chooser" detail="Pick School or My Study Room, then switch from the top bar" user="demo_asha" href="/institution?demo=student&chooser=1" label="Enter as Student login chooser" />
+          </ul>
+        </section>
+
         <section aria-label="Nebula Network" className="space-y-3">
           <h2 className="text-2xl font-bold">Nebula Network (the Globe)</h2>
           <p className="text-soft">A made-up student network with {DEMO_STUDENTS.length + 1} students, posts, projects, certificates, friends, chats and Nebula Scores.</p>

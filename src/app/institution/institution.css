@@ -3,7 +3,7 @@
  * work surfaces, and the calendar as the main tool. No Campus colours or links appear here.
  */
 .inst { min-height: 100dvh; background: radial-gradient(60rem 24rem at 100% 0, rgb(243 193 58 / 0.09), transparent), var(--paper); }
-.inst-wrap { width: 100%; max-width: 78rem; margin-inline: auto; padding-inline: 1rem; }
+.inst-wrap { width: 100%; max-width: min(100%, 92rem); margin-inline: auto; padding-inline: 1rem; }
 .inst-head { color: var(--chalk); padding-block: 0.75rem; background: linear-gradient(120deg, var(--board-deep), var(--board) 70%, #1d5a4c); border-bottom: 3px solid var(--wood); }
 .inst-head:has(.inst-title) { padding-bottom: 2.25rem; }
 .inst-home { min-height: 2.75rem; display: inline-flex; align-items: center; padding-inline: 1.1rem; border: 1px solid rgb(255 255 255 / 0.28); border-radius: 999px; background: rgb(255 255 255 / 0.07); font-weight: 600; }
@@ -182,3 +182,8 @@
 .inst-person h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; }
 .inst-demo-who { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; flex: none; }
 .inst-demo-who select { min-height: 2.75rem; max-width: 22rem; padding-inline: 0.6rem; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-btn); font-weight: 600; }
+
+/* Pop-up quiz */
+.quiz-pop { position: fixed; z-index: 60; inset: auto 1rem 1rem auto; width: min(26rem, calc(100vw - 2rem)); background: #fff; border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.25rem; display: grid; gap: 0.75rem; box-shadow: 0 16px 48px rgb(16 24 40 / 0.2); }
+.quiz-pop h2 { font-size: 1.125rem; font-weight: 800; }
+@media (max-width: 600px) { .quiz-pop { inset: auto 0.5rem 0.5rem 0.5rem; width: auto; } }

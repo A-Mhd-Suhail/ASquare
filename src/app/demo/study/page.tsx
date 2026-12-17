@@ -6,6 +6,9 @@ import Memory from '@/components/games/memory';
 import QuickMaths from '@/components/games/quick-maths';
 import { LiveDemo } from '@/components/landing/LiveDemo';
 import { SiteHeader } from '@/components/ui/SiteHeader';
+import { StyleBar } from '@/components/classroom/StyleBar';
+import { shapeStep, STYLE_NAMES, type LearningStyle } from '@/lib/teaching/style';
+import { StepSchema } from '@/lib/scene/schema';
 import { DEMO_ME } from '@/lib/demo-people';
 import { levelOf, nebulaScore } from '@/lib/club';
 import '../../institution/institution.css';
@@ -38,6 +41,22 @@ const OTHER = 'This is a demo, so Nebula uses a ready-made answer here. In your 
 
 const TABS = ['Home', 'Lesson', 'Ask a doubt', 'Tests', 'Certificates', 'Games'] as const;
 type Tab = (typeof TABS)[number];
+
+const SAMPLE = 'An equation is a balance. If you take 7 away from one side, you must take 7 away from the other side too. That is why the sign changes.';
+
+/** How the same answer reaches the student in each learning style. Made up, no AI, no sound. */
+function StylePreview({ style }: { style: LearningStyle }) {
+  const step = shapeStep(StepSchema.parse({ say: SAMPLE, actions: [{ do: 'show', id: 'a', visual: { kind: 'equation', expression: 'x + 7 = 12' } }] }), style, 'demo', 'Linear equations', true);
+  const lines = step.actions.flatMap((a) => (a.do === 'show' && a.visual.kind === 'note' ? [a.visual.text] : []));
+  return (
+    <div className="panel-quiet space-y-2" data-testid="style-preview" data-style={style}>
+      <p className="text-sm font-bold">{STYLE_NAMES[style].en}: {STYLE_NAMES[style].hint}</p>
+      {style === 'animation' && <p>The teacher draws on the board and speaks. Press the lesson below to see it.</p>}
+      {style === 'writing' && <ul className="space-y-1" data-testid="preview-written">{lines.map((l) => <li key={l}>{l}</li>)}<li className="text-soft">No pictures and no sound.</li></ul>}
+      {style === 'audio' && <p data-testid="preview-audio">🎧 “So here is the thing about equations. Think of a balance: whatever you take from one side, you take from the other. That is the whole reason the sign changes.” <span className="text-soft">(In the real room this is spoken. The demo shows the words only.)</span></p>}
+    </div>
+  );
+}
 
 function Doubt() {
   const [question, setQuestion] = useState('');
@@ -114,6 +133,7 @@ function Games() {
 
 export default function StudyDemo() {
   const [tab, setTab] = useState<Tab>('Home');
+  const [style, setStyle] = useState<LearningStyle>('animation');
   const score = nebulaScore({ streak: DEMO_ME.streak, lessons: DEMO_ME.lessons, certificates: CERTIFICATES.length, projects: 1, cheers: 5 });
   const level = levelOf(score);
   return (
@@ -143,6 +163,7 @@ export default function StudyDemo() {
             </section>
           </>
         )}
+        {(tab === 'Lesson' || tab === 'Ask a doubt') && <><StyleBar value={style} language="en" onChange={setStyle} /><StylePreview style={style} /></>}
         {tab === 'Lesson' && (
           <section aria-labelledby="watch" className="panel space-y-3">
             <h2 id="watch" className="text-xl font-bold">Watch a lesson</h2>

@@ -9,7 +9,7 @@ import path from 'node:path';
 import {
   DATE, DOCUMENTS, EVERYONE, POST_KINDS, HAS_PROFILE, INSTITUTION_PATTERN, KINDS, LIMITS, MONITOR_NOTICE_VERSION, ROLES, TIME, basicNotes, clash, classesOn, minutesOf, planKey, reportSignals, standingOf,
   type Application, type Attendance, type ClassReport, type Doubt, type InstitutionKind, type InstitutionView, type Mark, type Monitor, type NoteSource,
-  type Period, type Person, type PostKind, type SchoolNote, type StoredPost, type Homework, type Follow, type Profile, type Praise, type SchoolRole, type Syllabus,
+  type Period, type Person, type StudentLearning, type Observation, type AuditEntry, type ReviewDecision, REVIEW_DECISIONS, birdCoverage, birdEngagement, type Quiz, type QuizView, type PointScoring, DEFAULT_SCORING, SCORING_MOST, QUIZ_LIMITS, quizSummary, type PostKind, type SchoolNote, type StoredPost, type Homework, type Follow, type Profile, type Praise, type SchoolRole, type Syllabus,
 } from '../institution';
 import { redactPersonal } from '../teaching/safety';
 import { textProblem } from './club';
@@ -35,11 +35,20 @@ export interface Institution {
   homework?: Homework[];
   follows?: Follow[];
   praise?: Praise[];
+  /** Learning preferences by student ID. Preferences only: the class is in `people`. */
+  learning?: Record<string, StudentLearning>;
+  /** S-Book pop-up quizzes and the school's scoring for Classroom Points. */
+  quizzes?: Quiz[];
+  scoring?: PointScoring;
+  /** Classroom Bird observations (need a person's review) and the audit log of sensitive monitoring. */
+  observations?: Observation[];
+  audit?: AuditEntry[];
+  bubbles?: { id: string; name: string; studentId: string; hash: string; at: string; lastSeen?: string }[];
   monitor: Monitor;
   counters: Record<string, number>;
 }
 
-const KEPT = { notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000, posts: 500, homework: 200, comments: 60, follows: 20000, praise: 6000 } as const;
+const KEPT = { audit: 1000, observations: 500, quizzes: 300, notes: 800, attendance: 4000, doubts: 800, marks: 6000, reports: 1500, plans: 3000, posts: 500, homework: 200, comments: 60, follows: 20000, praise: 6000 } as const;
 const SESSION_SECONDS = 12 * 60 * 60;
 
 export interface DocStore<T> {
@@ -277,6 +286,121 @@ export class Institutions {
       Object.assign(p, secretFor(password));
     });
     return { password };
+  }
+
+  /* ------------------------------------------------------------ S-Book pop-up quiz and Classroom Points */
+
+  /** A teacher of the class (or the Head Master or admin) pops a quick question up for a class. */
+  async addQuiz(s: Session, input: { className: string; subject: string; question: string; choices: string[]; correct: number }) {
+    Institutions.staff(s);
+    const cls = className(input.className);
+    const question = tidy(input.question);
+    const choices = input.choices.map((c) => tidy(c)).filter(Boolean);
+    if (question.length < 5 || question.length > QUIZ_LIMITS.question) throw new SchoolError('Write the question in 5 to 300 letters.');
+    if (choices.length < 2 || choices.length > QUIZ_LIMITS.choices || new Set(choices).size !== choices.length) throw new SchoolError('Give 2 to 4 different choices.');
+    if (choices.some((c) => c.length > QUIZ_LIMITS.choice)) throw new SchoolError('Keep each choice under 80 letters.');
+    if (!Number.isInteger(input.correct) || input.correct < 0 || input.correct >= choices.length) throw new SchoolError('Mark which choice is right.');
+    const quiz = await this.change(s.code, (inst) => {
+      Institutions.mayTeach(inst, s, cls);
+      if (!inst.people.some((p) => p.role === 'student' && p.className === cls)) throw new SchoolError(`There are no students in ${cls}.`);
+      const made: Quiz = { id: this.newId(), className: cls, subject: name(input.subject, 'the subject'), question, choices, correct: input.correct, byId: s.person.id, byName: s.person.name, at: new Date().toISOString(), open: true, answers: [] };
+      inst.quizzes = [made, ...(inst.quizzes ?? [])].slice(0, KEPT.quizzes);
+      return made.id;
+    });
+    return { id: quiz };
+  }
+
+  async closeQuiz(s: Session, id: string) {
+    Institutions.staff(s);
+    await this.change(s.code, (inst) => {
+      const q = (inst.quizzes ?? []).find((x) => x.id === id);
+      if (!q) throw new SchoolError('No such quiz.', 404);
+      Institutions.mayTeach(inst, s, q.className);
+      q.open = false;
+    });
+  }
+
+  /** A student answers once. A wrong answer costs nothing: it only shows the right one. */
+  async answerQuiz(s: Session, id: string, choice: number) {
+    if (s.parent || s.person.role !== 'student') throw new SchoolError('Only a student can answer a quiz.', 403);
+    return this.change(s.code, (inst) => {
+      const q = (inst.quizzes ?? []).find((x) => x.id === id);
+      if (!q || q.className !== s.person.className) throw new SchoolError('No such quiz.', 404);
+      if (!q.open) throw new SchoolError('That quiz has closed.', 409);
+      if (q.answers.some((a) => a.studentId === s.person.id)) throw new SchoolError('You already answered this one.', 409);
+      if (!Number.isInteger(choice) || choice < 0 || choice >= q.choices.length) throw new SchoolError('Choose one of the answers.');
+      q.answers.push({ studentId: s.person.id, choice, at: new Date().toISOString() });
+      const right = choice === q.correct;
+      const scoring = inst.scoring ?? DEFAULT_SCORING;
+      return { right, correct: q.correct, points: Math.max(0, scoring.taking) + (right ? Math.max(0, scoring.correct) : 0) };
+    });
+  }
+
+  /** The school's own scoring for Classroom Points. Zero is allowed; a negative number never is. */
+  async setScoring(s: Session, input: PointScoring) {
+    Institutions.leader(s);
+    for (const n of [input.taking, input.correct]) if (!Number.isInteger(n) || n < 0 || n > SCORING_MOST) throw new SchoolError(`Points are whole numbers from 0 to ${SCORING_MOST}. A wrong answer never loses points.`);
+    await this.change(s.code, (inst) => { inst.scoring = { taking: input.taking, correct: input.correct }; });
+  }
+
+  /** A teacher writes up an exam or class observation from the camera's numbers and what they saw. A leader must review it. */
+  async addObservation(s: Session, input: { date: string; className: string; subject: string; kind: 'exam' | 'class'; minutes: number; alerts: { minute: number; note: string }[] }) {
+    Institutions.staff(s);
+    if (!DATE.test(input.date)) throw new SchoolError('Choose a date.');
+    const cls = className(input.className);
+    if (!Number.isInteger(input.minutes) || input.minutes < 1 || input.minutes > 300) throw new SchoolError('Minutes: 1 to 300.');
+    const alerts = input.alerts.slice(0, 20).map((a) => ({ minute: Math.max(0, Math.min(300, Math.floor(a.minute) || 0)), note: tidy(a.note).slice(0, 140) })).filter((a) => a.note);
+    for (const a of alerts) if (textProblem(a.note, true)) throw new SchoolError('Write what was seen in plain words, with no phone numbers or links.');
+    return this.change(s.code, (inst) => {
+      if (!inst.monitor.enabled || inst.monitor.noticeVersion !== MONITOR_NOTICE_VERSION) throw new SchoolError('The institution has not switched on the classroom camera.', 403);
+      Institutions.mayTeach(inst, s, cls);
+      const made: Observation = { id: this.newId(), date: input.date, className: cls, subject: name(input.subject, 'the subject'), kind: input.kind, teacherId: s.person.id, teacherName: s.person.name, minutes: input.minutes, alerts, at: new Date().toISOString() };
+      inst.observations = [made, ...(inst.observations ?? [])].slice(0, KEPT.observations);
+      this.log(inst, s, `Wrote a ${input.kind} observation`, `${cls} ${made.subject}`);
+      return { id: made.id };
+    });
+  }
+
+  /** The human decision. Until it is made the report stays "waiting for review". */
+  async reviewObservation(s: Session, id: string, decision: ReviewDecision, note: string) {
+    Institutions.leader(s);
+    if (!(decision in REVIEW_DECISIONS)) throw new SchoolError('Choose a decision.');
+    await this.change(s.code, (inst) => {
+      const o = (inst.observations ?? []).find((x) => x.id === id);
+      if (!o) throw new SchoolError('No such report.', 404);
+      o.review = { byId: s.person.id, byName: s.person.name, decision, note: tidy(note).slice(0, 300), at: new Date().toISOString() };
+      this.log(inst, s, `Reviewed an observation: ${REVIEW_DECISIONS[decision]}`, `${o.className} ${o.subject}`);
+    });
+  }
+
+  /** The official class. Only the institution admin can change it: students, parents, teachers and the Head Master cannot. */
+  async setClass(s: Session, studentId: string, cls: string) {
+    if (s.parent || s.person.role !== 'admin') throw new SchoolError('Only the school administrator can change a student’s class.', 403);
+    const next = className(cls);
+    await this.change(s.code, (inst) => {
+      const p = inst.people.find((x) => x.id === studentId);
+      if (!p || p.role !== 'student') throw new SchoolError('No student has that ID.', 404);
+      this.log(inst, s, `Changed the class from ${p.className ?? 'none'} to ${next}`, p.id);
+      p.className = next;
+    });
+  }
+
+  /** A student's own learning preferences. Classes listed here are only ones to explore: the enrolled class is never touched. */
+  async setLearning(s: Session, input: { style: StudentLearning['style']; subjects: string[]; extraLevels: string[]; topics: string[] }) {
+    if (s.parent || s.person.role !== 'student') throw new SchoolError('Only a student can set their own learning preferences.', 403);
+    const level = /^(prek|lkg|ukg|c([1-9]|1[0-2]))$/;
+    const mine = s.person.className?.match(/(\d{1,2})/)?.[1];
+    const tidyList = (list: string[], max: number, pattern?: RegExp) => [...new Set(list.map((x) => tidy(x).slice(0, 60)).filter((x) => x && (!pattern || pattern.test(x))))].slice(0, max);
+    await this.change(s.code, (inst) => {
+      inst.learning = {
+        ...(inst.learning ?? {}),
+        [s.person.id]: {
+          style: input.style, subjects: tidyList(input.subjects, 12),
+          extraLevels: tidyList(input.extraLevels, 12, level).filter((l) => l !== `c${mine}`),
+          topics: tidyList(input.topics, 40), at: new Date().toISOString(),
+        },
+      };
+    });
   }
 
   async removePerson(s: Session, id: string) {
@@ -590,10 +714,66 @@ export class Institutions {
 
   /* ------------------------------------------------------------ Classroom camera (SI-Monitor) */
 
+  /** Writes one line to the audit log. Called inside a change, so the record and its log never part. */
+  private log(inst: Institution, s: Session, action: string, target: string) {
+    inst.audit = [{ id: this.newId(), at: new Date().toISOString(), byId: s.person.id, byName: s.person.name, role: s.parent ? 'student' : s.person.role, action: s.parent ? `Parent: ${action}` : action, target }, ...(inst.audit ?? [])].slice(0, KEPT.audit);
+  }
+
+  /* ------------------------------------------------------------ Smart Bubble robot (hardware NOT VERIFIED) */
+
+  /** The admin or Head Master links a robot to one student. The key is shown once; only its hash is kept. */
+  async addBubble(s: Session, name: string, studentId: string) {
+    Institutions.leader(s);
+    const label = tidy(name).slice(0, 40);
+    if (!label) throw new SchoolError('Give the robot a name.');
+    return this.change(s.code, (inst) => {
+      const student = inst.people.find((p) => p.id === studentId && p.role === 'student');
+      if (!student) throw new SchoolError('Choose a student of this institution.', 404);
+      if ((inst.bubbles ?? []).length >= 200) throw new SchoolError('Too many robots are linked.');
+      const id = `B${randomBytes(3).toString('hex').toUpperCase()}`;
+      const secret = randomBytes(24).toString('base64url');
+      inst.bubbles = [...(inst.bubbles ?? []), { id, name: label, studentId, hash: createHmac('sha256', this.secret).update(`bubble|${s.code}|${id}|${secret}`).digest('base64url'), at: new Date().toISOString() }];
+      this.log(inst, s, 'Linked a Smart Bubble robot', `${label} to ${student.name}`);
+      return { id, key: `${s.code}.${id}.${secret}` };
+    });
+  }
+
+  async removeBubble(s: Session, id: string) {
+    Institutions.leader(s);
+    await this.change(s.code, (inst) => {
+      const found = (inst.bubbles ?? []).find((b) => b.id === id);
+      if (!found) throw new SchoolError('No such robot.', 404);
+      inst.bubbles = (inst.bubbles ?? []).filter((b) => b.id !== id);
+      this.log(inst, s, 'Removed a Smart Bubble robot', found.name);
+    });
+  }
+
+  /** The robot signs in with its key and acts as its student, never as a parent or staff member. */
+  async bubble(key: string | undefined): Promise<Session> {
+    const fail = new SchoolError('The robot key is not right.', 401);
+    const [code, id, secret] = (key ?? '').split('.');
+    if (!code || !id || !secret) throw fail;
+    const inst = await this.read(code);
+    const device = inst?.bubbles?.find((b) => b.id === id);
+    if (!inst || inst.application.status !== 'approved' || !device) throw fail;
+    if (!same(device.hash, createHmac('sha256', this.secret).update(`bubble|${code}|${id}|${secret}`).digest('base64url'))) throw fail;
+    const student = inst.people.find((p) => p.id === device.studentId && p.role === 'student');
+    if (!student) throw fail;
+    await this.change(code, (i) => { const d = i.bubbles?.find((b) => b.id === id); if (d) d.lastSeen = new Date().toISOString(); });
+    return { code, person: strip(student), parent: false };
+  }
+
+  /** Opening sensitive monitoring screens is itself recorded. */
+  async logView(s: Session, target: 'reports' | 'observations' | 'audit') {
+    if (s.parent || s.person.role === 'student') throw new SchoolError('Not allowed.', 403);
+    await this.change(s.code, (inst) => this.log(inst, s, 'Opened', target));
+  }
+
   /** The institution's own decision to use classroom cameras, after reading the notice. */
   async setMonitor(s: Session, enabled: boolean) {
     Institutions.leader(s);
     await this.change(s.code, (inst) => {
+      this.log(inst, s, enabled ? 'Switched the classroom camera on' : 'Switched the classroom camera off', 'camera');
       inst.monitor = enabled ? { enabled, by: s.person.name, at: new Date().toISOString(), noticeVersion: MONITOR_NOTICE_VERSION } : { enabled: false, by: s.person.name, at: new Date().toISOString() };
     });
   }
@@ -605,6 +785,7 @@ export class Institutions {
       const child = inst.people.find((p) => p.id === s.person.id);
       if (!child) throw new SchoolError('No such student.', 404);
       child.parentConsent = { granted, at: new Date().toISOString() };
+      this.log(inst, s, granted ? 'Agreed to the classroom camera' : 'Declined the classroom camera', child.id);
     });
   }
 
@@ -652,6 +833,7 @@ export class Institutions {
         id: this.newId(), date: input.date, periodId: period.id, teacherId: period.teacherId, teacherName: teacher?.name ?? s.person.name, className: period.className, subject: period.subject,
         plannedTopic, minutes, scheduledMinutes, presentMinutes, topicMatch, doubtsAnswered, signals, summary, made, at: new Date().toISOString(),
       };
+      this.log(live, s, 'Sent a classroom report', `${report.className} ${report.subject}`);
       live.reports = [report, ...live.reports.filter((r) => !(r.date === report.date && r.periodId === report.periodId))].slice(0, KEPT.reports);
       if (board) {
         const note: SchoolNote = {
@@ -694,7 +876,7 @@ export class Institutions {
   /* ------------------------------------------------------------ What each person sees */
 
   private static record(inst: Institution) {
-    return { doubts: inst.doubts, posts: inst.posts ?? [], attendance: inst.attendance, homework: inst.homework ?? [], praise: inst.praise ?? [] };
+    return { doubts: inst.doubts, posts: inst.posts ?? [], attendance: inst.attendance, homework: inst.homework ?? [], praise: inst.praise ?? [], quizzes: inst.quizzes ?? [], scoring: inst.scoring ?? DEFAULT_SCORING };
   }
 
   /** Leaders see all of it, a teacher their own, a student their class's with only their own answer. */
@@ -743,12 +925,33 @@ export class Institutions {
         reports: role === 'teacher' && !s.parent ? inst.reports.filter((r) => r.teacherId === s.person.id) : [],
       };
     }
+    const scoring = inst.scoring ?? DEFAULT_SCORING;
+    const allQuizzes = inst.quizzes ?? [];
+    const quizView = (q: Quiz, who?: string): QuizView => {
+      const a = who ? q.answers.find((x) => x.studentId === who) : undefined;
+      return { id: q.id, className: q.className, subject: q.subject, question: q.question, choices: q.choices, byName: q.byName, at: q.at, open: q.open, answered: q.answers.length,
+        ...(a ? { mine: { choice: a.choice, right: a.choice === q.correct } } : {}), ...(leader || !who || a || !q.open ? { correct: q.correct } : {}) };
+    };
+    const forMe = leader ? allQuizzes : role === 'teacher' && !s.parent ? allQuizzes.filter((q) => Institutions.taught(inst, s.person.id).has(q.className)) : allQuizzes.filter((q) => q.className === s.person.className);
+    const quizzes = forMe.map((q) => quizView(q, role === 'student' ? s.person.id : undefined)).map((v, i) => (role === 'student' || s.parent ? v : { ...v, correct: forMe[i].correct }));
+    const quizStats = role === 'student' ? quizSummary(s.person.id, allQuizzes.filter((q) => q.className === s.person.className), scoring) : undefined;
     const cameraConsent = inst.people.filter((p) => p.role === 'student' && p.parentConsent?.granted && (leader || visible.people.some((v) => v.id === p.id))).map((p) => p.id);
     return {
       institution: { code: inst.application.code, name: inst.application.name, kind: inst.application.kind, city: inst.application.city, termStart: inst.termStart },
       // The admin sees what was sent for verification.
       ...(role === 'admin' && !s.parent ? { application: inst.application } : {}),
-      me: { ...s.person, parent: s.parent }, monitor: inst.monitor, classes, syllabus: inst.syllabus, plans: inst.plans, cameraConsent, localAI, ...visible,
+      quizzes, scoring, ...(quizStats ? { quizStats } : {}),
+      ...(!s.parent && role !== 'student' ? (() => {
+        const mine = leader ? new Set(classes) : Institutions.taught(inst, s.person.id);
+        const keep = (inst.observations ?? []).filter((o) => leader || o.teacherId === s.person.id);
+        return { bird: {
+          coverage: birdCoverage(inst.syllabus.filter((x) => mine.has(x.className)), inst.reports.filter((r) => leader || r.teacherId === s.person.id)),
+          engagement: [...mine].map((c) => birdEngagement(c, { people, doubts: inst.doubts, praise: inst.praise ?? [], quizzes: allQuizzes })),
+          observations: keep,
+        } };
+      })() : {}),
+      ...(leader ? { audit: (inst.audit ?? []).slice(0, 100), bubbles: (inst.bubbles ?? []).map((b) => ({ id: b.id, name: b.name, studentId: b.studentId, studentName: inst.people.find((p) => p.id === b.studentId)?.name ?? b.studentId, at: b.at, ...(b.lastSeen ? { lastSeen: b.lastSeen } : {}) })) } : {}),
+      me: { ...s.person, parent: s.parent }, ...(role === 'student' && !s.parent && inst.learning?.[s.person.id] ? { learning: inst.learning[s.person.id] } : {}), monitor: inst.monitor, classes, syllabus: inst.syllabus, plans: inst.plans, cameraConsent, localAI, ...visible,
       posts: (inst.posts ?? []).map(({ likes = [], comments = [], ...p }) => ({ ...p, likes: likes.length, liked: !s.parent && likes.includes(s.person.id), comments })),
       homework: Institutions.homeworkFor(inst, s),
       // Students and parents see their own marks only; staff see the marks they gave.
