@@ -102,7 +102,7 @@ export async function runTask(request: Request, input: {
       }
       console.error(`AI task failed (${failure.kind}): ${failure.message}`);
       if (failure.kind === 'quota_exhausted') await ledger.setPause(identity, quotaResumeAt(main.id, failure.retryAfterMs, new Date()), 'quota');
-      if (failure.kind === 'rate_limited') await ledger.setPause(identity, new Date(Date.now() + Math.min(600_000, Math.max(60_000, failure.retryAfterMs ?? 0))), 'rate_limit');
+      if (failure.kind === 'rate_limited') await ledger.setPause(identity, new Date(Date.now() + Math.min(600_000, Math.max(15_000, failure.retryAfterMs ?? 30_000))), 'rate_limit');
       if (['auth', 'bad_request', 'model_unavailable', 'quota_exhausted'].includes(failure.kind)) reportProblem(failure.message);
       return MESSAGES[failure.kind] ?? refused(502, 'ai_unavailable', 'The AI teacher is not reachable right now. Please try again.');
     } finally {

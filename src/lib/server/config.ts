@@ -173,7 +173,7 @@ function groqVision(env: Env, provider: ProviderId | null, apiKey?: string, base
   return { provider: 'groq', model, apiKey, baseURL };
 }
 /** The most the free plan allows: requests a day and a minute, and minutes of sound a day. */
-const FREE_LIMITS = { dailyRequests: 1_000, perMinute: 30, dailySttMinutes: 480 };
+const FREE_LIMITS = { dailyRequests: 1_500, dailySttMinutes: 720 };
 const notFree = (model: string) => `Free-tier-only mode is on: the Groq model "${model}" is not on the allowed list.`;
 /** The voices Groq lists for its English speech model. */
 const GROQ_VOICES = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
@@ -467,14 +467,15 @@ export function readConfig(env: Env = process.env): AppConfig {
     // Vercel sets the client address itself, so there the header can be trusted without a setting.
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true' || env.VERCEL === '1',
     limits: {
-      dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 1_000), FREE_LIMITS.dailyRequests),
-      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 630),
-      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 420),
-      perMinute: atMost(numberValue(env, 'LIMIT_PER_MINUTE', 30), FREE_LIMITS.perMinute),
+      dailyRequests: atMost(numberValue(env, 'LIMIT_DAILY_REQUESTS', 1_500), FREE_LIMITS.dailyRequests),
+      perStudentDaily: numberValue(env, 'LIMIT_PER_STUDENT_DAILY', 945),
+      perSessionRequests: numberValue(env, 'LIMIT_PER_SESSION', 630),
+      // 0 = no per-minute limit of our own: the AI service's own minute limit is the only one.
+      perMinute: numberValue(env, 'LIMIT_PER_MINUTE', 0),
       dailyUsd: numberValue(env, 'LIMIT_DAILY_USD', 1),
       monthlyUsd: numberValue(env, 'LIMIT_MONTHLY_USD', 15),
-      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 480), FREE_LIMITS.dailySttMinutes),
-      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 2_100_000),
+      dailySttMinutes: atMost(numberValue(env, 'LIMIT_DAILY_STT_MINUTES', 720), FREE_LIMITS.dailySttMinutes),
+      dailyTtsChars: numberValue(env, 'LIMIT_DAILY_TTS_CHARS', 3_150_000),
     },
     pricing: {
       inputPerMTok: numberValue(env, 'PRICE_INPUT_PER_MTOK', input),

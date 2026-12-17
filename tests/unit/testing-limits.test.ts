@@ -6,12 +6,24 @@ import { readConfig } from '@/lib/server/config';
 describe('usage limits while the app is being tested', () => {
   it('gives each student a large allowance for testing', () => {
     const { limits } = readConfig({ NODE_ENV: 'test' });
-    expect(limits).toMatchObject({ perStudentDaily: 630, perSessionRequests: 420, dailySttMinutes: 480, dailyTtsChars: 2_100_000 });
+    expect(limits).toMatchObject({ perStudentDaily: 945, perSessionRequests: 630, dailySttMinutes: 720, dailyTtsChars: 3_150_000 });
   });
 
   it('opens the shared limits as far as the free plan allows', () => {
     const { limits } = readConfig({ NODE_ENV: 'test', GROQ_FREE_TIER_ONLY: 'true' });
-    expect(limits).toMatchObject({ dailyRequests: 1_000, perMinute: 30, dailyUsd: 1, monthlyUsd: 15 });
+    expect(limits).toMatchObject({ dailyRequests: 1_500, perMinute: 0, dailyUsd: 1, monthlyUsd: 15 });
+  });
+});
+
+describe('no per-minute limit of our own', () => {
+  it('lets a child ask many times in one minute, and ignores a saved per-minute number', async () => {
+    const { limits, pricing } = readConfig({ NODE_ENV: 'test' });
+    const ledger = new UsageLedger(new MemoryLedgerStorage(), limits, pricing);
+    await ledger.setLimits({ perMinute: 2 });
+    for (let i = 0; i < 40; i += 1) {
+      const verdict = await ledger.reserve({ kind: 'ai', studentRef: 'student-aaaaaaaa', sessionRef: 'session-12345678', clientKey: 'same-device' });
+      expect(verdict.ok).toBe(true);
+    }
   });
 });
 
@@ -22,7 +34,7 @@ describe('what is left of the allowance', () => {
   it('counts one student apart from everyone', async () => {
     const ledger = new UsageLedger(new MemoryLedgerStorage(), limits, pricing);
     for (const studentRef of ['student-aaaaaaaa', 'student-aaaaaaaa', 'student-bbbbbbbb']) await ledger.reserve({ kind: 'ai', studentRef, sessionRef: 'session-12345678', clientKey: studentRef });
-    expect(await ledger.studentToday('student-aaaaaaaa')).toEqual({ used: 2, limit: 630, perLesson: 420, everyoneUsed: 3, everyoneLimit: limits.dailyRequests });
+    expect(await ledger.studentToday('student-aaaaaaaa')).toEqual({ used: 2, limit: 945, perLesson: 630, everyoneUsed: 3, everyoneLimit: limits.dailyRequests });
   });
 
   it('keeps what Groq says is left, as Groq said it', async () => {
