@@ -27,15 +27,15 @@ Written before any code was changed. "Checked" means I read the code in the work
 | D2 | Official class changed only by school admin | partly (school record) | Enforce in backend, add test |
 | E | Premium full-width UI across all portals | partial (centred, small) | Redesign by CSS and layout, no new pages |
 | F1 | One-click demos for all roles | working (22 people, network, study, talent, admin) | Add chooser and style bar to demos, update hub |
-| G1 | Smart Bubble robot API | missing | Authenticated read API plus docs; hardware NOT VERIFIED |
-| G2 | Classroom Bird reports | partial (camera prototype, alerts) | Add coverage and engagement report with evidence and human review |
-| G3 | S-Book pop-up quiz, Classroom Points | missing (class-work points only) | Quiz + configurable scoring, no punishment |
-| G4 | Skill Card, Skill Bank ID, public-safe lookup | missing | New record and lookup route |
-| G5 | Recruiter free-text requirement ranking | partial (fixed skills + min score) | Free text, reasons and evidence, consenting students only |
-| G6 | Investor posts support requirements | partial (offers only) | Add requirements and consent-aware discovery |
-| G7 | Nebula Global interest matching | partial (Network, friends) | Matching on interests, skills, goals, projects, willingness |
+| G1 | Smart Bubble robot API | DONE in software (hardware NOT VERIFIED), see docs/SMART-BUBBLE.md | Authenticated read API plus docs; hardware NOT VERIFIED |
+| G2 | Classroom Bird reports | DONE (coverage, engagement, observations, human review) | Add coverage and engagement report with evidence and human review |
+| G3 | S-Book pop-up quiz, Classroom Points | DONE | Quiz + configurable scoring, no punishment |
+| G4 | Skill Card, Skill Bank ID, public-safe lookup | DONE | New record and lookup route |
+| G5 | Recruiter free-text requirement ranking | DONE | Free text, reasons and evidence, consenting students only |
+| G6 | Investor posts support requirements | DONE | Add requirements and consent-aware discovery |
+| G7 | Nebula Global interest matching | DONE | Matching on interests, skills, goals, projects, willingness |
 | G8 | Parent and school authorised records, roles | working | Keep; add audit log for sensitive views |
-| G9 | Audit log for sensitive monitoring | missing | Add record in institution store |
+| G9 | Audit log for sensitive monitoring | DONE | Add record in institution store |
 
 ## Honest limits
 * A 20-minute poll for the owner's commit is allowed. If the tree is still dirty after it, I stop before editing code and say so.

@@ -13,6 +13,7 @@ import { findTopic, slug } from '@/lib/curriculum';
 import { GRADES } from '@/lib/grades';
 import { asLanguage, languageTag } from '@/lib/languages';
 import { browserNarrator, CaptionNarrator, serverNarrator } from '@/lib/speech/narrators';
+import { isSilent, type LearningStyle } from '@/lib/teaching/style';
 import { addMetric } from '@/lib/storage/metrics';
 import type { LearnerStore, Profile, ProgressUpdate, SessionRecord } from '@/lib/storage/types';
 
@@ -44,7 +45,7 @@ class LessonSession {
 }
 
 /** Connects the director to this browser: sound, drawing, saving and timing. */
-export function useClassroom(profile: Profile, store: LearnerStore, voice: { serverTts: boolean; browserCloud: boolean; ttsLanguages: string[] | null }, course?: CourseId) {
+export function useClassroom(profile: Profile, store: LearnerStore, voice: { serverTts: boolean; browserCloud: boolean; ttsLanguages: string[] | null }, course?: CourseId, style: LearningStyle = 'animation') {
   const { serverTts, browserCloud } = voice;
   // As text, so a re-read of the server's status does not change the voice part way through a sentence.
   const ttsLanguages = voice.ttsLanguages?.join(',');
@@ -67,6 +68,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
       board: profile.curriculum,
       language: asLanguage(profile.language),
       subjects: profile.subjects,
+      style,
       studentRef: profile.id,
       get sessionRef() { return session.id || 'session-pending'; },
       animator,
@@ -83,6 +85,9 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     return { director, animator, session };
   });
   const { director, animator, session } = machine;
+  // The style is used for the next question and the next steps. Writing only never makes a sound.
+  useEffect(() => { director.setStyle(style); }, [director, style]);
+  const silent = isSilent(style);
   const state = useSyncExternalStore(director.subscribe, director.getState, director.getState);
 
   // Choose how the teacher is heard.
@@ -93,7 +98,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
     director.setLanguage(language);
     const device = () => browserNarrator(rate, failed, { language, allowRemote: browserCloud, voiceName: settings.voices?.[languageTag(language)], teacherVoice: profile.voice });
     let narrator: Narrator;
-    if (muted) narrator = new CaptionNarrator(rate);
+    if (muted || silent) narrator = new CaptionNarrator(rate);
     else if (settings.narrator === 'server' && serverTts) {
       narrator = serverNarrator({
         rate, language, studentRef: profile.id, headers: authHeaders, onFailure: failed, fallback: device(), languages: ttsLanguages?.split(','),
@@ -101,7 +106,7 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
       });
     } else narrator = device();
     director.setNarrator(narrator);
-  }, [director, session, muted, pace, profile.grade, profile.id, profile.language, profile.voice, serverTts, browserCloud, ttsLanguages, settings.narrator, settings.voices]);
+  }, [director, session, muted, silent, pace, profile.grade, profile.id, profile.language, profile.voice, serverTts, browserCloud, ttsLanguages, settings.narrator, settings.voices]);
 
   const save = useCallback(async () => {
     const snapshot: Snapshot = director.snapshot();
@@ -161,9 +166,9 @@ export function useClassroom(profile: Profile, store: LearnerStore, voice: { ser
   }, [director, session, save]);
 
   return {
-    state, director, animator, startLesson, restore, clear, muted,
+    state, director, animator, startLesson, restore, clear, muted: muted || silent, silent,
     setMuted: (value: boolean) => { setSoundProblem(null); setMuted(value); },
-    soundProblem: muted ? null : soundProblem,
+    soundProblem: muted || silent ? null : soundProblem,
     pace, changePace,
     retrySound: () => setSoundProblem(null),
     saveProblem,

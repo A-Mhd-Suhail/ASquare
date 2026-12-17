@@ -1,7 +1,7 @@
 /**
  * Nebula for Institutions: schools, colleges and coaching centres. An institution registers, the site owner
  * checks its documents, and only then can it log in. Its admin or Head Master gives every teacher and student
- * an ID; nobody can join on their own. The timetable, notes, attendance, doubts, marks (the G-Book) and the
+ * an ID; nobody can join on their own. The timetable, notes, attendance, doubts, marks (the S-Book) and the
  * classroom reports (SI-Monitor) stay inside the institution. It has no link to Nebula Network, the open
  * student network. Shared by the server and the screens; everything here is pure.
  */
@@ -22,6 +22,42 @@ export const INSTITUTION_PATTERN = /^INS-[A-Z0-9]{6}$/;
 
 export interface Period { id: string; day: number; start: string; end: string; className: string; subject: string; teacherId: string }
 export interface Syllabus { className: string; subject: string; topics: string[] }
+/**
+ * What a student likes to learn. A preference only: it never changes the class the school enrolled the student in,
+ * which only the school administrator sets (see Institutions.setClass).
+ */
+export interface StudentLearning { style: 'animation' | 'writing' | 'audio'; subjects: string[]; extraLevels: string[]; topics: string[]; at: string }
+/* ------------------------------------------------------------ S-Book pop-up quiz and Classroom Points */
+
+/** A quick question a teacher pops up for one class. A wrong answer never costs a point. */
+export interface QuizAnswer { studentId: string; choice: number; at: string }
+export interface Quiz { id: string; className: string; subject: string; question: string; choices: string[]; correct: number; byId: string; byName: string; at: string; open: boolean; answers: QuizAnswer[] }
+/** What a person may see of a quiz: students get the right answer only after they have answered (or it has closed). */
+export interface QuizView { id: string; className: string; subject: string; question: string; choices: string[]; byName: string; at: string; open: boolean; answered: number; mine?: { choice: number; right: boolean }; correct?: number }
+/** Points a school gives: for taking part, and extra for a right answer. Set by the admin or Head Master. Never below zero. */
+export interface PointScoring { taking: number; correct: number }
+export const DEFAULT_SCORING: PointScoring = { taking: 1, correct: 5 };
+export const SCORING_MOST = 20;
+export const QUIZ_LIMITS = { question: 300, choice: 80, choices: 4 } as const;
+
+export const pointsFor = (right: boolean, scoring: PointScoring) => Math.max(0, scoring.taking) + (right ? Math.max(0, scoring.correct) : 0);
+
+/** One student's Classroom Points from quizzes, with a count per subject for the learning analytics. */
+export function quizSummary(studentId: string, quizzes: Pick<Quiz, 'subject' | 'correct' | 'answers'>[], scoring: PointScoring) {
+  const bySubject: Record<string, { taken: number; right: number; points: number }> = {};
+  let taken = 0, right = 0, points = 0;
+  for (const q of quizzes) {
+    const a = q.answers.find((x) => x.studentId === studentId);
+    if (!a) continue;
+    const ok = a.choice === q.correct;
+    const p = pointsFor(ok, scoring);
+    taken += 1; if (ok) right += 1; points += p;
+    const s = (bySubject[q.subject] ??= { taken: 0, right: 0, points: 0 });
+    s.taken += 1; if (ok) s.right += 1; s.points += p;
+  }
+  return { taken, right, points, bySubject };
+}
+
 export interface Person { id: string; role: SchoolRole; name: string; className?: string; subjects?: string[] }
 export interface DayClass { periodId: string; date: string; start: string; end: string; className: string; subject: string; teacherId: string; teacherName: string; topic: string; topicNumber: number; totalTopics: number; planned: boolean }
 export type NoteSource = 'teacher' | 'camera-ai' | 'camera-basic';
@@ -48,6 +84,46 @@ export interface ClassReport {
   id: string; date: string; periodId: string; teacherId: string; teacherName: string; className: string; subject: string; plannedTopic: string;
   minutes: number; scheduledMinutes: number; presentMinutes: number; topicMatch: number; doubtsAnswered: number; signals: string[]; summary: string; made: 'local-ai' | 'basic'; at: string;
 }
+/* ------------------------------------------------------------ Classroom Bird: co-teacher reports, with human review */
+
+/**
+ * An exam or class observation. The camera sends numbers only, and a teacher writes what they saw. An alert is a
+ * reason to look, never proof of anything: nothing is decided until a Head Master or admin has reviewed it.
+ */
+export interface ObservationAlert { minute: number; note: string }
+export const REVIEW_DECISIONS = { no_concern: 'No concern', follow_up: 'Talk to the student or teacher', dismissed: 'Dismissed as a false alert' } as const;
+export type ReviewDecision = keyof typeof REVIEW_DECISIONS;
+export interface Observation {
+  id: string; date: string; className: string; subject: string; kind: 'exam' | 'class'; teacherId: string; teacherName: string; minutes: number;
+  alerts: ObservationAlert[]; at: string;
+  review?: { byId: string; byName: string; decision: ReviewDecision; note: string; at: string };
+}
+/** Who looked at or changed sensitive monitoring records, and when. Kept for the admin and the Head Master. */
+export interface AuditEntry { id: string; at: string; byId: string; byName: string; role: SchoolRole; action: string; target: string }
+export const OBSERVATION_BASIS = 'Alerts come from numbers measured by the camera in the browser and notes the teacher typed. They are reasons to look, never proof of cheating or of anything else. A person reviews every report before anything is decided.';
+
+/** Per class and subject: how much of the syllabus a report shows as taught (the board words matched the planned topic). */
+export function birdCoverage(syllabus: Syllabus[], reports: ClassReport[]) {
+  return syllabus.map((sy) => {
+    const mine = reports.filter((r) => r.className === sy.className && r.subject === sy.subject);
+    const covered = sy.topics.filter((t) => mine.some((r) => r.plannedTopic === t && r.topicMatch >= 60));
+    const seen = sy.topics.filter((t) => mine.some((r) => r.plannedTopic === t));
+    return { className: sy.className, subject: sy.subject, topics: sy.topics.length, covered: covered.length, seen: seen.length, percent: percent(covered.length, sy.topics.length), coveredTopics: covered };
+  });
+}
+
+/** Engagement for a class from records the school already keeps: doubts, quiz answers and good class work. */
+export function birdEngagement(className: string, input: { people: Person[]; doubts: Doubt[]; praise: Praise[]; quizzes: Quiz[] }) {
+  const students = input.people.filter((p) => p.role === 'student' && p.className === className);
+  const quizzes = input.quizzes.filter((q) => q.className === className);
+  const answers = quizzes.reduce((n, q) => n + q.answers.length, 0);
+  return {
+    className, students: students.length, doubtsAsked: input.doubts.filter((d) => d.className === className).length,
+    quizzes: quizzes.length, quizParticipation: percent(answers, students.length * quizzes.length),
+    praised: new Set(input.praise.filter((p) => students.some((s) => s.id === p.studentId)).map((p) => p.studentId)).size,
+  };
+}
+
 export interface Monitor { enabled: boolean; by?: string; at?: string; noticeVersion?: string }
 export interface Application {
   code: string; name: string; kind: InstitutionKind; city: string; board: string; registration: string; contactName: string; email: string; phone: string;
@@ -83,6 +159,19 @@ export interface InstitutionView {
   reports: ClassReport[];
   /** Students whose parent agreed to the classroom camera, by id. */
   cameraConsent: string[];
+  /** Classroom Bird: for leaders and the teacher's own classes. Observations need a person's review. */
+  bird?: { coverage: ReturnType<typeof birdCoverage>; engagement: ReturnType<typeof birdEngagement>[]; observations: Observation[] };
+  /** Admin and Head Master only. */
+  audit?: AuditEntry[];
+  /** Smart Bubble robots the admin linked to a student. The key itself is never sent. */
+  bubbles?: { id: string; name: string; studentId: string; studentName: string; at: string; lastSeen?: string }[];
+  /** Pop-up quizzes this person may see (a student's own class). */
+  quizzes: QuizView[];
+  scoring: PointScoring;
+  /** A student's (or a parent's child's) quiz points and per-subject accuracy. */
+  quizStats?: ReturnType<typeof quizSummary>;
+  /** A student's own learning preferences (never for staff or other students). */
+  learning?: StudentLearning;
   localAI: boolean;
 }
 
@@ -193,7 +282,7 @@ export function attendanceOf(studentId: string, className: string, registers: At
   return { days: marked.length, present: marked.length - absent.length, absent, percent: percent(marked.length - absent.length, marked.length) };
 }
 
-/** Average mark per subject for the G-Book, in percent. */
+/** Average mark per subject for the S-Book, in percent. */
 export function gradeBook(marks: Mark[]) {
   const by = new Map<string, Mark[]>();
   for (const m of marks) by.set(m.subject, [...(by.get(m.subject) ?? []), m]);
@@ -214,7 +303,7 @@ export interface Standing { points: number; league: (typeof LEAGUES)[number]['na
  * closed off: doubts and posts count at most three a day, homework once each, and a project counts each other
  * person once, up to 10 likes and 5 commenters.
  */
-export function standingOf(person: Person, all: { doubts: Doubt[]; posts: StoredPost[]; attendance: Attendance[]; homework: Homework[]; praise?: Praise[] }): Standing | null {
+export function standingOf(person: Person, all: { doubts: Doubt[]; posts: StoredPost[]; attendance: Attendance[]; homework: Homework[]; praise?: Praise[]; quizzes?: Quiz[]; scoring?: PointScoring }): Standing | null {
   if (!HAS_PROFILE.includes(person.role)) return null;
   const daily = (items: { at: string }[]) => {
     const days = new Map<string, number>();
@@ -233,6 +322,7 @@ export function standingOf(person: Person, all: { doubts: Doubt[]; posts: Stored
       { label: 'Doubts asked', count: daily(all.doubts.filter((d) => d.fromId === person.id)), each: 5 },
       { label: 'Days present', count: all.attendance.filter((a) => a.className === person.className && !a.absent.includes(person.id)).length, each: 3 },
       { label: 'Good class work', count: (all.praise ?? []).filter((p) => p.studentId === person.id).length, each: 2 },
+      { label: 'S-Book quiz points', count: quizSummary(person.id, all.quizzes ?? [], all.scoring ?? DEFAULT_SCORING).points, each: 1 },
       posts, liked, commented,
     ]
     : [{ label: 'Doubts solved', count: all.doubts.filter((d) => d.answeredById === person.id).length, each: 10 }, posts];

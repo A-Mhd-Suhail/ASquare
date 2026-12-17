@@ -3,6 +3,7 @@ import type { BoardId, GradeId } from '../grades';
 import { asLanguage, type LanguageId } from '../languages';
 import type { SubjectId } from '../curriculum/types';
 import type { TeachEvent, TeachRequestInput } from '../teaching/protocol';
+import { shapeStep, type LearningStyle } from '../teaching/style';
 import { classifyIntent, isFollowUp, type TeachingIntent } from '../teaching/pedagogy';
 import { clip, describeScene, spokenSentence } from './context';
 import { systemClock, timerHandle, type Animator, type Clock, type Narrator, type PlaybackHandle, type TeachStream } from './ports';
@@ -19,6 +20,8 @@ export interface DirectorOptions {
   language?: LanguageId;
   /** Subjects a grown-up approved for this child. */
   subjects?: SubjectId[];
+  /** How this student likes to be taught. Animation when absent. */
+  style?: LearningStyle;
   studentRef: string;
   sessionRef: string;
   animator: Animator;
@@ -261,6 +264,7 @@ export class Director {
       board: this.options.board,
       language: asLanguage(this.options.language),
       subjects: this.options.subjects,
+      style: this.options.style,
       mode: track.kind,
       message: track.request.slice(0, 500),
       topicId: track.topicId ?? main?.topicId,
@@ -685,11 +689,19 @@ export class Director {
   }
 
   /** Restores saved progress, paused, ready for the child to press continue. */
+  /** Used for the next question and the next steps. Steps already on the board stay as they were. */
+  setStyle(style: LearningStyle | undefined) { this.options.style = style; }
+
   restore(snapshot: Snapshot) {
     this.reset();
     const tracks = structuredClone(snapshot.tracks).map((t): Track => (t.stream === 'loading'
       ? { ...t, stream: 'failed', error: { code: 'network', message: 'This part was not finished last time. Try again to get the rest.', retryable: true } }
       : t));
+    // A lesson saved in one style and opened in another is shown in the style chosen now.
+    const style = this.options.style;
+    if (style && style !== 'animation') {
+      tracks.forEach((t, n) => { t.steps = t.steps.map((s, i) => shapeStep(s, style, `r${n}x${i}`, t.title, i === 0)); });
+    }
     const stack = snapshot.stack.filter((id) => tracks.some((t) => t.id === id));
     this.sequence = Math.max(0, ...tracks.map((t) => Number(t.id.slice(1)) || 0));
     const top = tracks.find((t) => t.id === stack[stack.length - 1]);

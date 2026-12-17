@@ -16,6 +16,8 @@ import type { LearnerStore, Profile } from '@/lib/storage/types';
 import { TeacherStage, type TeacherMood } from './TeacherStage';
 import { asCharacter } from '@/lib/characters/registry';
 import { useClassroom } from './useClassroom';
+import { StyleBar } from './StyleBar';
+import { useLearningPrefs } from '@/lib/client/learning-prefs';
 import { useListening } from './useListening';
 import { addReport } from '@/lib/storage/reports';
 import { sendReport } from '@/lib/client/report';
@@ -74,7 +76,8 @@ function SourceTag({ source, status }: { source?: string; status: ServerStatus |
 
 function Session({ profile, store, start, status }: { profile: Profile; store: LearnerStore; start: Start; status: ServerStatus }) {
   const { save } = useLearner();
-  const room = useClassroom(profile, store, status.voice, start.course);
+  const { prefs, update: updatePrefs } = useLearningPrefs(profile.id);
+  const room = useClassroom(profile, store, status.voice, start.course, prefs.style);
   const { state, director, startLesson, restore } = room;
   const [text, setText] = useState('');
   const [notes, setNotes] = useState(false);
@@ -229,6 +232,8 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
         </div>
       </header>
 
+      <StyleBar value={prefs.style} language={asLanguage(profile.language)} onChange={(style) => updatePrefs({ style })} />
+
       <div className="relative flex min-h-0 flex-1 gap-3">
         <main id="main" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="thinking-center" data-testid={phase === 'preparing' && !mic.listening ? 'thinking' : undefined}>
@@ -240,6 +245,12 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           {active?.check?.chosen !== undefined && <Verdict key={`${active.id}:${active.check.stepIndex}:${active.check.attempts}`} right={Boolean(active.check.correct)} label={active.check.correct ? moments.right : moments.wrong} />}
           {latest && latest.steps.length > 0 && (
             <button type="button" className="btn btn-sun view-3d" data-testid="view-3d" onClick={viewIn3D}>{icon('M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9')} View in 3D</button>
+          )}
+          {prefs.style === 'audio' && latest && (
+            <div className="podcast-card" data-testid="podcast" aria-live="polite">
+              <p className="podcast-kicker">Audio lesson</p>
+              <p className="podcast-line">{state.caption || latest.title}</p>
+            </div>
           )}
           <Board
             asking={phase === 'paused'}
@@ -356,7 +367,7 @@ function Session({ profile, store, start, status }: { profile: Profile; store: L
           <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => { setReplays((n) => n + 1); director.replayStep(); }} disabled={!latest || latest.cursor < 0} aria-label={t.replayStep} title={t.replayStep}>{icon(ICON.replay)}</button>
           <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => { setReplays((n) => n + 1); director.replayLesson(); }} disabled={!state.tracks[0]?.steps.length} aria-label={t.replayLesson} title={t.replayLesson}>{icon(ICON.restart)}</button>
           <button type="button" className="btn btn-tool !min-h-11 !px-3" data-testid="next-step" onClick={() => director.skipStep()} disabled={!['teaching', 'paused'].includes(phase)} aria-label={t.nextStep} title={t.nextStep}>{icon(ICON.skip)}</button>
-          <button type="button" className="btn btn-tool !min-h-11 !px-3" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? t.soundOn : t.soundOff} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
+          <button type="button" className="btn btn-tool !min-h-11 !px-3" disabled={room.silent} data-testid="mute" onClick={() => room.setMuted(!room.muted)} aria-pressed={room.muted} aria-label={room.muted ? t.soundOn : t.soundOff} title={room.muted ? 'Sound is off' : 'Sound is on'}>{icon(room.muted ? ICON.mute : ICON.sound)}</button>
           <button type="button" className="btn btn-tool !min-h-11 !px-3 text-sm" onClick={room.changePace} data-testid="pace" aria-label={`${PACE_LABELS[room.pace]} speaking speed. Change`} title="Speaking speed, from the next step">{PACE_LABELS[room.pace]}</button>
           {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet !min-h-11" onClick={() => director.leaveDoubt()}>{t.backToLesson}</button>}
           {inDoubt && phase !== 'error' && <button type="button" className="btn btn-quiet !min-h-11" data-testid="step-before" onClick={() => director.leaveDoubt({ stepBack: true })}>{t.stepBefore}</button>}

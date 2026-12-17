@@ -63,6 +63,14 @@ export function demoSchool(today: string): Institution {
     const answerer = answer ? { answer, answeredById: toId === 'all' ? SUBJECTS[1][1] : toId, answeredByName: TEACHER_NAME[toId === 'all' ? SUBJECTS[1][1] : toId], answeredAt: at } : {};
     return { id: `doubt-${n}`, className, fromId: from, fromName: f.name, toId, toName: to, text, at, ...answerer };
   };
+  // S-Book pop-up quizzes: one finished (most of 8-A answered, some wrong, nobody punished) and one open now.
+  const eight = inClass('8-A');
+  const quizzes = [
+    { id: 'quiz-1', className: '8-A', subject: 'Mathematics', question: 'What is 3/4 + 1/4?', choices: ['1', '3/8', '4/8'], correct: 0, byId: 'T-001', byName: TEACHER_NAME['T-001'], at, open: false,
+      answers: eight.slice(1).map((s, i) => ({ studentId: s.id, choice: i % 4 === 3 ? 1 : 0, at })) },
+    { id: 'quiz-2', className: '8-A', subject: 'Science', question: 'Which part of a cell holds its instructions?', choices: ['Cell wall', 'Nucleus', 'Cytoplasm'], correct: 1, byId: 'T-002', byName: TEACHER_NAME['T-002'], at, open: true,
+      answers: eight.slice(2).map((s, i) => ({ studentId: s.id, choice: i % 3 === 2 ? 2 : 1, at })) },
+  ];
   const cameraStudents = students.slice(0, 8).map((s) => s.id);
   return {
     application: {
@@ -108,6 +116,7 @@ export function demoSchool(today: string): Institution {
       doubt(13, '10-C', 'S-0012', 'T-001', 'How do I know whether to factorise or use the formula?', 'Try to factorise first. If the numbers do not split easily, use the formula.'),
     ],
     marks,
+    quizzes,
     reports: [
       report(1, past[0], '8-A', 'Mathematics', 'Linear equations in one variable', 44, 40, 75, []),
       report(2, past[1], '8-A', 'Mathematics', 'Rational numbers', 43, 39, 100, []),

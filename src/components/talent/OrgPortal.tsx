@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Logo } from '@/components/ui/SiteHeader';
 import { SKILLS } from '@/lib/club';
 import { ORG, roleFit, type InterestKind, type OrgKind, type Role, type ScoutView, type Talent } from '@/lib/talent';
+import { matchRequirement } from '@/lib/matching';
 import { demoScout } from './demo';
 
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'off'; message: string } | { kind: 'in'; view: ScoutView };
@@ -20,6 +21,35 @@ async function send(body: object): Promise<string> {
   const response = await fetch('/api/scout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
   if (response?.ok) return '';
   return (await response?.json().catch(() => null))?.error ?? 'That did not work. Check the internet connection.';
+}
+
+/** Describe who you need in your own words; students who agreed to be seen are ranked, each with reasons and evidence. */
+function Needs({ students, visit }: { students: Talent[]; visit(username: string): void }) {
+  const [text, setText] = useState('');
+  const [asked, setAsked] = useState('');
+  const results = asked ? matchRequirement(asked, students) : [];
+  return (
+    <section className="panel mb-5 space-y-3" aria-labelledby="needs-title" data-testid="needs">
+      <h2 id="needs-title" className="text-lg font-bold">Describe who you need</h2>
+      <p className="text-sm text-soft">Write it in your own words, for any kind of work. Only students whose parents listed them are compared. The ranking is rule-based and shows its reasons and evidence; always read the student’s record yourself.</p>
+      <form className="flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setAsked(text.trim()); }}>
+        <label htmlFor="needs-input" className="sr-only">What you need</label>
+        <textarea id="needs-input" rows={2} maxLength={400} className="field flex-1" placeholder="For example: someone who can build a simple website and explain it clearly" value={text} onChange={(e) => setText(e.target.value)} />
+        <button type="submit" className="btn btn-primary" disabled={!text.trim()}>Find students</button>
+      </form>
+      {asked && (results.length ? (
+        <ol className="space-y-3" data-testid="needs-results">
+          {results.slice(0, 10).map((m, i) => (
+            <li key={m.username} className="panel-quiet space-y-1">
+              <p className="font-bold">{i + 1}. {m.username} <span className="inst-badge">Match {m.score}</span> <button type="button" className="link ml-2 text-sm" onClick={() => visit(m.username)}>Open profile</button></p>
+              <ul className="list-disc pl-5 text-sm">{m.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+              <p className="text-xs text-soft">Evidence: {m.evidence.join(' · ')}</p>
+            </li>
+          ))}
+        </ol>
+      ) : <p className="text-soft" role="status">No listed student’s record matches those words. Try other words.</p>)}
+    </section>
+  );
 }
 
 function Door({ kind, done }: { kind: OrgKind; done(): void }) {
@@ -146,27 +176,28 @@ function Card({ student, sent, org, fit, visit }: { visit(): void; student: Tale
   );
 }
 
-function Roles({ roles, changed }: { roles: Role[]; changed(): void }) {
+function Roles({ roles, changed, kind }: { roles: Role[]; changed(): void; kind: OrgKind }) {
+  const support = kind === 'sponsor';
   const [title, setTitle] = useState('');
   const [skills, setSkills] = useState<string[]>([]);
   const [minScore, setMinScore] = useState('0');
   const [problem, setProblem] = useState('');
   return (
     <details className="talent-more panel !mt-0">
-      <summary>Roles you are hiring for ({roles.length})</summary>
+      <summary>{support ? 'Support you want to give' : 'Roles you are hiring for'} ({roles.length})</summary>
       <form className="mt-3 space-y-3" onSubmit={async (e) => {
         e.preventDefault();
         const failed = await send({ action: 'role', title, skills, minScore: Number(minScore) || 0 });
         setProblem(failed);
         if (!failed) { setTitle(''); setSkills([]); changed(); }
       }}>
-        <label className="block font-bold">Role<input className="field mt-1 block w-full" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Python intern" /></label>
-        <fieldset><legend className="font-bold">Skills needed</legend>
+        <label className="block font-bold">{support ? 'What you can support, in your own words' : 'Role'}<input className="field mt-1 block w-full" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={support ? 'A laptop for a student who builds robots' : 'Python intern'} /></label>
+        <fieldset><legend className="font-bold">{support ? 'Skills the student should have (optional)' : 'Skills needed'}</legend>
           <div className="mt-1 flex flex-wrap gap-2">{SKILLS.map((s) => <label key={s} className="talent-skill flex items-center gap-1"><input type="checkbox" checked={skills.includes(s)} onChange={(e) => setSkills(e.target.checked ? [...skills, s] : skills.filter((x) => x !== s))} />{s}</label>)}</div>
         </fieldset>
         <label className="block font-bold">Lowest Nebula Score<input type="number" min={0} className="field mt-1 block w-40" value={minScore} onChange={(e) => setMinScore(e.target.value)} /></label>
         {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
-        <button type="submit" className="btn btn-primary">Add role</button>
+        <button type="submit" className="btn btn-primary">{support ? 'Add support' : 'Add role'}</button>
       </form>
     </details>
   );
@@ -229,12 +260,13 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
         {view?.me.approved && view.me.kind === kind && view.students.some((s) => s.username === visiting) && <Visit student={view.students.find((s) => s.username === visiting)!} back={() => setVisiting('')} />}
         {view?.me.approved && view.me.kind === kind && !view.students.some((s) => s.username === visiting) && (
           <>
-            {kind === 'recruiter' && (
+            {(
               <div className="mb-5 grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
-                <Roles roles={view.me.roles} changed={() => void load()} />
-                {view.me.roles.length > 0 && <label className="block font-bold">Rank students for<select className="field mt-1 block w-full" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">Highest score first</option>{view.me.roles.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
+                <Roles roles={view.me.roles} changed={() => void load()} kind={kind} />
+                {view.me.roles.length > 0 && <label className="block font-bold">{kind === 'sponsor' ? 'Show students for' : 'Rank students for'}<select className="field mt-1 block w-full" value={roleId} onChange={(e) => setRoleId(e.target.value)}><option value="">Highest score first</option>{view.me.roles.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
               </div>
             )}
+            <Needs students={view.students} visit={setVisiting} />
             <label className="block max-w-md font-bold">Search by skill, course or username<input type="search" className="field mt-1 block w-full" value={find} onChange={(e) => setFind(e.target.value)} /></label>
             <h2 className="sr-only">Students</h2>
             {students.length ? <ul className="talent-grid">{students.map((s) => <Card key={s.username} visit={() => setVisiting(s.username)} student={s} org={kind} fit={role ? roleFit(role, s) : undefined} sent={() => void load()} />)}</ul>

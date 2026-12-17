@@ -8,6 +8,8 @@ import {
 } from '../club';
 import type { AdminOverview, AdminReport } from '../admin';
 import { ORG, type GuardianView, type Interest, type InterestKind, type OrgDetails, type OrgKind, type Role, type SchoolLink, type TalentPost, type ScoutAccount, type ScoutView, type Talent } from '../talent';
+import { matchPeers, type Connection } from '../matching';
+import { SKILL_ID, buildSkillCard, makeSkillId, normaliseSkillId, skillKey, type SkillCard } from '../skillcard';
 import { courseById, type CourseId } from '../courses';
 import { findTopic } from '../curriculum';
 import { redactPersonal, screenQuestion } from '../teaching/safety';
@@ -28,10 +30,16 @@ export interface Member {
   sponsorable?: boolean;
   /** Recruiters and investors may also read their posts, and their own posts at a school. */
   showPosts?: boolean; school?: SchoolLink;
+  /** Skill Bank ID, made the first time the student opens their Skill Card. */
+  skillId?: string;
+  /** The student chose to let anyone with the ID see the Skill Card (needs a parent's listing too). */
+  skillPublic?: boolean;
+  /** Nebula Global: the student says they want to collaborate, and on what. Off until they switch it on. */
+  collab?: { open: boolean; interests: string[]; goals: string };
 }
 export interface Scout extends Partial<OrgDetails> { id: string; email: string; company: string; person: string; salt: string; hash: string; at: string; approved: boolean; kind?: OrgKind; roles?: Role[] }
 interface StoredMessage { id: string; by: string; text: string; at: string }
-type Slot = { member: Member | null; chat?: StoredMessage[]; reportedBy?: string[]; scout?: Scout };
+type Slot = { member: Member | null; chat?: StoredMessage[]; reportedBy?: string[]; scout?: Scout; /** For a Skill Bank ID: the member it belongs to. */ skillOf?: string };
 
 const KEPT_POSTS = 60;
 const KEPT_COMMENTS = 50;
@@ -446,8 +454,78 @@ export class Club {
     };
   }
 
+  /* ------------------------------------------------------------ Nebula Global: find students who share my interests */
+
+  /** What a student says about what they like and want to build. Words other students see are checked like posts. */
+  async setCollab(member: Member, input: { open: boolean; interests: string[]; goals: string }) {
+    const interests = [...new Set(input.interests.map((i) => tidy(i).toLowerCase()).filter(Boolean))].slice(0, 8);
+    for (const text of [...interests, input.goals]) if (text && textProblem(text)) throw new ClubError(textProblem(text)!);
+    if (interests.some((i) => i.length > 30) || input.goals.length > 200) throw new ClubError('Keep each interest under 30 letters and goals under 200.');
+    await this.mine(member, (m) => { m.collab = { open: input.open, interests, goals: tidy(input.goals) }; });
+  }
+
+  /**
+   * Students who share my interests and want to collaborate. Only students who switched collaboration on appear,
+   * never anyone blocked either way, a friend already, or a paused profile. Only a username, avatar, level and the
+   * shared interests are shown: no posts, no chats, no school, no real name.
+   */
+  async peers(member: Member): Promise<{ me: { open: boolean; interests: string[]; goals: string }; found: (Connection & { avatar: string; level: string })[] }> {
+    const me = (await this.read(keyOf(member.username)))!;
+    const mine = me.collab ?? { open: false, interests: [], goals: '' };
+    if (!mine.open) return { me: mine, found: [] };
+    const keys = (await this.store.keys()).filter((k) => !k.includes('-') && !k.startsWith('skill_')).slice(0, 2000);
+    const all = (await Promise.all(keys.map((k) => this.read(k)))).filter((m): m is Member => m !== null && !m.suspended && Boolean(m.collab?.open));
+    const projects = (m: Member) => m.posts.filter((p) => p.kind === 'project' && p.project && shown(p)).map((p) => `${p.project!.title} ${p.project!.language}`);
+    const seeker = (m: Member) => ({ username: m.username, skills: m.skills, goals: m.collab?.goals ?? '', interests: m.collab?.interests ?? [], projects: projects(m), open: true });
+    const blockedMe = new Set(all.filter((o) => o.blocked.includes(keyOf(me.username))).map((o) => keyOf(o.username)));
+    const found = matchPeers(seeker(me), all.filter((o) => !blockedMe.has(keyOf(o.username))).map(seeker), me.blocked, [...me.friends, ...me.outgoing, ...me.incoming])
+      .slice(0, 12).map((c) => { const o = all.find((x) => x.username === c.username)!; return { ...c, avatar: o.avatar, level: levelOf(nebulaScore(earnedBy(o))).name }; });
+    return { me: mine, found };
+  }
+
+  /** The student's own Skill Card, with its Skill Bank ID (made on first use). */
+  async skillCard(member: Member): Promise<{ card: SkillCard; public: boolean; listed: boolean }> {
+    let id = (await this.read(keyOf(member.username)))?.skillId;
+    while (!id) {
+      const candidate = makeSkillId();
+      const taken = await this.store.transact(skillKey(candidate), (slot) => { if (slot.skillOf) return true; slot.skillOf = keyOf(member.username); return false; }, true);
+      if (taken) continue;
+      id = candidate;
+      await this.mine(member, (m) => { m.skillId = candidate; });
+    }
+    const me = (await this.read(keyOf(member.username)))!;
+    return { card: this.cardOf(me, id), public: Boolean(me.skillPublic), listed: Boolean(me.listed) };
+  }
+
+  private cardOf(m: Member, id: string): SkillCard {
+    const score = nebulaScore(earnedBy(m));
+    return buildSkillCard(id, m, score, levelOf(score).name, m.posts.filter((p) => p.kind === 'project' && p.project && shown(p)).map((p) => p.project!));
+  }
+
+  /** Making the card public needs the student's choice and a parent's listing; either can switch it off at once. */
+  async setSkillPublic(member: Member, on: boolean) {
+    await this.skillCard(member);
+    await this.mine(member, (m) => {
+      if (on && !m.listed) throw new ClubError('A parent must switch on listing in the Parent area first.', 403);
+      m.skillPublic = on;
+    });
+  }
+
+  /** Anyone's lookup by ID. A card that is private, switched off or missing all answer the same, so IDs reveal nothing. */
+  async lookupSkillCard(text: string): Promise<SkillCard> {
+    const gone = new ClubError('No public Skill Card has that ID.', 404);
+    const id = normaliseSkillId(text);
+    if (!id || !SKILL_ID.test(id)) throw gone;
+    const owner = await this.store.transact(skillKey(id), (slot) => slot.skillOf ?? null, false);
+    const m = owner ? await this.read(owner) : null;
+    if (!m || m.skillId !== id || !m.skillPublic || !m.listed || m.suspended) throw gone;
+    return this.cardOf(m, id);
+  }
+
   /** Deleting a profile also takes it, and its chats, away from everyone else. */
   async remove(member: Member) {
+    const own = (await this.read(keyOf(member.username)))?.skillId;
+    if (own) await this.store.remove(skillKey(own));
     const mine = keyOf(member.username);
     const me = (await this.read(mine)) ?? member;
     for (const other of new Set([...me.friends, ...me.incoming, ...me.outgoing])) {

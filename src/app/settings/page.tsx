@@ -6,6 +6,7 @@ import { CharacterFigure } from '@/components/characters/CharacterFigure';
 import { ChooseTeacher } from '@/components/characters/ChooseTeacher';
 import { TeacherVoice } from '@/components/classroom/TeacherVoice';
 import { MyLimits } from '@/components/settings/MyLimits';
+import { LearningSettings } from '@/components/settings/LearningSettings';
 import { LearnerPage } from '@/components/ui/SiteHeader';
 import { CHARACTERS } from '@/lib/characters/registry';
 import { useLearner, useTeacher } from '@/lib/client/learner';
@@ -23,6 +24,8 @@ function Settings() {
   return (
     <div className="space-y-6">
       <h1 className="font-display text-3xl font-bold">Settings</h1>
+
+      <LearningSettings profile={profile} />
 
       <MyLimits student={profile.id} />
 

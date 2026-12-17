@@ -10,6 +10,7 @@ import { redactPersonal } from './safety';
 import { readDoubt, type Place } from './reading';
 import { CHALK_COLORS } from '../scene/schema';
 import { CLASS_GUIDE, INTENT_GUIDE, deeperStep } from './pedagogy';
+import { styleLine } from './style';
 
 /**
  * Stable across requests so providers can cache it. Anything that changes per
@@ -174,7 +175,9 @@ export function buildUserPrompt(request: TeachRequest, extra: { outcomes?: strin
   if (glossary) lines.push(glossary);
   const subjects = request.subjects?.length ? request.subjects : (Object.keys(SUBJECT_NAMES) as (keyof typeof SUBJECT_NAMES)[]);
   lines.push(`Approved subjects: ${subjects.map((s) => SUBJECT_NAMES[s]).join(', ')}.`);
-  if (extra.localDrawing) lines.push('Leave "actions" empty in every step: the board draws from your words. Name the numbers, shapes and objects you mean.');
+  const style = styleLine(request.style);
+  if (style) lines.push(style);
+  if (extra.localDrawing && !style) lines.push('Leave "actions" empty in every step: the board draws from your words. Name the numbers, shapes and objects you mean.');
   if (extra.topicTitle) lines.push(`Curriculum topic: ${extra.topicTitle}.`);
   if (extra.outcomes?.length) lines.push(`Learning goals for this topic: ${extra.outcomes.join('; ')}.`);
   if (request.history.length) {

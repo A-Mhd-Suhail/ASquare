@@ -8,7 +8,7 @@ No password. Everything is made up.
 
 | Demo | What it is |
 |---|---|
-| Institution (22 people) | Demo Public School (made up): 12 students in 8-A, 9-B and 10-C, 4 teachers, a Head Master, an admin and 3 parents. The hub lists each with a user name; one click on "Enter as …" opens `/institution?demo=<role>&who=<id>`, and the Person box in the demo bar switches to anyone else. It is filled with 12 school days of timetable, topics, notes and attendance, 6 homework tasks with answers, 13 doubts (answered and open), 11 School Media posts with likes, comments and follows, leagues, G-Book marks, good-class-work marks and classroom reports with alerts for the Head Master. Changes stay in the visitor's browser tab. No cookie, no database, no AI. Data: `src/lib/server/institution-demo.ts` and `src/lib/demo-school.ts`. |
+| Institution (22 people) | Demo Public School (made up): 12 students in 8-A, 9-B and 10-C, 4 teachers, a Head Master, an admin and 3 parents. The hub lists each with a user name; one click on "Enter as …" opens `/institution?demo=<role>&who=<id>`, and the Person box in the demo bar switches to anyone else. It is filled with 12 school days of timetable, topics, notes and attendance, 6 homework tasks with answers, 13 doubts (answered and open), 11 School Media posts with likes, comments and follows, leagues, S-Book marks, good-class-work marks and classroom reports with alerts for the Head Master. Changes stay in the visitor's browser tab. No cookie, no database, no AI. Data: `src/lib/server/institution-demo.ts` and `src/lib/demo-school.ts`. |
 | Nebula Network (`/demo/network`) | The real Network screens as Demo Asha, with 11 made-up students, posts, projects, likes, comments, friends, chats, alerts and scores. A small in-browser stand-in (`src/components/campus/demo.ts`) answers every button, so no request leaves the page. Course exams are not part of the demo. |
 | Recruiters, Investors | The real screens with 9 (recruiters) or 7 (investors) made-up students with skills, scores, certificates, projects and posts, and 3 demo roles. Students a demo parent did not list (demo_sana, demo_hari) are not shown. Data: `src/lib/demo-people.ts`. |
 | My Study Room (`/demo/study`) | Demo Asha: streak, lessons, subject progress, test history with a mistake-by-mistake error analysis, certificates, two playable games, a ready-made animated lesson and ready-made doubt answers. No account, no server, no AI. |
@@ -30,9 +30,9 @@ The institution login page (`/institution`) shows one card per role; registering
 | Doubt Media: a student posts to the class or asks one teacher; teachers solve and can ask students | Works. Text only. |
 | School Media: learnt, activity and event posts inside one institution | Works. Text only, no photos. Writer, teacher or HM can remove. |
 | Profiles with Bronze, Silver (50) and Gold (150) leagues | Works. Points come from doubts, posts and days present, never marks. |
-| Student and teacher screens | No Attendance or G-Book tab for either, and no Notes tab for teachers. The Head Master and institution admin keep all three; parents keep G-Book. |
+| Student and teacher screens | No Attendance tab for students or teachers, and no Notes tab for teachers. Students, teachers, parents and the institution admin have the S-Book (Smart Book, was G-Book); the Head Master has no S-Book tab. |
 | Calendar: open a class to see its notes | Works. Notes are AI-made only where the local AI runs; on the live site they are the teacher's words. |
-| G-Book: marks, subject averages, attendance | Works. |
+| S-Book: marks, subject averages, attendance | Works. |
 | Student assistant from their own records | Works. Uses the local Qwen model when it is running, otherwise rule-based answers. |
 | Parent login (child's student ID and password) | Works. Read-only, plus the camera permission. |
 | No link to Nebula Campus | Works (tested). |
@@ -63,7 +63,7 @@ The institution login page (`/institution`) shows one card per role; registering
 | Skill Score, Skill Locker, completed skills | Nebula Score, certificates and projects on Campus (existing) |
 | Companies give roles and pick by skill score | Talent Hub roles and ranking (new) |
 | Verified companies only | Organisation details, owner approval (new) |
-| G-Book and SI-Monitor | Institution portal (new; SI-Monitor is a prototype) |
+| S-Book and SI-Monitor | Institution portal (new; SI-Monitor is a prototype) |
 | Sponsorship | Sponsors portal (new) |
 | Teacher performance monitoring | Classroom reports for the HM (new, prototype) |
 | Parent portal | Parent area (existing), school parent login (new) |
@@ -98,3 +98,23 @@ Every portal opens on **Home**: the person's profile, today's classes (with Now 
 | Teacher taps "Read the board" | Works where the free picture reader is on. One still of the board only, after the teacher confirms no student is in it; the teacher checks the words. Not read automatically. |
 | Alerts for the Head Master | Class ran short, teacher seen too little, a long stretch with nobody moving, writing does not match the topic, doubts waiting. It does not judge behaviour. |
 | "Who took part well today?" | Teacher ticks students on Home; 2 points each, once a day. |
+
+## One login, Learning style and Learning settings (18 December 2026)
+| What | State |
+|---|---|
+| Student logs in once (school ID + student ID + password) and chooses **School** or **My Study Room** | Works. `/institution` shows the chooser after a student logs in. The home "My Study Room" card also accepts "I have a school ID and student ID". A top-bar button switches both ways with no new login. The Study Room profile is made on that device from the school's record; its class always follows the school. Parents, teachers and the Head Master get no chooser. |
+| **Learning style** bar above the lesson board: Animation (default), Writing only, Audio / Podcast | Works for lessons, doubts, saved-lesson resume, in English, Tamil and Telugu. Writing only: typed text and equations on the board, no pictures, no sound. Audio: spoken, podcast-style wording, one heading on the board, play/pause/speed work. Remembered per student on the device (and copied to the school record for school students). One short line is added to the per-request prompt; the system prompt is unchanged. Code: `src/lib/teaching/style.ts`. |
+| **Learning settings** inside Settings: how I like to learn, favourite subjects, other classes to explore, topics to study | Works. Preferences only. The official class is set by the school administrator (server action `set-class`, admin only); the `learning` action refuses any class field. |
+| S-Book (was G-Book) | Student, teacher, parent and institution admin screens. **The Head Master has no S-Book.** |
+| Limits | Style and settings are kept per device (and a copy in the school record for school students). A Study Room student with no school keeps them on the device only. New data: `learning` in each institution's record (no new table). |
+
+## Skill Card, quiz, matching, Classroom Bird and Smart Bubble (18 December 2026)
+| Feature | Where | Notes |
+|---|---|---|
+| Skill Card + Skill Bank ID | Network, Certificates; public check at `/skill` | Public only when the student switched it on and a parent listed them. A private card looks the same as a missing ID. |
+| S-Book pop-up quiz + Classroom Points | Teacher: S-Book. Student: pop-up on any school screen | Taking part and a right answer earn points. A wrong answer never costs points. Leaders set the points (0 to 20). |
+| Recruiter and investor needs | `/talent`, `/sponsor`: "Describe who you need" | Free text. Every match shows reasons and evidence. Only students who agreed to be listed appear. |
+| Nebula Global peers | Network: "Find peers" | Matches on interests, skills, goals and projects. Needs "open to collaborate". |
+| Classroom Bird | Classroom reports tab | Coverage, engagement, teacher observations. A Head Master or admin reviews each. Alerts are reasons to look, never proof. |
+| Audit log | Classroom reports tab (admin, HM) | Who opened or changed monitoring records and linked robots. |
+| Smart Bubble robot | Reports tab to link; API in `docs/SMART-BUBBLE.md` | Hardware NOT VERIFIED. |

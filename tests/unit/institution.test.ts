@@ -40,7 +40,7 @@ describe('dates and topics', () => {
     expect(basicNotes('Fractions', '1/2 means one of two parts.\n- 1/4 is smaller\n2. Add tops')).toMatch(/• 1\/2 means[\s\S]*• 1\/4 is smaller[\s\S]*• Add tops/);
   });
 
-  it('works out attendance and the G-Book', () => {
+  it('works out attendance and the S-Book', () => {
     const registers = [{ date: '2026-12-14', className: '8-A', absent: ['S-0001'], by: 'x', at: '' }, { date: '2026-12-15', className: '8-A', absent: [], by: 'x', at: '' }];
     expect(attendanceOf('S-0001', '8-A', registers)).toMatchObject({ days: 2, present: 1, percent: 50 });
     expect(gradeBook([{ id: '1', studentId: 's', subject: 'Maths', title: 'a', score: 40, outOf: 50, remark: '', date: '', by: '' }, { id: '2', studentId: 's', subject: 'Maths', title: 'b', score: 6, outOf: 10, remark: '', date: '', by: '' }])).toEqual([{ subject: 'Maths', tests: 2, average: 70 }]);
