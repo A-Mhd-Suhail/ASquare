@@ -8,9 +8,11 @@ No password. Everything is made up.
 
 | Demo | What it is |
 |---|---|
-| Student, Teacher, Head Master, Parent, Institution admin | The real institution screens on a made-up school. Changes stay in the visitor's browser tab and show up in the other demo roles. No cookie, no database, no AI. |
-| Recruiters, Sponsors | The real screens with made-up students, all inside the browser. |
-| My Study Room, Site admin | Fixed sample screens, not the real ones. Buttons cannot change anything. |
+| Institution (22 people) | Demo Public School (made up): 12 students in 8-A, 9-B and 10-C, 4 teachers, a Head Master, an admin and 3 parents. The hub lists each with a user name; one click on "Enter as …" opens `/institution?demo=<role>&who=<id>`, and the Person box in the demo bar switches to anyone else. It is filled with 12 school days of timetable, topics, notes and attendance, 6 homework tasks with answers, 13 doubts (answered and open), 11 School Media posts with likes, comments and follows, leagues, G-Book marks, good-class-work marks and classroom reports with alerts for the Head Master. Changes stay in the visitor's browser tab. No cookie, no database, no AI. Data: `src/lib/server/institution-demo.ts` and `src/lib/demo-school.ts`. |
+| Nebula Network (`/demo/network`) | The real Network screens as Demo Asha, with 11 made-up students, posts, projects, likes, comments, friends, chats, alerts and scores. A small in-browser stand-in (`src/components/campus/demo.ts`) answers every button, so no request leaves the page. Course exams are not part of the demo. |
+| Recruiters, Investors | The real screens with 9 (recruiters) or 7 (investors) made-up students with skills, scores, certificates, projects and posts, and 3 demo roles. Students a demo parent did not list (demo_sana, demo_hari) are not shown. Data: `src/lib/demo-people.ts`. |
+| My Study Room (`/demo/study`) | Demo Asha: streak, lessons, subject progress, test history with a mistake-by-mistake error analysis, certificates, two playable games, a ready-made animated lesson and ready-made doubt answers. No account, no server, no AI. |
+| Site admin | A fixed sample screen. Buttons cannot change anything. |
 
 The institution login page (`/institution`) shows one card per role; registering is a separate link below.
 

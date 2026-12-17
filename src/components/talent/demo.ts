@@ -1,17 +1,29 @@
-/** Made-up students for the Talent Hub and Sponsors demos. Nothing is read from or sent to the server. */
+/** Made-up students for the Talent Hub and Investors demos. Nothing is read from or sent to the server. */
+import { DEMO_STUDENTS, certificateOf, daysAgo, levelNameOf, scoreOf } from '@/lib/demo-people';
 import { type OrgKind, type ScoutView, type Talent } from '@/lib/talent';
 
-const student = (username: string, avatar: string, score: number, level: string, skills: string[], streak: number, lessons: number, more: Partial<Talent> = {}): Talent =>
-  ({ username, avatar, score, level, skills, streak, lessons, certificates: [], projects: [], interested: false, ...more });
-const certificate = (n: number, title: string, right: number) => ({ id: `DEMO-CERT-${n}`, course: 'python' as const, title, right, total: 10, at: '2026-12-01T00:00:00Z' });
-
-export function demoScout(kind: OrgKind): ScoutView {
+export function demoScout(kind: OrgKind, now = new Date()): ScoutView {
+  // A student whose demo parent has not switched this on is not shown, exactly like the real hub.
+  const shown = DEMO_STUDENTS.filter((s) => (kind === 'sponsor' ? s.sponsorable : s.listed));
+  const students: Talent[] = shown.map((s, i) => ({
+    username: s.username, avatar: s.avatar, score: scoreOf(s), level: levelNameOf(s), skills: s.skills, streak: s.streak, lessons: s.lessons,
+    certificates: s.certificates.map((_, n) => certificateOf(s, n, now)), projects: s.projects,
+    // A few offers are already waiting, so the page does not start empty.
+    interested: i === 1 || i === 4,
+    ...(s.showPosts ? { posts: s.posts.map(([text, days]) => ({ text, at: daysAgo(days, now) })) } : {}),
+    ...(s.school ? { schoolPosts: s.school[1].map(([text, days]) => ({ text, at: daysAgo(days, now) })) } : {}),
+  })).sort((a, b) => b.score - a.score);
   return {
-    me: { company: kind === 'sponsor' ? 'Demo Education Trust' : 'Demo Software Company', person: 'Demo Visitor', email: 'visitor@demo.example', approved: true, kind, roles: kind === 'recruiter' ? [{ id: 'demo-role', title: 'Python intern (demo)', skills: ['Python', 'Maths'], minScore: 300 }] : [] },
-    students: [
-      student('demo_kavin', '🦊', 640, 'Builder', ['Python', 'Maths', 'Robotics'], 21, 48, { certificates: [certificate(1, 'Python basics', 9)], posts: [{ text: 'Finished my first Python project today.', at: '2026-12-10T10:00:00Z' }], schoolPosts: [{ text: 'I explained fractions to my class at the maths club.', at: '2026-12-08T10:00:00Z' }], projects: [{ title: 'Marks calculator', about: 'Adds marks and shows the average.', language: 'Python', code: 'marks = [42, 45, 36]\nprint(sum(marks) / len(marks))' }] }),
-      student('demo_nila', '🐼', 512, 'Learner', ['Web design', 'English', 'Drawing'], 12, 33, { certificates: [certificate(2, 'Web pages', 8)] }),
-      student('demo_arjun', '🐯', 280, 'Starter', ['Science', 'Tamil'], 5, 14),
-    ],
+    me: {
+      company: kind === 'sponsor' ? 'Demo Education Trust' : 'Demo Software Company', person: 'Demo Visitor', email: 'visitor@demo.example', approved: true, kind,
+      roles: kind === 'recruiter'
+        ? [
+          { id: 'demo-role-1', title: 'Python intern (demo)', skills: ['Python', 'Maths'], minScore: 300 },
+          { id: 'demo-role-2', title: 'Web design trainee (demo)', skills: ['Web design', 'JavaScript'], minScore: 250 },
+          { id: 'demo-role-3', title: 'Robotics club helper (demo)', skills: ['Robotics', 'Science'], minScore: 200 },
+        ]
+        : [],
+    },
+    students,
   };
 }

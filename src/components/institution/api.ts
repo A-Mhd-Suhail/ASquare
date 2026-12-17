@@ -7,23 +7,24 @@ export type Sent<T = Record<string, unknown>> = { ok: true; data: T } | { ok: fa
 
 /** Set while looking around the demo: everything then goes to the made-up school. */
 let demo: DemoRole | null = null;
-export const setDemo = (role: DemoRole | null) => { demo = role; };
+let demoWho: string | undefined;
+export const setDemo = (role: DemoRole | null, who?: string) => { demo = role; demoWho = role ? who : undefined; };
 const KEY = 'avt:demo-school';
-const steps = (): { as: DemoRole; body: object }[] => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]'); } catch { return []; } };
+const steps = (): { as: DemoRole; who?: string; body: object }[] => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]'); } catch { return []; } };
 export const resetDemo = () => { try { sessionStorage.removeItem(KEY); } catch { /* private mode */ } };
 
-export async function demoCall(as: DemoRole, next?: object): Promise<{ view: InstitutionView; result: unknown; problem: string } | null> {
-  const response = await fetch('/api/institution/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ as, today: dateKey(new Date()), steps: steps(), next }) }).catch(() => null);
+export async function demoCall(as: DemoRole, next?: object, who?: string): Promise<{ view: InstitutionView; result: unknown; problem: string } | null> {
+  const response = await fetch('/api/institution/demo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ as, who, today: dateKey(new Date()), steps: steps(), next }) }).catch(() => null);
   return response?.ok ? await response.json() : null;
 }
 
 export async function send<T = Record<string, unknown>>(body: object): Promise<Sent<T>> {
   if (demo) {
-    const done = await demoCall(demo, body);
+    const done = await demoCall(demo, body, demoWho);
     if (!done) return { ok: false, error: 'The demo could not be reached.' };
     if (done.problem) return { ok: false, error: done.problem };
     // Asking the assistant changes nothing, so it is not replayed.
-    if ((body as { action: string }).action !== 'assistant') try { sessionStorage.setItem(KEY, JSON.stringify([...steps(), { as: demo, body }].slice(-30))); } catch { /* private mode */ }
+    if ((body as { action: string }).action !== 'assistant') try { sessionStorage.setItem(KEY, JSON.stringify([...steps(), { as: demo, who: demoWho, body }].slice(-30))); } catch { /* private mode */ }
     return { ok: true, data: done.result as T };
   }
   const response = await fetch('/api/institution', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);

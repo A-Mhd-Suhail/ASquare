@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Logo } from '@/components/ui/SiteHeader';
+import { DEMO_PEOPLE, demoPersonOf } from '@/lib/demo-school';
 import { DEMO_ROLES, KINDS, type DemoRole, type InstitutionView } from '@/lib/institution';
 import { School, demoCall, resetDemo, send, setDemo } from './api';
 import { Calendar } from './Calendar';
@@ -69,16 +70,17 @@ function Inside({ view, reload, out }: { view: InstitutionView; reload(): Promis
 }
 
 /** Looking around the made-up school as one of its people. */
-function Demo({ role }: { role: DemoRole }) {
+function Demo({ role, who }: { role: DemoRole; who?: string }) {
   const [view, setView] = useState<InstitutionView | null>(null);
   const [failed, setFailed] = useState(false);
+  const router = useRouter();
   // Point every button at the demo school, and back again on the way out.
-  useEffect(() => { setDemo(role); return () => setDemo(null); }, [role]);
+  useEffect(() => { setDemo(role, who); return () => setDemo(null); }, [role, who]);
   const load = useCallback(async () => {
-    const done = await demoCall(role);
+    const done = await demoCall(role, undefined, who);
     if (done) setView(done.view);
     setFailed(!done);
-  }, [role]);
+  }, [role, who]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the demo school after mounting.
   useEffect(() => { void load(); }, [load]);
   return (
@@ -87,11 +89,14 @@ function Demo({ role }: { role: DemoRole }) {
         <p><strong>Demo.</strong> A made-up school. Nothing here is real, and what you change stays in this tab only.</p>
         <nav aria-label="Demo roles">
           {Object.entries(DEMO_ROLES).map(([id, label]) => <Link key={id} href={`/institution?demo=${id}`} aria-current={id === role ? 'page' : undefined}>{label}</Link>)}
+          <label className="inst-demo-who">Person<select value={demoPersonOf(role, who).id} onChange={(e) => router.push(`/institution?demo=${role}&who=${e.target.value}`)}>
+            {DEMO_PEOPLE.filter((p) => p.role === role).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.user})</option>)}
+          </select></label>
           <Link href="/institution" onClick={resetDemo}>Leave demo</Link>
         </nav>
       </div>
       {failed && <p role="alert" className="notice">The demo could not be reached. Refresh the page.</p>}
-      {view && view.me.role === (role === 'parent' ? 'student' : role) && view.me.parent === (role === 'parent') ? <Inside key={role} view={view} reload={load} /> : !failed && <p role="status">Loading…</p>}
+      {view && view.me.role === (role === 'parent' ? 'student' : role) && view.me.parent === (role === 'parent') ? <Inside key={`${role}-${who ?? ''}`} view={view} reload={load} /> : !failed && <p role="status">Loading…</p>}
     </>
   );
 }
@@ -130,7 +135,7 @@ export function InstitutionPortal() {
         )}
       </header>
       <main id="main" className="inst-wrap inst-main" data-inside={Boolean(demo) || state.kind === 'in' || undefined}>
-        {demo ? <Demo role={demo} /> : (
+        {demo ? <Demo role={demo} who={params.get('who') ?? undefined} /> : (
           <>
             {state.kind === 'loading' && <p role="status">Loading…</p>}
             {state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}

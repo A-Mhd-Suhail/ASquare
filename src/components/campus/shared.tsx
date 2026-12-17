@@ -1,6 +1,23 @@
 'use client';
 
+import type { Message } from '@/lib/club';
+
+/** Set while showing the demo: every request then goes to a made-up network in this browser tab. */
+let demo: { send(body: Record<string, unknown>): { ok: true; data?: unknown } | { ok: false; error: string }; messages(friend: string): Message[] | null } | null = null;
+export const setClubDemo = (value: typeof demo) => { demo = value; };
+
+/** The messages with one friend. */
+export async function readChat(friend: string): Promise<{ messages?: Message[]; problem?: string }> {
+  if (demo) { const messages = demo.messages(friend); return messages ? { messages } : { problem: 'Connect with them first.' }; }
+  try {
+    const response = await fetch(`/api/club?chat=${encodeURIComponent(friend)}`);
+    const data = await response.json();
+    return response.ok ? { messages: data.messages } : { problem: data.error };
+  } catch { return { problem: 'No internet connection.' }; }
+}
+
 export async function send<T = { ok: true }>(body: object): Promise<{ data?: T; problem?: string }> {
+  if (demo) { const done = demo.send(body as Record<string, unknown>); return done.ok ? { data: done.data as T } : { problem: done.error }; }
   try {
     const response = await fetch('/api/club', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const data = await response.json().catch(() => null);

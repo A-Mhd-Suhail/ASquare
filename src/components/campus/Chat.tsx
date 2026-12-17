@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TEXT_LIMITS, type ClubView, type Message } from '@/lib/club';
-import { ago, Face, Icon, send } from './shared';
+import { ago, Face, Icon, readChat, send } from './shared';
 
 function Conversation({ friend, avatar, back, read }: { friend: string; avatar: string; back(): void; read(): void }) {
   const [messages, setMessages] = useState<Message[] | null>(null);
@@ -12,11 +12,8 @@ function Conversation({ friend, avatar, back, read }: { friend: string; avatar: 
   const end = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/club?chat=${encodeURIComponent(friend)}`);
-      const data = await response.json();
-      if (response.ok) setMessages(data.messages); else setProblem(data.error);
-    } catch { setProblem('No internet connection.'); }
+    const done = await readChat(friend);
+    if (done.messages) setMessages(done.messages); else setProblem(done.problem ?? '');
   }, [friend]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the conversation from the server.

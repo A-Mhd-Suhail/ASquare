@@ -222,7 +222,7 @@ export function OrgPortal({ kind }: { kind: OrgKind }) {
       <main id="main" className="talent-wrap py-8">
         {!demo && state.kind === 'loading' && <p role="status">Loading…</p>}
         {!demo && state.kind === 'off' && <p role="alert" className="notice">{state.message}</p>}
-        {demo && <p className="notice mb-5 !p-4" data-testid="demo-bar"><strong>Demo.</strong> These students and this {kind === 'sponsor' ? 'investor' : 'company'} are made up. Nothing you press is saved or sent.</p>}
+        {demo && <p className="notice mb-5 !p-4" data-testid="demo-bar"><strong>Demo.</strong> These students and this {kind === 'sponsor' ? 'investor' : 'company'} are made up. Nothing you press is saved or sent. Students whose demo parent did not list them are not shown here, just like the real page.</p>}
         {!demo && (state.kind === 'out' || state.kind === 'off') && <Door kind={kind} done={() => void load()} />}
         {view && view.me.kind !== kind && <p className="notice !p-5">This is a {view.me.kind} account. <Link className="link" href={ORG[view.me.kind].path}>Open {ORG[view.me.kind].title}</Link>.</p>}
         {view && view.me.kind === kind && !view.me.approved && <p className="notice !p-5" data-testid="talent-waiting">Thank you, {view.me.person}. Your application for {view.me.company} is being checked: we look at your website and registration number. Students appear here once it is approved.</p>}

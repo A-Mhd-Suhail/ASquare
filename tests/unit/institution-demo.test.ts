@@ -8,7 +8,7 @@ const today = '2026-12-16';
 describe('institution demo', () => {
   it('fills every screen and keeps each role to its part', async () => {
     const hm = (await runDemo('hm', today, [])).view;
-    expect(hm.people.filter((p) => p.role === 'student')).toHaveLength(9);
+    expect(hm.people.filter((p) => p.role === 'student')).toHaveLength(12);
     expect(hm.reports.length).toBeGreaterThan(0);
     expect(hm.application).toBeUndefined();
     expect((await runDemo('admin', today, [])).view.application?.status).toBe('approved');
@@ -86,10 +86,10 @@ describe('Homework, likes, comments and follow', () => {
 
   it('shows a student only their own answer, and a teacher only their own homework', async () => {
     const student = (await runDemo('student', today, [])).view;
-    expect(student.homework.flatMap((h) => h.submissions)).toEqual([]);
+    expect(student.homework.flatMap((h) => h.submissions).map((x) => x.studentId)).toEqual(['S-0001']);
     const teacher = (await runDemo('teacher', today, [])).view;
-    expect(teacher.homework.map((h) => h.id)).toEqual(['hw-1']);
-    expect(teacher.homework[0].submissions.map((x) => x.studentId)).toEqual(['S-0002']);
+    expect(teacher.homework.map((h) => h.id).sort()).toEqual(['hw-1', 'hw-3']);
+    expect(teacher.homework.find((h) => h.id === 'hw-1')!.submissions.map((x) => x.studentId)).toEqual(['S-0002', 'S-0004']);
   });
 
   it('allows one like each, none for yourself, and pays a project for different people only', async () => {
@@ -135,5 +135,51 @@ describe('Good class work and camera alerts', () => {
     const input = { plannedTopic: 'Fractions', boardText: 'Fractions', minutes: 45, scheduledMinutes: 45, presentMinutes: 40, doubtsAnswered: 0, doubtsWaiting: 0 };
     expect(reportSignals({ ...input, awayMinutes: 2 }).signals).toEqual([]);
     expect(reportSignals({ ...input, awayMinutes: 9 }).signals).toEqual(['Nobody was seen moving for 9 minutes in one stretch.']);
+  });
+});
+
+describe('Many people in the demo school', () => {
+  const today = '2026-12-16';
+  it('lets a visitor enter as every demo person and sees only what that person may', async () => {
+    const { DEMO_PEOPLE } = await import('@/lib/demo-school');
+    expect(DEMO_PEOPLE.filter((p) => p.role === 'student')).toHaveLength(12);
+    expect(DEMO_PEOPLE.filter((p) => p.role === 'teacher')).toHaveLength(4);
+    expect(DEMO_PEOPLE.filter((p) => p.role === 'parent')).toHaveLength(3);
+    for (const person of DEMO_PEOPLE) {
+      const { view, problem } = await runDemo(person.role, today, [], undefined, person.id);
+      expect(problem).toBe('');
+      expect(view.me.id).toBe(person.id);
+      expect(view.me.parent).toBe(person.role === 'parent');
+      expect(view.institution.name).toContain('made-up');
+      expect(view.posts.length).toBeGreaterThan(5);
+      if (person.role === 'student' || person.role === 'parent') {
+        // A child sees only their own marks and own class.
+        expect(new Set(view.marks.map((m) => m.studentId))).toEqual(new Set([person.id]));
+        expect(view.attendance.every((a) => a.className === view.me.className)).toBe(true);
+        expect(view.standing).not.toBeNull();
+      } else if (person.role === 'hm' || person.role === 'admin') {
+        expect(view.reports.some((r) => r.signals.length > 0)).toBe(true);
+        expect(view.classes).toEqual(['10-C', '8-A', '9-B']);
+      }
+    }
+  });
+  it('fills the school with history, homework, doubts and leagues', async () => {
+    const hm = (await runDemo('hm', today, [])).view;
+    expect(hm.attendance.length).toBeGreaterThanOrEqual(36);
+    expect(hm.notes.length).toBeGreaterThan(30);
+    expect(hm.homework.length).toBeGreaterThanOrEqual(6);
+    expect(hm.doubts.filter((d) => d.answer).length).toBeGreaterThanOrEqual(6);
+    expect(hm.posts.filter((p) => p.kind === 'project').length).toBeGreaterThanOrEqual(4);
+    expect(new Set(hm.profiles.map((p) => p.league)).size).toBeGreaterThanOrEqual(2);
+    expect(hm.periods.every((p) => p.teacherId.startsWith('T-'))).toBe(true);
+  });
+  it('gives no teacher two classes in the same period', async () => {
+    const { periods } = (await runDemo('hm', today, [])).view;
+    const seen = new Set<string>();
+    for (const p of periods) {
+      const key = `${p.teacherId}|${p.day}|${p.start}`;
+      expect(seen.has(key)).toBe(false);
+      seen.add(key);
+    }
   });
 });
