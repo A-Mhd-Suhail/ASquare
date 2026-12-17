@@ -70,10 +70,12 @@ export interface ProviderDay {
   quotaExhausted: number;
   /** Answers reused instead of asking the service again. */
   cacheHits: number;
+  /** Calls made to each provider today, by provider id. */
+  byProvider?: Record<string, number>;
 }
 
 /** While set, no calls are made to the service identified. */
-export interface Pause { identity: string; until: string; reason: 'quota' | 'rate_limit' }
+export interface Pause { identity: string; until: string; reason: 'quota' | 'rate_limit' | 'outage' }
 
 export interface LedgerData {
   days: Record<string, DayUsage>;
@@ -159,15 +161,21 @@ export function nextPacificMidnight(now: Date): Date {
   return new Date(candidate);
 }
 
+/** When OpenRouter's daily allowance resets. */
+export function nextUtcMidnight(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
 /**
- * When a provider whose daily quota is used up may be tried again. Only Google documents its reset (midnight Pacific).
- * For anyone else the reset time is not published, so it is never guessed: the provider's own retry-after is used when
- * it sent one, and otherwise the service rests for an hour and is then tried once (a bounded recheck, not polling).
+ * When a provider whose daily quota is used up may be tried again: Groq and Gemini reset at midnight Pacific time,
+ * OpenRouter at midnight UTC. A time the provider itself sent (retry-after) is used instead when there is one, and a
+ * longer wait than a day is never kept. Any other provider rests for an hour and is then tried once.
  */
 export function quotaResumeAt(provider: string, retryAfterMs: number | undefined, now: Date): Date {
-  if (provider === 'gemini') return nextPacificMidnight(now);
-  const wait = Math.min(24 * 3_600_000, Math.max(60_000, retryAfterMs ?? 3_600_000));
-  return new Date(now.getTime() + wait);
+  if (retryAfterMs !== undefined && provider !== 'gemini') return new Date(now.getTime() + Math.min(24 * 3_600_000, Math.max(60_000, retryAfterMs)));
+  if (provider === 'gemini' || provider === 'groq') return nextPacificMidnight(now);
+  if (provider === 'openrouter') return nextUtcMidnight(now);
+  return new Date(now.getTime() + Math.min(24 * 3_600_000, Math.max(60_000, retryAfterMs ?? 3_600_000)));
 }
 
 const emptyProviderDay = (): ProviderDay => ({ calls: 0, inputTokens: 0, outputTokens: 0, rateLimited: 0, quotaExhausted: 0, cacheHits: 0 });
@@ -275,13 +283,21 @@ export class UsageLedger {
     }, true);
   }
 
+  /** The price per million tokens of the model that answered: ":free" models cost nothing, listed models their own price, any other the usual one. */
+  private rateFor(model: string | undefined): [number, number] {
+    if (model?.endsWith(':free')) return [0, 0];
+    const own = !this.pricing.overridden && model ? this.pricing.models?.[model] : undefined;
+    return own ?? [this.pricing.inputPerMTok, this.pricing.outputPerMTok];
+  }
+
   /** Replaces the estimate with what was actually used. */
   async settle(reservation: Reservation, { billable, ...actual }: Omit<UsageRecord, 'at' | 'kind' | 'studentRef' | 'costUsd'> & {
     /** A voice request that gave nothing back but may still be charged for. */
     billable?: boolean;
   }): Promise<number> {
+    const [rateIn, rateOut] = this.rateFor(actual.model);
     const costUsd = reservation.kind === 'ai'
-      ? ((actual.inputTokens ?? 0) * this.pricing.inputPerMTok + (actual.outputTokens ?? 0) * this.pricing.outputPerMTok) / 1e6
+      ? ((actual.inputTokens ?? 0) * rateIn + (actual.outputTokens ?? 0) * rateOut) / 1e6
       : actual.ok || billable ? reservation.estimateUsd : 0;
     const record: UsageRecord = { at: this.now().toISOString(), kind: reservation.kind, studentRef: reservation.studentRef, costUsd, ...actual };
     await this.locked((data) => {
@@ -342,7 +358,7 @@ export class UsageLedger {
   }
 
   /** Counts one call to the AI service, unless a configured cap is reached. */
-  countCall(caps: { perDay: number; perMinute: number }): Promise<'ok' | 'daily' | 'minute'> {
+  countCall(caps: { perDay: number; perMinute: number }, providerId?: string): Promise<'ok' | 'daily' | 'minute'> {
     return this.locked((data) => {
       const day = this.providerDay(data);
       const now = this.now().getTime();
@@ -350,15 +366,16 @@ export class UsageLedger {
       if (caps.perDay && day.calls >= caps.perDay) return 'daily';
       if (caps.perMinute && this.callTimes.length >= caps.perMinute) return 'minute';
       day.calls++;
+      if (providerId) { const by = (day.byProvider ??= {}); by[providerId] = (by[providerId] ?? 0) + 1; }
       this.callTimes.push(now);
       return 'ok';
     }, true);
   }
 
-  recordProvider(change: Partial<Omit<ProviderDay, 'calls'>>): Promise<void> {
+  recordProvider(change: Partial<Omit<ProviderDay, 'calls' | 'byProvider'>>): Promise<void> {
     return this.locked((data) => {
       const day = this.providerDay(data);
-      for (const [key, amount] of Object.entries(change) as [keyof ProviderDay, number][]) day[key] += amount;
+      for (const [key, amount] of Object.entries(change) as [Exclude<keyof ProviderDay, 'byProvider'>, number][]) day[key] += amount;
     }, true);
   }
 
@@ -429,6 +446,7 @@ export class UsageLedger {
         recent: data.recent.slice(0, 30),
         latency: { ai: summariseTimes(data.times?.ai), stt: summariseTimes(data.times?.stt), tts: summariseTimes(data.times?.tts) },
         provider: { day: pacificDay(this.now()), ...(data.providerDays?.[pacificDay(this.now())] ?? emptyProviderDay()) },
+        pauses: this.activePauses(data).filter((p) => !p.identity.startsWith('voice:')),
         pause: this.activePauses(data).filter((p) => !p.identity.startsWith('voice:')).map(({ until, reason }) => ({ until, reason }))[0] ?? null,
         limits: this.merged(data.limitOverrides),
         pricing: this.pricing,

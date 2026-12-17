@@ -9,7 +9,7 @@ import { CONSENT_NEEDED, permission } from './consent-guard';
 import type { Purpose } from './consent';
 import { reportProblem, runtime } from './runtime';
 import { teacherFor } from './teacher';
-import { quotaResumeAt } from './ledger';
+import { quotaResumeAt, type Pause } from './ledger';
 
 export type TaskResult =
   | { ok: true; text: string; model: string }
@@ -36,8 +36,12 @@ export async function runTask(request: Request, input: {
   // The teacher this student's parent chose.
   const teacher = await teacherFor(request, input.studentRef);
   const { config } = teacher;
-  const main = teacher.provider;
-  if (!main) return refused(503, 'ai_not_configured', 'This needs the AI teacher, which is not set up. A grown-up can check the Parent area.');
+  // The teacher the parent chose, then the other providers in the chain. Each is used only with its own permission.
+  const links = [
+    ...(teacher.provider ? [{ provider: teacher.provider, backup: teacher.backup, key: config.ai.identity }] : []),
+    ...teacher.chain.map((c) => ({ provider: c.provider, backup: c.backup, key: c.identity })),
+  ];
+  if (!links.length) return refused(503, 'ai_not_configured', 'This needs the AI teacher, which is not set up. A grown-up can check the Parent area.');
   if (!(await mayUsePaidServices(config, request))) return refused(403, 'access_required', 'A grown-up needs to unlock the AI teacher in the Parent area.');
 
   const permitted = permission(request, input.studentRef);
@@ -46,12 +50,31 @@ export async function runTask(request: Request, input: {
     for (const purpose of input.purposes) if (!(await permitted(purpose, p.id, addressOf(p), sending))) return purpose;
     return null;
   };
-  const needed = await missing(main, false);
-  if (needed) return refused(403, 'consent_required', CONSENT_NEEDED[needed]);
+  const agreed = [];
+  let needed: Purpose | null = null;
+  for (const l of links) {
+    const lacking = await missing(l.provider, false);
+    if (lacking) needed ??= lacking;
+    else agreed.push(l);
+  }
+  if (!agreed.length) return refused(403, 'consent_required', CONSENT_NEEDED[needed ?? input.purposes[0]]);
 
-  const identity = config.ai.identity;
-  const paused = await ledger.pause(identity);
-  if (paused) return paused.reason === 'quota' ? MESSAGES.quota_exhausted! : BUSY;
+  // A provider that is used up or paused is passed over at once; the child is told only when every one of them is.
+  const live = [];
+  const holds: Pause[] = [];
+  for (const l of agreed) {
+    const held = await ledger.pause(l.key);
+    if (held) holds.push(held);
+    else live.push(l);
+  }
+  if (!live.length) return holds.every((h) => h.reason === 'quota') ? MESSAGES.quota_exhausted! : BUSY;
+  const rest = async (key: string, id: string, error: AIError) => {
+    if (error.local) return;
+    if (error.kind === 'quota_exhausted') await ledger.setPause(key, quotaResumeAt(id, error.retryAfterMs, new Date()), 'quota');
+    else if (error.kind === 'rate_limited') await ledger.setPause(key, new Date(Date.now() + Math.min(600_000, Math.max(15_000, error.retryAfterMs ?? 30_000))), 'rate_limit');
+    else if (error.kind !== 'auth') await ledger.setPause(key, new Date(Date.now() + 60_000), 'outage');
+  };
+  const main = live[0].provider;
   const turn = await slots.ai.acquire(request.signal);
   if (!turn) return BUSY;
   try {
@@ -61,16 +84,28 @@ export async function runTask(request: Request, input: {
     let inputTokens = 0;
     let outputTokens = 0;
     let model = main.model;
+    let lastKey = live[0].key;
     let ok = false;
     try {
-      const backup = teacher.backup;
-      // The second model stands in for an outage only, never to get round a limit.
-      const order = backup ? [main, backup] : [main];
+      // Each provider's own second model comes right after it. The second model stands in for an outage only; another provider also covers a limit or a used-up day. A refused key is never got round.
+      const order = live.flatMap((l) => [{ p: l.provider, link: l }, ...(l.backup ? [{ p: l.backup, link: l }] : [])]);
       let failure: AIError = new AIError('unavailable', 'No answer.');
-      for (const [index, current] of order.entries()) {
-        if (index > 0 && !['unavailable', 'timeout', 'model_unavailable'].includes(failure.kind)) break;
-        if ((await missing(current, false)) !== null) break;
-        const counted = await ledger.countCall(config.callCaps);
+      for (const [index, { p: current, link }] of order.entries()) {
+        if (index > 0) {
+          const { link: before } = order[index - 1];
+          const same = before === link;
+          const outage = ['unavailable', 'timeout', 'model_unavailable'].includes(failure.kind);
+          if (same) {
+            // Groq counts each model's minute apart, so its second model may answer after a minute limit. Any other limit is not got round.
+            if (!outage && !(current.id === 'groq' && failure.kind === 'rate_limited')) continue;
+          } else {
+            if (!outage && failure.kind !== 'rate_limited' && failure.kind !== 'quota_exhausted') break;
+            await rest(before.key, before.provider.id, failure);
+          }
+        }
+        if ((await missing(current, false)) !== null) continue;
+        lastKey = link.key;
+        const counted = await ledger.countCall(config.callCaps, current.id);
         if (counted !== 'ok') return BUSY;
         await missing(current, true);
         model = current.model;
@@ -101,8 +136,10 @@ export async function runTask(request: Request, input: {
         }
       }
       console.error(`AI task failed (${failure.kind}): ${failure.message}`);
-      if (failure.kind === 'quota_exhausted') await ledger.setPause(identity, quotaResumeAt(main.id, failure.retryAfterMs, new Date()), 'quota');
-      if (failure.kind === 'rate_limited') await ledger.setPause(identity, new Date(Date.now() + Math.min(600_000, Math.max(15_000, failure.retryAfterMs ?? 30_000))), 'rate_limit');
+      if (failure.kind === 'quota_exhausted' || failure.kind === 'rate_limited') {
+        const last = live.find((l) => l.key === lastKey) ?? live[0];
+        await rest(last.key, last.provider.id, failure);
+      }
       if (['auth', 'bad_request', 'model_unavailable', 'quota_exhausted'].includes(failure.kind)) reportProblem(failure.message);
       return MESSAGES[failure.kind] ?? refused(502, 'ai_unavailable', 'The AI teacher is not reachable right now. Please try again.');
     } finally {

@@ -27,12 +27,17 @@ function services(config: AppConfig, teacher?: TeacherId) {
     if (vendors.length) found.push({ purpose, vendors });
   };
   // A chosen teacher other than the main one receives the teaching, tests and books on its own.
-  const teachers = teacher && teacher !== config.ai.provider
-    ? [{ id: teacher, baseURL: config.teachers[teacher].baseURL }]
+  const main = teacher && teacher !== config.ai.provider
+    ? [{ id: teacher as string, baseURL: config.teachers[teacher].baseURL }]
     : [
-      config.ai.provider ? { id: config.ai.provider, baseURL: config.ai.baseURL } : null,
-      config.backup.provider ? { id: config.backup.provider, baseURL: config.backup.baseURL } : null,
+      config.ai.provider ? { id: config.ai.provider as string, baseURL: config.ai.baseURL } : null,
+      config.backup.provider ? { id: config.backup.provider as string, baseURL: config.backup.baseURL } : null,
     ];
+  // The providers tried when the one before cannot answer are listed too: a child's words reach one of them only if the parent agrees here.
+  const taken = new Set(main.map((m) => m?.id));
+  const chain = config.chain.filter((id) => config.teachers[id].provider !== null && id !== config.ai.provider && id !== teacher && !taken.has(id))
+    .map((id) => ({ id: id as string, baseURL: config.teachers[id].baseURL }));
+  const teachers = [...main, ...chain];
   add('teaching', teachers);
   add('speech_to_text', [config.stt ? { id: config.stt.provider, baseURL: config.stt.baseURL } : null]);
   add('text_to_speech', [config.tts ? { id: config.tts.provider, baseURL: config.tts.baseURL } : null]);

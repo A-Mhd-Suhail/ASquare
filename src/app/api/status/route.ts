@@ -1,14 +1,16 @@
 import { cookieValue, ACCESS_COOKIE, ADMIN_COOKIE, mayUsePaidServices, verifyToken } from '@/lib/server/auth';
 import { json, runtime } from '@/lib/server/runtime';
+import { providerChain } from '@/lib/server/chain-status';
 
 export const dynamic = 'force-dynamic';
 
 /** Configuration facts the browser may know. Never includes secrets. */
 export async function GET(request: Request) {
-  const { config, ledger, problem } = runtime();
+  const { config, ledger, consents, problem } = runtime();
   const unlocked = await mayUsePaidServices(config, request);
   const adminSignedIn = verifyToken(config, 'admin', cookieValue(request, ADMIN_COOKIE));
   const pause = await ledger.pause(config.ai.identity).catch(() => null);
+  const chain = await providerChain(config, ledger, consents, adminSignedIn);
   const trusted = unlocked || adminSignedIn;
   // The reasons can name the operator's own servers.
   const why = (reasons: string[]) => (trusted || !reasons.length ? reasons : ['Unlock the AI teacher or sign in as administrator to see what is needed.']);
@@ -20,6 +22,7 @@ export async function GET(request: Request) {
       paused: pause ? { until: pause.until, reason: pause.reason } : null,
       problem: trusted ? problem : null,
     },
+    chain,
     backup: { enabled: config.backup.enabled, ready: config.backup.provider !== null, missing: config.backup.missing },
     groq: config.groq,
     gemini: config.gemini,

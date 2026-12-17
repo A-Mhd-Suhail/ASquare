@@ -8,7 +8,7 @@
  * Facts and sources: docs/ZERO-BILLING-IMPLEMENTATION-REPORT.md.
  */
 import type { AppConfig } from '../server/config';
-import { FREE_TIER_MODELS, hostOf, isPrivateHost, zeroBillingOn, type Env, type Vendor } from './policy';
+import { FREE_TIER_MODELS, hostOf, isOpenRouterFree, isPrivateHost, zeroBillingOn, type Env, type Vendor } from './policy';
 
 export type Feature = 'chat' | 'stt' | 'tts' | 'vision';
 export type CostClass = 'free-tier' | 'self-hosted' | 'promotional' | 'paid' | 'unknown';
@@ -60,6 +60,12 @@ export const FREE_TIER_ALLOWLIST: readonly AllowEntry[] = [
     resets: 'Daily limits reset at midnight Pacific time (Google).', verified: '2026-12-02', source: 'https://ai.google.dev/gemini-api/docs/rate-limits',
     note: 'Free-plan content may be used by Google to improve its products and is read by people, and the terms forbid use for under-18s, so Gemini also stays blocked for children by its own approvals.',
   },
+  {
+    vendor: 'openrouter', feature: 'chat', models: '*', cost: 'free-tier', cap: 'stops-at-limit',
+    quota: 'Models whose id ends in ":free": 20 requests a minute, and 50 a day for the whole account (1,000 a day once 10 credits were ever bought). One allowance is shared by all free models, so more keys do not help.',
+    resets: 'Daily limits reset at midnight UTC (OpenRouter).', verified: '2026-12-17', source: 'https://openrouter.ai/docs/api-reference/limits',
+    note: 'Only models ending in ":free" may be used here. Any other OpenRouter model is charged, so it stays off. Some free models log or train on prompts: opt out in OpenRouter’s privacy settings.',
+  },
   { vendor: 'gemini', feature: 'stt', models: [], cost: 'unknown', cap: 'unknown', quota: 'Not shown to be free for this model.', resets: 'Midnight Pacific if free.', verified: CHECKED, source: 'https://ai.google.dev/gemini-api/docs/pricing', note: 'Blocked until a free tier for it is verified.' },
   { vendor: 'gemini', feature: 'tts', models: [], cost: 'unknown', cap: 'unknown', quota: 'Not shown to be free for this model.', resets: 'Midnight Pacific if free.', verified: CHECKED, source: 'https://ai.google.dev/gemini-api/docs/pricing', note: 'Blocked until a free tier for it is verified.' },
   { vendor: 'anthropic', feature: 'chat', models: [], cost: 'paid', cap: 'none', quota: 'No free API allowance.', resets: 'Not applicable.', verified: CHECKED, source: 'https://www.anthropic.com/pricing', note: 'Blocked: charged per use.' },
@@ -110,6 +116,7 @@ export function zeroBillingBlockers(vendor: Vendor, feature: Feature, model: str
     return [`Zero-billing mode is on: ${what} is not shown to be free, so it stays off. ${entry?.note ?? 'It is not on the free-tier list.'}`];
   }
   if (entry.cost === 'promotional' && !allowPromotional(env)) return [`Zero-billing mode is on: ${what} runs on promotional credits, which end in charges. Set ALLOW_PROMOTIONAL_CREDITS=true only if you accept that.`];
+  if (vendor === 'openrouter' && !isOpenRouterFree(model)) return [`Zero-billing mode is on: the OpenRouter model "${model}" does not end in ":free", so it may be charged and stays off.`];
   if (entry.models !== '*' && !entry.models.includes(model)) return [`Zero-billing mode is on: the model "${model}" is not on the free-tier list for ${vendor} ${feature}.`];
   return [];
 }
@@ -122,7 +129,7 @@ const FEATURE_NAME: Record<Feature, string> = { chat: 'Teaching', stt: 'Listenin
  */
 export function zeroBillingStatus(config: AppConfig) {
   const inUse = (vendor: Vendor, feature: Feature) =>
-    feature === 'chat' ? config.ai.provider === vendor || config.teachers.groq.provider === vendor || config.teachers.gemini.provider === vendor
+    feature === 'chat' ? config.ai.provider === vendor || config.teachers.groq.provider === vendor || config.teachers.gemini.provider === vendor || config.teachers.openrouter.provider === vendor
       : feature === 'stt' ? config.stt?.provider === vendor
       : feature === 'tts' ? config.tts?.provider === vendor
       : config.vision?.provider === vendor;

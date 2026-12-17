@@ -116,6 +116,36 @@ function Gemini({ status }: { status: ServerStatus }) {
   );
 }
 
+const STATE_TEXT = { ready: 'Ready', off: 'Off', used_up: 'Used up today', paused: 'Paused' } as const;
+
+/** Each AI provider in the order the app tries it: whether it can answer now, and why not. */
+function Chain({ status }: { status: ServerStatus }) {
+  const { order, ignored } = status.chain;
+  return (
+    <section className="panel" data-testid="provider-chain" aria-labelledby="chain-title">
+      <h2 id="chain-title" className="text-xl font-bold">AI providers, in order</h2>
+      <p className="mt-2">The first one that can answer does. If it hits a minute limit, a used-up day or an outage, the next one answers, and a used-up one is skipped until it resets. A provider is used for a child only with its key, your approval and the parent’s permission for it. Order: <code>AI_FALLBACK_CHAIN</code>.</p>
+      <ol className="mt-3 divide-y divide-line">
+        {order.map((row) => (
+          <li key={row.id} className="flex flex-wrap gap-x-4 gap-y-1 py-3" data-testid={`chain-${row.id}`}>
+            <span className="w-48 font-bold">{row.order}. {row.name}</span>
+            <span className={`tag h-fit ${row.state === 'ready' ? '!bg-green-100 !text-leaf' : '!bg-marigold-soft !text-ink'}`} data-testid={`chain-state-${row.id}`}>{STATE_TEXT[row.state]}</span>
+            <span className="min-w-0 flex-1 basis-72 text-soft">
+              Key: {row.keyPresent ? 'present' : 'missing'}. Approvals: {row.approved ? 'done' : 'not done'}.
+              {row.consents !== null && <> Parents who agreed: {row.consents}.</>} Calls today: {row.callsToday}.
+              {row.model && <> Model <code>{row.model}</code>{row.standbyModel && <>, then <code>{row.standbyModel}</code></>}.</>}
+              {row.until && <strong className="block text-danger">{row.state === 'used_up' ? 'Used up' : 'Paused'} until {when(row.until)}.</strong>}
+              {row.needs.length > 0 && <ul className="mt-1 list-disc pl-5">{row.needs.map((n) => <li key={n}>{n}</li>)}</ul>}
+              <Terms id={row.id} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      {ignored.length > 0 && <p className="mt-2 text-danger" role="alert">AI_FALLBACK_CHAIN has names that are not providers and were ignored: {ignored.join(', ')}.</p>}
+    </section>
+  );
+}
+
 export function Setup({ status, refresh }: { status: ServerStatus; refresh: () => Promise<void> }) {
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
@@ -139,7 +169,9 @@ export function Setup({ status, refresh }: { status: ServerStatus; refresh: () =
 
       {status.ai.requested === 'groq' && !status.mock && <GroqSteps status={status} refresh={refresh} />}
       {[status.ai.requested, status.voice.stt.requested, status.voice.tts.requested].includes('groq') && <Groq status={status} />}
-      {[status.ai.requested, status.voice.stt.requested, status.voice.tts.requested].includes('gemini') && <Gemini status={status} />}
+      {([status.ai.requested, status.voice.stt.requested, status.voice.tts.requested].includes('gemini') || status.chain.order.some((r) => r.id === 'gemini' && r.keyPresent)) && <Gemini status={status} />}
+
+      <Chain status={status} />
 
       <section className="panel" data-testid="system-status">
         <h2 className="text-xl font-bold">System status</h2>

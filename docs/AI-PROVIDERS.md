@@ -228,3 +228,7 @@ npm run test:live:providers
 For Groq there is a separate command that needs only a key and an explicit flag, because it sends nothing about any child: see [API-KEY-SETUP.md](API-KEY-SETUP.md).
 
 The command above runs whichever tasks are switched on: a lesson and a Tamil doubt, a spoken sentence in each of the eleven languages, and recognition of speech made by this Mac's own voices in six languages (including Tamil, Telugu, Hindi and English). Results and audio go to `test-results/live-providers/`. Read and listen: the checks cannot judge correctness, and synthetic speech says nothing about how well children are understood.
+
+## Switching between providers
+
+Groq, OpenRouter and Gemini can answer in turn when one hits a limit or an outage. See [PROVIDER-CHAIN.md](PROVIDER-CHAIN.md).
