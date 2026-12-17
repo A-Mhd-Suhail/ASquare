@@ -180,3 +180,5 @@
 .inst-comments li { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.75rem; border-radius: 0.75rem; background: var(--paper); overflow-wrap: anywhere; }
 .inst-person { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1.1rem 1.25rem; border-radius: 1.1rem; background: var(--surface); border: 2px solid var(--pen); }
 .inst-person h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; }
+.inst-demo-who { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700; flex: none; }
+.inst-demo-who select { min-height: 2.75rem; max-width: 22rem; padding-inline: 0.6rem; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-btn); font-weight: 600; }

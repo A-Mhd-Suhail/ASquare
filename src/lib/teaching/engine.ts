@@ -62,6 +62,15 @@ const CUT_OFF_OUTPUT_TOKENS = 700;
 const CHARS_PER_TOKEN = 3.5;
 /** A longer requested wait is not sat through: the child is told to come back. */
 const LONGEST_WAIT_MS = 8_000;
+/**
+ * Groq's free plan allows 8,000 tokens a minute for each model and one lesson uses about 5,000, so a second question
+ * is often told to wait a few seconds. When every provider says that, the question waits that long (at most this) and asks again.
+ */
+const SHORT_LIMIT_MS = 20_000;
+/** How many times the whole chain is tried again after such a wait. */
+const SHORT_LIMIT_ROUNDS = 2;
+/** The shortest rest for a provider that said how long to wait. */
+const LEAST_REST_MS = 3_000;
 
 const fail = (code: ErrorCode, message: string, retryable: boolean): TeachEvent => ({ type: 'error', code, message, retryable });
 
@@ -274,11 +283,21 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
   try {
     // A provider that is used up or paused is passed over at once. The child is told only when every one of them is.
     const live: Link[] = [];
-    const holds: Pause[] = [];
-    for (const l of eligible) {
-      const held = await deps.ledger.pause(l.key);
-      if (held) holds.push(held);
-      else live.push(l);
+    let holds: Pause[] = [];
+    const sleep = deps.sleep ?? sleepFor;
+    for (let round = 0; ; round++) {
+      live.length = 0;
+      holds = [];
+      for (const l of eligible) {
+        const held = await deps.ledger.pause(l.key);
+        if (held) holds.push(held);
+        else live.push(l);
+      }
+      // Every provider is only resting for a few seconds: wait for the first to come back instead of turning the child away.
+      const soonest = holds.length ? Math.min(...holds.map((h) => new Date(h.until).getTime() - now().getTime())) : Infinity;
+      if (live.length || round >= 1 || !holds.every((h) => h.reason === 'rate_limit') || soonest > SHORT_LIMIT_MS) break;
+      await sleep(Math.max(soonest, 0) + 250, deps.signal);
+      if (deps.signal.aborted) return;
     }
     if (!live.length) {
       const error = holds.every((h) => h.reason === 'quota') ? quotaError(upper) : busyError();
@@ -304,7 +323,6 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
       return;
     }
 
-    const sleep = deps.sleep ?? sleepFor;
     // The drawings made from words alone are counting pictures, so the older classes keep the model's own.
     const planner = upper || course ? 'model' : deps.config.animationPlanner;
     const section: SectionIndex = new Map();
@@ -326,6 +344,10 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     let primaryCalls = 0;
     let retries = 0;
     let unreadable = 0;
+    // This round of the chain: the waits the providers named, and whether every failure was only a rate limit.
+    let limitWaits: (number | undefined)[] = [];
+    let onlyLimits = true;
+    let limitRounds = 0;
     // The next provider that can still answer: not paused, with the parent's permission already read.
     const nextLive = async (): Promise<Link | null> => {
       for (const l of live.slice(live.indexOf(link) + 1)) if (!(await deps.ledger.pause(l.key))) return l;
@@ -335,7 +357,8 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
     const rest = async (l: Link, error: AIError) => {
       if (error.local) return;
       if (error.kind === 'quota_exhausted') await deps.ledger.setPause(l.key, quotaResumeAt(l.provider.id, error.retryAfterMs, now()), 'quota');
-      else if (error.kind === 'rate_limited') await deps.ledger.setPause(l.key, new Date(now().getTime() + Math.min(10 * 60_000, Math.max(15_000, error.retryAfterMs ?? 30_000))), 'rate_limit');
+      // A wait the provider named is kept as it is (a few seconds is common on Groq's free plan); without one, half a minute.
+      else if (error.kind === 'rate_limited') await deps.ledger.setPause(l.key, new Date(now().getTime() + Math.min(10 * 60_000, Math.max(LEAST_REST_MS, error.retryAfterMs ?? 30_000))), 'rate_limit');
       else await deps.ledger.setPause(l.key, new Date(now().getTime() + 60_000), 'outage');
     };
     const teacherTimeout = (p: AIProvider) => (p === live[0].provider ? deps.config.ai.timeoutMs : (deps.config.teachers as Partial<Record<string, { timeoutMs: number }>> | undefined)?.[p.id]?.timeoutMs ?? deps.config.ai.timeoutMs);
@@ -466,6 +489,8 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           continue;
         }
 
+        if (failure.kind === 'rate_limited' && !failure.local) limitWaits.push(failure.retryAfterMs);
+        else onlyLimits = false;
         if (usingPrimary && !failure.local) {
           if (failure.kind === 'rate_limited') await note(deps.ledger.recordProvider({ rateLimited: 1 }));
           if (failure.kind === 'quota_exhausted') await note(deps.ledger.recordProvider({ quotaExhausted: 1 }));
@@ -475,7 +500,8 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
         // Groq counts each model's minute separately, so a minute-limit on the main model is not a reason to make the child wait: the
         // second model on the same account answers at once. A used-up day, a refused key or anyone else's limit is still not got round.
         const minuteLimitOnGroq = failure.kind === 'rate_limited' && primary.id === 'groq' && sameServiceBackup && !failure.local;
-        const temporary = (failure.kind === 'rate_limited' && !minuteLimitOnGroq) || failure.kind === 'unavailable';
+        // A rate limit that names its wait is not retried here: the whole chain waits for the soonest provider below, and asks again.
+        const temporary = failure.kind === 'unavailable' || (failure.kind === 'rate_limited' && !minuteLimitOnGroq && failure.retryAfterMs === undefined);
         const wait = failure.retryAfterMs ?? 0;
         // With another provider ready to answer, this one is not waited for.
         const next = !replied && !failure.local && SWITCH_KINDS.has(failure.kind) ? await nextLive() : null;
@@ -506,6 +532,23 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           retries = 0;
           unreadable = 0;
           continue;
+        }
+        // Every provider was only rate limited, for a few seconds: wait for the soonest and ask the chain again.
+        if (!replied && onlyLimits && failure.kind === 'rate_limited' && !failure.local && limitRounds < SHORT_LIMIT_ROUNDS) {
+          const shortest = Math.min(...limitWaits.map((w) => w ?? SHORT_LIMIT_MS + 1));
+          if (shortest <= SHORT_LIMIT_MS) {
+            limitRounds++;
+            await sleep(Math.max(shortest, LEAST_REST_MS) + 250, deps.signal);
+            if (deps.signal.aborted) return;
+            limitWaits = [];
+            link = live[0];
+            primary = link.provider;
+            provider = primary;
+            primaryCalls = 0;
+            retries = 0;
+            unreadable = 0;
+            continue;
+          }
         }
         throw failure;
       }

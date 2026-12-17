@@ -103,7 +103,7 @@ function setup(behaviour: Record<string, () => string>, options: { env?: Record<
       { provider: fake('gemini', 'gemini-3.1-flash-lite', act('gemini-3.1-flash-lite'), calls), backup: fake('gemini', 'gemini-3.5-flash-lite', act('gemini-3.5-flash-lite'), calls), identity: 'gemini:test' },
     ],
     ledger, replies: new ReplyCache(), signal: new AbortController().signal,
-    sleep: vi.fn(async () => undefined), now: () => clock.now,
+    sleep: vi.fn(async (ms: number) => { clock.now = new Date(clock.now.getTime() + ms); }), now: () => clock.now,
     authorise: async () => true, clientKey: 'k',
     consent: options.consent ? async (id) => options.consent!(id) : undefined,
   };
@@ -246,7 +246,7 @@ describe('a provider that cannot answer is skipped, then comes back', () => {
   });
 
   it('says "busy", not "used up", when the providers are only rate limited', async () => {
-    const limited = failing('rate_limited', 20_000);
+    const limited = failing('rate_limited', 60_000);
     const { ask } = setup({ [G]: limited, [G2]: limited, [O]: limited, [M]: limited });
     const first = await ask();
     expect(first.calls).toEqual([G, G2, O, M]);
@@ -267,5 +267,69 @@ describe('a provider that cannot answer is skipped, then comes back', () => {
     const { ask, ledger } = setup({ [G]: failing('quota_exhausted') });
     await ask();
     expect((await ledger.report()).provider.byProvider).toEqual({ groq: 1, openrouter: 1 });
+  });
+});
+
+describe('short rate limits on the free plan', () => {
+  /** A provider that is told to wait for some calls, then answers. */
+  const flaky = (limits: number, retryAfterMs: number) => { let n = 0; return () => { if (n++ < limits) throw new AIError('rate_limited', 'wait', { retryAfterMs }); return lesson; }; };
+
+  it('waits as long as the providers ask and asks the chain again, instead of turning the child away', async () => {
+    const limit = (ms: number) => failing('rate_limited', ms);
+    const { ask, deps } = setup({ [G]: flaky(1, 9_000), [G2]: limit(9_000), [O]: limit(12_000), [M]: limit(15_000) });
+    const { calls, error } = await ask();
+    expect(error).toBeUndefined();
+    expect(calls).toEqual([G, G2, O, M, G]);
+    expect(deps.sleep).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(deps.sleep!).mock.calls[0][0]).toBe(9_250);
+  });
+
+  it('asks again at most twice, then says it is busy', async () => {
+    const limited = failing('rate_limited', 5_000);
+    const { ask, deps } = setup({ [G]: limited, [G2]: limited, [O]: limited, [M]: limited });
+    const { calls, error } = await ask();
+    expect(error).toMatchObject({ code: 'rate_limited' });
+    expect(calls).toHaveLength(12);
+    expect(deps.sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not wait for a long limit', async () => {
+    const { ask, deps } = setup({ [G]: failing('rate_limited', 45_000), [G2]: failing('rate_limited', 45_000), [O]: failing('rate_limited', 45_000), [M]: failing('rate_limited', 45_000) });
+    expect((await ask()).error).toMatchObject({ code: 'rate_limited' });
+    expect(deps.sleep).not.toHaveBeenCalled();
+  });
+
+  it('rests a provider for exactly the time it named, three seconds at least', async () => {
+    const { ask, ledger } = setup({ [G]: failing('rate_limited', 5_000), [G2]: failing('rate_limited', 1_000) });
+    await ask();
+    const until = Object.fromEntries((await ledger.report()).pauses.map((p) => [p.identity, p.until]));
+    expect(Object.values(until)).toContain('2026-12-17T10:00:03.000Z');
+  });
+
+  it('waits at the start when every provider is resting only a few seconds', async () => {
+    const { ask, ledger, deps, clock } = setup({});
+    const soon = new Date(clock.now.getTime() + 6_000);
+    for (const key of [deps.config.ai.identity, 'openrouter:test', 'gemini:test']) await ledger.setPause(key, soon, 'rate_limit');
+    vi.mocked(deps.sleep!).mockImplementation(async () => { clock.now = new Date(clock.now.getTime() + 7_000); });
+    const { calls, error } = await ask();
+    expect(error).toBeUndefined();
+    expect(calls).toEqual([G]);
+    expect(deps.sleep).toHaveBeenCalledOnce();
+  });
+
+  it('still says busy at once when the providers rest for longer than a few seconds', async () => {
+    const { ask, ledger, deps, clock } = setup({});
+    const later = new Date(clock.now.getTime() + 120_000);
+    for (const key of [deps.config.ai.identity, 'openrouter:test', 'gemini:test']) await ledger.setPause(key, later, 'rate_limit');
+    expect((await ask()).error).toMatchObject({ code: 'rate_limited' });
+    expect(deps.sleep).not.toHaveBeenCalled();
+  });
+});
+
+describe('the teacher prompt stays small', () => {
+  // Groq's free plan allows 8,000 tokens a minute for each model: the longer this is, the fewer questions fit in a minute.
+  it('is under 11,200 characters before the per-request text', async () => {
+    const { SYSTEM_PROMPT } = await import('@/lib/teaching/prompt');
+    expect(SYSTEM_PROMPT.length).toBeLessThan(11_200);
   });
 });

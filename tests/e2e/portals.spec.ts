@@ -311,6 +311,7 @@ test('every institution role opens in one click as a demo, without a password or
   const roles = page.getByRole('navigation', { name: 'Demo roles' });
   await roles.getByRole('link', { name: 'Head Master' }).click();
   await tab('Notes').click();
+  await page.locator('label', { hasText: /^Class/ }).locator('select').selectOption('8-A');
   await page.getByLabel('Subject').fill('Maths');
   await page.getByLabel('Title').fill('Demo note from the school');
   await page.getByLabel('Notes for students').fill('Practise two sums tonight.');
@@ -324,8 +325,8 @@ test('every institution role opens in one click as a demo, without a password or
   await expect(tab('Attendance')).toHaveCount(0);
 
   await roles.getByRole('link', { name: 'Head Master' }).click();
-  await expect(page.getByTestId('stat-Teachers')).toContainText('2');
-  await expect(page.getByTestId('stat-Students')).toContainText('9');
+  await expect(page.getByTestId('stat-Teachers')).toContainText('4');
+  await expect(page.getByTestId('stat-Students')).toContainText('12');
   await page.screenshot({ path: 'test-results/sweep/demo-hm.png', fullPage: true });
   await tab('Classroom reports').click();
   await expect(page.getByRole('region', { name: 'Reports for Demo Teacher Arun' })).toContainText('average match');
@@ -354,26 +355,26 @@ for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['mac', 
       expect(await axe(page)).toEqual([]);
       await page.screenshot({ path: `test-results/sweep/${size}-${name}.png`, fullPage: true });
     };
-    const open = async (name: string) => { await page.goto('/demo'); await page.getByRole('link', { name: `Open the ${name} demo` }).click(); };
+    const open = async (name: RegExp) => { await page.goto('/demo'); await page.getByRole('link', { name }).click(); };
 
     await page.goto('/demo');
-    await expect(page.getByRole('main').getByRole('link')).toHaveCount(9);
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(26);
     await page.screenshot({ path: `test-results/sweep/${size}-demos.png`, fullPage: true });
-    await open('My Study Room');
+    await open(/in My Study Room$/);
     await look('demo-study');
-    await open('Recruiters');
-    await expect(page.getByTestId('talent')).toHaveCount(3);
+    await open(/in Recruiters$/);
+    await expect(page.getByTestId('talent')).toHaveCount(9);
     await page.getByTestId('talent').first().getByText('Show interest').click();
     await page.getByRole('button', { name: 'Send to the parent' }).click();
     await expect(page.getByTestId('talent').first()).toContainText('Interest sent');
     await look('demo-recruiter');
-    await open('Investors');
-    await expect(page.getByTestId('talent')).toHaveCount(3);
+    await open(/in Investors$/);
+    await expect(page.getByTestId('talent')).toHaveCount(7);
     await look('demo-sponsor');
-    await open('Site admin');
+    await open(/in Site admin$/);
     await page.getByRole('button', { name: 'Approve Demo Matriculation School' }).click();
     await look('demo-admin');
-    await open('Teacher');
+    await open(/^Enter as Demo Teacher Arun,/);
     await look('demo-teacher');
 
     expect(asked).toEqual([]);
@@ -483,7 +484,7 @@ test('an investor visits a demo student’s whole profile', async ({ page }) => 
   expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: 'test-results/sweep/investor-visit.png', fullPage: true });
   await page.getByRole('button', { name: 'Back to all students' }).click();
-  await expect(page.getByTestId('talent')).toHaveCount(3);
+  await expect(page.getByTestId('talent')).toHaveCount(7);
 });
 
 test('homework, likes, comments and follow work in the demo and move the points', async ({ page }) => {
