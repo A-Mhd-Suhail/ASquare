@@ -1,4 +1,4 @@
-/** gpt-oss-20b stands in when gpt-oss-120b cannot answer, under the same approvals, and never to get round a limit. */
+/** gpt-oss-20b stands in when gpt-oss-120b cannot answer, under the same approvals, and never to get round a day's limit or a refused key. */
 import { describe, expect, it, vi } from 'vitest';
 import { AIError, type AIProvider } from '@/lib/ai/types';
 import { createBackupProvider, readConfig } from '@/lib/server/config';
@@ -57,10 +57,18 @@ describe('answering a doubt', () => {
     expect(events[0]).toMatchObject({ type: 'meta', source: 'ai', model: 'openai/gpt-oss-20b' });
   });
 
-  it.each([['a rate limit', failing('rate_limited')], ['a used-up day', failing('quota_exhausted')], ['a rejected key', failing('auth')]])('does not use it to get round %s', async (_, main) => {
+  it.each([['a used-up day', failing('quota_exhausted')], ['a rejected key', failing('auth')]])('does not use it to get round %s', async (_, main) => {
     const { calls, error } = await ask(main);
     expect(calls).not.toContain('openai/gpt-oss-20b');
     expect(error).toBeDefined();
+  });
+
+  // Groq counts every model's minute on its own, so the second model answers when the first has used its minute.
+  it('uses the second model, with no waiting, when the first has used its minute', async () => {
+    const { calls, error, events } = await ask(failing('rate_limited'));
+    expect(error).toBeUndefined();
+    expect(calls).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+    expect(events[0]).toMatchObject({ type: 'meta', model: 'openai/gpt-oss-20b' });
   });
 
   // Groq now and then rejects one request (HTTP 400), which the same question on the other model often survives.

@@ -236,7 +236,7 @@ export class UsageLedger {
   /** Checks every limit and counts the request before any money is spent. */
   reserve(input: ReserveInput): Promise<LimitVerdict> {
     return this.locked((data): LimitVerdict => {
-      const limits = { ...this.defaults, ...data.limitOverrides };
+      const limits = this.merged(data.limitOverrides);
       const now = this.now();
       const today = dayKey(now);
       const day = (data.days[today] ??= emptyDay());
@@ -247,7 +247,7 @@ export class UsageLedger {
       // Questions and recordings are counted separately. Speech has many short requests per answer.
       const key = `${input.kind}:${input.clientKey}:${input.studentRef}`;
       const hits = input.kind === 'tts' ? [] : (this.minute.get(key) ?? []).filter((t) => t > now.getTime() - 60_000);
-      if (input.kind !== 'tts' && hits.length >= limits.perMinute) return refuse('rate_limited', 'That was a lot of questions very quickly. Wait a minute and ask again.');
+      if (input.kind !== 'tts' && limits.perMinute > 0 && hits.length >= limits.perMinute) return refuse('rate_limited', 'That was a lot of questions very quickly. Wait a minute and ask again.');
       if (input.kind === 'ai') {
         if (day.aiRequests >= limits.dailyRequests) return refuse('budget_reached', 'The AI teacher has reached today\'s question limit. It starts again tomorrow.');
         if ((day.byStudent[input.studentRef] ?? 0) >= limits.perStudentDaily) return refuse('budget_reached', 'You have asked all of today\'s questions. Come back tomorrow, or ask a grown-up.');
@@ -369,7 +369,7 @@ export class UsageLedger {
   /** How much of today one student has used. */
   studentToday(studentRef: string): Promise<{ used: number; limit: number; perLesson: number; everyoneUsed: number; everyoneLimit: number }> {
     return this.locked((data) => {
-      const limits = { ...this.defaults, ...data.limitOverrides };
+      const limits = this.merged(data.limitOverrides);
       const day = data.days[dayKey(this.now())];
       return { used: day?.byStudent[studentRef] ?? 0, limit: limits.perStudentDaily, perLesson: limits.perSessionRequests, everyoneUsed: day?.aiRequests ?? 0, everyoneLimit: limits.dailyRequests };
     }, false);
@@ -398,13 +398,18 @@ export class UsageLedger {
   }
 
   limits(): Promise<Limits> {
-    return this.locked((data) => ({ ...this.defaults, ...data.limitOverrides }), false);
+    return this.locked((data) => (this.merged(data.limitOverrides)), false);
+  }
+
+  /** The saved limits over the defaults. The per-minute limit is never taken from a saved value: it stays off. */
+  private merged(overrides: Partial<Limits>): Limits {
+    return { ...this.defaults, ...overrides, perMinute: this.defaults.perMinute };
   }
 
   setLimits(overrides: Partial<Limits>): Promise<Limits> {
     return this.locked((data) => {
       data.limitOverrides = { ...data.limitOverrides, ...overrides };
-      return { ...this.defaults, ...data.limitOverrides };
+      return this.merged(data.limitOverrides);
     }, true);
   }
 
@@ -425,7 +430,7 @@ export class UsageLedger {
         latency: { ai: summariseTimes(data.times?.ai), stt: summariseTimes(data.times?.stt), tts: summariseTimes(data.times?.tts) },
         provider: { day: pacificDay(this.now()), ...(data.providerDays?.[pacificDay(this.now())] ?? emptyProviderDay()) },
         pause: this.activePauses(data).filter((p) => !p.identity.startsWith('voice:')).map(({ until, reason }) => ({ until, reason }))[0] ?? null,
-        limits: { ...this.defaults, ...data.limitOverrides },
+        limits: this.merged(data.limitOverrides),
         pricing: this.pricing,
         allowances: data.allowances ?? {},
       };

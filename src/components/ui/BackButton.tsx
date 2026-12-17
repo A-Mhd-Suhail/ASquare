@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 /** Pages that are the front door, or draw their own full screen with a back arrow already. */
@@ -14,14 +15,22 @@ const parentOf = (path: string) => {
 
 /**
  * One Back button on every inner page, in the same corner, so nobody gets stuck inside a portal.
- * It goes back to the page you came from; if there is none (a link opened in a new tab) it goes up one level.
+ * It goes back to the page you came from inside the app; if there is none (a link opened in a new tab) it goes up one level.
  */
 export function BackButton() {
   const path = usePathname();
   const router = useRouter();
+  // The pages visited inside the app, so Back never leaves it: with nothing before, it goes up one level.
+  const trail = useRef<string[]>([]);
+  useEffect(() => {
+    const t = trail.current;
+    if (t[t.length - 1] === path) return;
+    if (t.length > 1 && t[t.length - 2] === path) t.pop();
+    else t.push(path);
+  }, [path]);
   if (NONE.some((p) => path === p || (p !== '/' && path.startsWith(`${p}/`)))) return null;
   const back = () => {
-    if (window.history.length > 1) router.back();
+    if (trail.current.length > 1) router.back();
     else router.push(parentOf(path));
   };
   return (

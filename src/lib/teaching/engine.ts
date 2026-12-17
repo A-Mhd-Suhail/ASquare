@@ -435,7 +435,11 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           if (failure.kind === 'quota_exhausted') await note(deps.ledger.recordProvider({ quotaExhausted: 1 }));
         }
         // Nothing on the board yet: temporary trouble is retried, a little later each time.
-        const temporary = failure.kind === 'rate_limited' || failure.kind === 'unavailable';
+        const sameServiceBackup = deps.backup?.id === primary.id;
+        // Groq counts each model's minute separately, so a minute-limit on the main model is not a reason to make the child wait: the
+        // second model on the same account answers at once. A used-up day, a refused key or anyone else's limit is still not got round.
+        const minuteLimitOnGroq = failure.kind === 'rate_limited' && primary.id === 'groq' && sameServiceBackup && !failure.local;
+        const temporary = (failure.kind === 'rate_limited' && !minuteLimitOnGroq) || failure.kind === 'unavailable';
         const wait = failure.retryAfterMs ?? 0;
         if (!replied && usingPrimary && temporary && !failure.local && primaryCalls < MAX_CALLS && wait <= LONGEST_WAIT_MS) {
           const backoff = 1000 * 2 ** retries++ + Math.floor(Math.random() * 500);
@@ -444,9 +448,8 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           continue;
         }
         // The backup covers outages, and a missing model or a request Groq rejected on the same service. It never gets around a quota, a limit or a refusal.
-        const sameServiceBackup = deps.backup?.id === primary.id;
         const rejectedByGroq = failure.kind === 'bad_request' && primary.id === 'groq' && sameServiceBackup;
-        const outage = failure.kind === 'unavailable' || failure.kind === 'timeout' || (failure.kind === 'model_unavailable' && sameServiceBackup) || rejectedByGroq;
+        const outage = failure.kind === 'unavailable' || failure.kind === 'timeout' || (failure.kind === 'model_unavailable' && sameServiceBackup) || rejectedByGroq || minuteLimitOnGroq;
         if (!replied && usingPrimary && deps.backup && outage && !failure.local && (!deps.consent || await deps.consent(deps.backup.id, false))) {
           // A grown-up is still told why the first model was passed over.
           if (failure.kind === 'model_unavailable' || failure.kind === 'bad_request') deps.onProblem?.(failure.message);
@@ -475,7 +478,7 @@ export async function* teach(asked: TeachRequest, deps: EngineDeps): AsyncGenera
           // Stop calling until there is a point in calling again.
           if (error.kind === 'quota_exhausted') await note(deps.ledger.setPause(identity, quotaResumeAt(primary.id, error.retryAfterMs, now()), 'quota'));
           if (error.kind === 'rate_limited') {
-            const pauseMs = Math.min(10 * 60_000, Math.max(60_000, error.retryAfterMs ?? 0));
+            const pauseMs = Math.min(10 * 60_000, Math.max(15_000, error.retryAfterMs ?? 30_000));
             await note(deps.ledger.setPause(identity, new Date(now().getTime() + pauseMs), 'rate_limit'));
           }
         }

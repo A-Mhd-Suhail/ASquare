@@ -77,8 +77,8 @@ describe('what free-tier-only mode refuses, whatever else is approved', () => {
   });
 
   it('limits above what the free plan allows', () => {
-    const config = readConfig({ ...free, LIMIT_DAILY_REQUESTS: '100000', LIMIT_PER_MINUTE: '500', LIMIT_DAILY_STT_MINUTES: '9000', LIMIT_DAILY_USD: '1' });
-    expect(config.limits).toMatchObject({ dailyRequests: 1000, perMinute: 30, dailySttMinutes: 480, dailyUsd: 1 });
+    const config = readConfig({ ...free, LIMIT_DAILY_REQUESTS: '100000', LIMIT_DAILY_STT_MINUTES: '9000', LIMIT_DAILY_USD: '1' });
+    expect(config.limits).toMatchObject({ dailyRequests: 1500, perMinute: 0, dailySttMinutes: 720, dailyUsd: 1 });
   });
 
   it('asks Groq for its on-demand tier only, never a paid one', async () => {

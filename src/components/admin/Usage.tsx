@@ -27,7 +27,7 @@ interface Report {
 const FIELDS: [keyof Limits, string, string][] = [
   ['dailyUsd', 'Spending per day (US dollars)', '0.01'], ['monthlyUsd', 'Spending per month (US dollars)', '0.01'],
   ['dailyRequests', 'AI questions per day, everyone', '1'], ['perStudentDaily', 'AI questions per child per day', '1'],
-  ['perSessionRequests', 'AI questions per lesson', '1'], ['perMinute', 'AI questions per minute', '1'],
+  ['perSessionRequests', 'AI questions per lesson', '1'],
   ['dailySttMinutes', 'Server voice recognition minutes per day', '1'], ['dailyTtsChars', 'Server speech characters per day', '1000'],
 ];
 
