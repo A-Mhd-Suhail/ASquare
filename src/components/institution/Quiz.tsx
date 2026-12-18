@@ -11,17 +11,17 @@ function Choices({ quiz, onDone }: { quiz: QuizView; onDone(r: Result): void }) 
   const [problem, setProblem] = useState('');
   return (
     <div className="space-y-2">
-      <ul className="grid gap-2" role="group" aria-label={quiz.question}>
+      <div className="grid gap-2" role="group" aria-label={quiz.question}>
         {quiz.choices.map((c, i) => (
-          <li key={c}><button type="button" className="btn btn-quiet w-full !justify-start" disabled={busy} data-testid={`quiz-choice-${i}`}
+          <div key={c}><button type="button" className="btn btn-quiet w-full !justify-start" disabled={busy} data-testid={`quiz-choice-${i}`}
             onClick={async () => {
               setBusy(true); setProblem('');
               const sent = await send<Result>({ action: 'answer-quiz', id: quiz.id, choice: i });
               setBusy(false);
               if (sent.ok) onDone(sent.data); else setProblem(sent.error);
-            }}>{c}</button></li>
+            }}>{c}</button></div>
         ))}
-      </ul>
+      </div>
       {problem && <p role="alert" className="notice" data-tone="bad">{problem}</p>}
     </div>
   );
